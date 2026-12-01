@@ -77,7 +77,7 @@ export function Services() {
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DCEC] pt-6">
             <p className="text-sm text-[#6B6173]">Need ongoing support? See the available care plans.</p>
-            <Link href="/#pricing" className="inline-flex items-center gap-2 rounded-lg bg-[#5D2A86] px-5 py-3 text-xs font-bold text-white transition-colors hover:bg-[#482069]">View pricing</Link>
+            <Button asChild className="h-11 rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white hover:bg-[#482069]"><Link href="/#pricing">View pricing</Link></Button>
           </div>
         </div>
       </section>
