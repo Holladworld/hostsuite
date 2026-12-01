@@ -34,15 +34,35 @@ export function Services() {
 
           <div className="grid gap-3 md:grid-cols-2">
             {situations.map((item, index) => (
-              <motion.article key={item.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ duration: 0.4, delay: reduceMotion ? 0 : index * 0.04 }} className="flex min-h-[220px] flex-col justify-between rounded-2xl border border-[#E8E3EB] bg-white p-5 transition-colors hover:border-[#B99AD0] sm:min-h-[235px] sm:p-7">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-extrabold tracking-[0.15em] text-[#75469B]">{item.label}</span>
-                  <span className="font-display text-2xl font-semibold tracking-[-0.05em] text-[#B8AABD]">{item.n}</span>
+              <motion.article key={item.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ duration: 0.4, delay: reduceMotion ? 0 : index * 0.04 }} className="overflow-hidden rounded-2xl border border-[#E8E3EB] bg-white transition-colors hover:border-[#B99AD0]">
+                <div className="relative h-36 overflow-hidden bg-[#F2ECF7] sm:h-44">
+                  <img
+                    src={[
+                      'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1000&q=85',
+                      'https://images.unsplash.com/photo-1557200134-90327ee9fafa?auto=format&fit=crop&w=1000&q=85',
+                      'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1000&q=85',
+                      'https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1000&q=85',
+                    ][index]}
+                    alt={[
+                      'Website development workspace',
+                      'Business email on a laptop',
+                      'A team collaborating on digital work',
+                      'A team working with technology',
+                    ][index]}
+                    className="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
+                    loading="lazy"
+                  />
+                  <span className="absolute left-4 top-4 rounded-md bg-white/95 px-3 py-1.5 text-[10px] font-extrabold tracking-[0.13em] text-[#5D2A86]">{item.label}</span>
                 </div>
-                <div className="mt-7">
+                <div className="flex min-h-[245px] flex-col justify-between p-5 sm:min-h-[260px] sm:p-7">
+                  <div className="flex items-center justify-end">
+                    <span className="font-display text-2xl font-semibold tracking-[-0.05em] text-[#B8AABD]">{item.n}</span>
+                  </div>
+                  <div className="mt-4">
                   <h3 className="font-display text-2xl font-semibold leading-tight tracking-[-0.04em] text-[#281936] sm:text-[1.8rem]">{item.title}</h3>
                   <p className="mt-2 max-w-[470px] text-sm leading-6 text-[#6B6173]">{item.copy}</p>
                   <Button asChild className="mt-5 h-11 w-full rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white hover:bg-[#482069] sm:w-auto"><Link href={item.href}>{item.action}</Link></Button>
+                  </div>
                 </div>
               </motion.article>
             ))}
