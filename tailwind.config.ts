@@ -12,7 +12,7 @@ const config: Config = {
     extend: {
       fontFamily: {
         sans: ['var(--font-dm-sans)', 'Arial', 'sans-serif'],
-        display: ['var(--font-syne)', 'Arial', 'sans-serif'],
+        display: ['var(--font-dm-sans)', 'Arial', 'sans-serif'],
         body: ['var(--font-dm-sans)', 'Arial', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },

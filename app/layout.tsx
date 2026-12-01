@@ -1,9 +1,8 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { Syne, DM_Sans } from 'next/font/google';
+import { DM_Sans } from 'next/font/google';
 import { Toaster } from 'sonner';
 
-const displayText = Syne({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-syne', display: 'swap' });
 const interfaceText = DM_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-dm-sans', display: 'swap' });
 
 export const metadata: Metadata = {
@@ -20,7 +19,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${displayText.variable} ${interfaceText.variable}`}>
+    <html lang="en" className={interfaceText.variable}>
       <body className="font-body antialiased">
         {children}
         <Toaster position="bottom-right" richColors closeButton toastOptions={{ classNames: { toast: 'font-body' } }} />
