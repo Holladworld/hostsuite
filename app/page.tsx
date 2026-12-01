@@ -11,14 +11,14 @@ export default function Home() {
   return (
     <SiteShell>
       <div className="hostsuite-home">
-      <PromoBanner />
-      <Hero />
-      <Suspense fallback={null}>
-        <DiagnosticTool />
-      </Suspense>
-      <Services />
-      <CreditOffsetBanner />
-      <Pricing />
+        <PromoBanner />
+        <Suspense fallback={null}>
+          <DiagnosticTool />
+        </Suspense>
+        <Hero />
+        <Services />
+        <CreditOffsetBanner />
+        <Pricing />
       </div>
     </SiteShell>
   );
