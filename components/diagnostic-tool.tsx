@@ -196,14 +196,14 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
         <div className="grid gap-8 border-b border-[#E5DCEC] pb-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-end">
           <div>
             <span className="font-mono-data text-[10px] font-medium uppercase tracking-[0.18em] text-[#5D2A86]">
-              A straightforward first assessment
+              HOSTSUITE BY VOBELS · WEBSITE MANAGEMENT
             </span>
             <h2 className="mt-5 max-w-[620px] font-display text-[clamp(2.7rem,5vw,5rem)] leading-[0.92] tracking-[-0.06em] text-[#281936]">
               Start with what needs fixing.
             </h2>
           </div>
           <p className="max-w-[520px] text-sm leading-7 text-[#71657B] lg:justify-self-end">
-            Choose what you need help with, share a little context and see an initial estimate where available. Renewal requests are reviewed before we confirm pricing.
+            HostSuite is Vobels’ website management service. Tell us what needs attention, share a little context and see an initial estimate where available. Renewal requests are reviewed before pricing is confirmed.
           </p>
         </div>
 
