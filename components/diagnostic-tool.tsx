@@ -197,11 +197,11 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
               HOSTSUITE BY VOBELS · WEBSITE MANAGEMENT
             </span>
             <h2 className="mt-5 max-w-[620px] font-display text-[clamp(2.7rem,5vw,5rem)] leading-[0.92] tracking-[-0.06em] text-[#281936]">
-              Website down? Locked out? Emails not reaching customers?
+              Let's fix or manage your website
             </h2>
           </div>
           <p className="max-w-[520px] text-sm leading-7 text-[#71657B] lg:justify-self-end">
-            If your website has gone offline, your developer has disappeared or customers cannot reach you by email, you do not have to figure it out alone. Tell us what is happening. We will help you understand the problem, the next step and the likely cost. Renewal details are checked before pricing is confirmed.
+            Tell us what is happening. We help you understand the problem, the next step and the likely cost.
           </p>
         </div>
 
@@ -257,7 +257,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 className="p-6 sm:p-8"
               >
                 <h3 className="font-display text-xl font-semibold text-[#281936]">
-                  What is going wrong with your website or email?
+                  Select the issues you're currently trying to solve.
                 </h3>
                 <p className="mt-1 text-sm text-[#71657B]">
                   Choose everything affecting your business. You do not need to know the technical terms.
