@@ -4,7 +4,7 @@ import { BRAND, FOOTER_LINKS, SOCIAL_LINKS, waLink } from '@/lib/constants';
 
 export function Footer() {
   return (
-    <footer className="relative mt-auto overflow-hidden bg-[#111111] text-white">
+    <footer className="relative mt-auto overflow-hidden bg-black text-white">
       <div className="relative mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-12 lg:grid-cols-4">
           <div className="lg:pr-8">
