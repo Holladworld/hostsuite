@@ -5,10 +5,10 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight } from 'lucide-react';
 
 const situations = [
-  { n: '01', label: 'ACCESS & RECOVERY', title: 'Your developer has gone quiet.', copy: 'We help you regain access, understand what you own and get your website back into capable hands.', action: 'Recover my access', href: '/?issue=developer-ghosted#diagnostic', tint: 'bg-[#F1E8F8]', accent: 'text-[#67339A]' },
-  { n: '02', label: 'BUSINESS EMAIL', title: 'Important messages aren’t arriving.', copy: 'Bounced mail, spam placement and mailbox problems deserve a proper diagnosis—not guesswork.', action: 'Fix my business email', href: '/services#email-deliverability', tint: 'bg-[#FCEDE6]', accent: 'text-[#A84F36]' },
-  { n: '03', label: 'ONGOING WEBSITE CARE', title: 'The small jobs keep piling up.', copy: 'Updates, backups, security, content changes and maintenance—handled carefully and explained in plain language.', action: 'Explore website care', href: '/services#managed-servers', tint: 'bg-[#EAF3EE]', accent: 'text-[#347451]' },
-  { n: '04', label: 'AI-BUILT WEBSITES', title: 'You built it. We’ll help it go further.', copy: 'Keep the freedom of building with AI. Bring in a real team for upkeep, improvements and the technical details.', action: 'Support my AI-built site', href: '/portal/website-builder', tint: 'bg-[#E9EFFB]', accent: 'text-[#3F5D9C]' },
+  { n: '01', label: 'ACCESS & RECOVERY', title: 'Your developer has gone quiet.', copy: 'We help you regain access, understand what you own and get your website back into capable hands.', action: 'Recover my access', href: '/?issue=developer-ghosted#diagnostic', tint: 'bg-white border border-[#E6E6E9]', accent: 'text-[#5D2A86]' },
+  { n: '02', label: 'BUSINESS EMAIL', title: 'Important messages aren’t arriving.', copy: 'Bounced mail, spam placement and mailbox problems deserve a proper diagnosis—not guesswork.', action: 'Fix my business email', href: '/services#email-deliverability', tint: 'bg-white border border-[#E6E6E9]', accent: 'text-[#5D2A86]' },
+  { n: '03', label: 'ONGOING WEBSITE CARE', title: 'The small jobs keep piling up.', copy: 'Updates, backups, security, content changes and maintenance—handled carefully and explained in plain language.', action: 'Explore website care', href: '/services#managed-servers', tint: 'bg-white border border-[#E6E6E9]', accent: 'text-[#5D2A86]' },
+  { n: '04', label: 'AI-BUILT WEBSITES', title: 'You built it. We’ll help it go further.', copy: 'Keep the freedom of building with AI. Bring in a real team for upkeep, improvements and the technical details.', action: 'Support my AI-built site', href: '/portal/website-builder', tint: 'bg-white border border-[#E6E6E9]', accent: 'text-[#5D2A86]' },
 ];
 
 export function Services() {
@@ -50,14 +50,14 @@ export function Services() {
             ))}
           </div>
 
-          <div className="mt-8 flex flex-col gap-4 rounded-2xl border border-[#E9E1EF] bg-[#FBF9FD] p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+          <div className="mt-8 flex flex-col gap-4 rounded-2xl border border-[#E6E6E9] bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
             <p className="max-w-2xl text-sm leading-6 text-[#655A6D]">Keep your current hosting if it works. A move or rebuild is only worth discussing when it genuinely helps.</p>
             <Link href="/services#zero-downtime-migration" className="inline-flex shrink-0 items-center gap-2 text-xs font-extrabold text-[#5B2B7E]">Explore your options <ArrowUpRight className="h-4 w-4" /></Link>
           </div>
         </div>
       </section>
 
-      <section id="how-it-works" className="scroll-mt-20 bg-[#321747] py-20 text-white sm:py-24">
+      <section id="how-it-works" className="scroll-mt-20 bg-[#5D2A86] py-20 text-white sm:py-24">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
           <div className="grid gap-6 lg:grid-cols-[1fr_0.7fr] lg:items-end">
             <div>
@@ -82,17 +82,17 @@ export function Services() {
         </div>
       </section>
 
-      <section id="ai-websites" className="scroll-mt-20 overflow-hidden bg-[#F2EAF8] text-[#2B2035]">
+      <section id="ai-websites" className="scroll-mt-20 overflow-hidden bg-[#F7F4F9] text-[#111111]">
         <div className="mx-auto grid max-w-[1440px] lg:min-h-[430px] lg:grid-cols-[1.1fr_0.9fr]">
           <div className="flex flex-col justify-center px-5 py-16 sm:px-8 lg:px-12">
             <p className="text-xs font-extrabold uppercase tracking-[0.13em] text-[#75469B]">For the AI-built generation</p>
             <h2 className="mt-4 max-w-[680px] font-display text-[clamp(2.8rem,5vw,4.8rem)] font-semibold leading-[1.02] tracking-[-0.055em]">Built it with AI?<br /><span className="text-[#6D3AA0]">We’ll help you keep it great.</span></h2>
             <p className="mt-5 max-w-[530px] text-sm leading-7 text-[#655A6D]">Keep the website you created. Bring in HostSuite when you need maintenance, improvements or a steady hand with the technical side. A rebuild is an option—not a condition of getting support.</p>
-            <Link href="/portal/website-builder" className="mt-7 inline-flex w-fit items-center gap-2 rounded-xl bg-[#4A1F6B] px-5 py-3.5 text-xs font-extrabold text-white transition-colors hover:bg-[#5D2A86]">Explore AI website creation <ArrowUpRight className="h-4 w-4" /></Link>
+            <Link href="/portal/website-builder" className="mt-7 inline-flex w-fit items-center justify-center gap-2 rounded-lg bg-[#5D2A86] px-5 py-3.5 text-xs font-extrabold text-white transition-colors hover:bg-[#482069]">Explore AI website creation <ArrowUpRight className="h-4 w-4" /></Link>
           </div>
-          <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden bg-[#6B3A91] p-8 text-white lg:min-h-full">
+          <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden bg-[#5D2A86] p-8 text-white lg:min-h-full">
             <div className="absolute -right-12 -top-16 h-64 w-64 rounded-full border-[36px] border-white/10" />
-            <div className="absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-[#F3A98A]" />
+            <div className="absolute -bottom-20 -left-10 h-64 w-64 rounded-full border-[36px] border-white/10" />
             <div className="relative max-w-[390px] rounded-2xl border border-white/25 bg-white/10 p-7 shadow-xl backdrop-blur-sm sm:p-9">
               <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/70">Your website. Your terms.</span>
               <p className="mt-7 font-display text-4xl font-semibold leading-[1.02] tracking-[-0.05em] sm:text-5xl">Made by you.<br />Supported by us.</p>

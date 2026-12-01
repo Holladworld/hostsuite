@@ -25,7 +25,7 @@ export function Pricing() {
       <div className="mx-auto max-w-[1500px] px-5 sm:px-9 lg:px-16 xl:px-24">
         <div className="grid gap-8 border-b border-[#E5DCEC] pb-10 lg:grid-cols-[0.85fr_1.15fr] lg:items-end">
           <div>
-            <p className="font-mono-data text-[10px] uppercase tracking-[0.2em] text-[#93634D]">Website care &amp; support</p>
+            <p className="font-mono-data text-[10px] uppercase tracking-[0.2em] text-[#5D2A86]">Website care &amp; support</p>
             <h2 className="mt-6 max-w-[650px] font-display text-[clamp(3rem,5.4vw,5.8rem)] leading-[0.9] tracking-[-0.06em] text-[#281936]">The right level of care. <em className="font-normal text-[#6D3AA0]">Nothing extra.</em></h2>
           </div>
           <div className="flex flex-col items-start gap-5 lg:items-end">
