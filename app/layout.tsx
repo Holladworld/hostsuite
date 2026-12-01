@@ -1,10 +1,10 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { Outfit, Manrope } from 'next/font/google';
+import { Syne, DM_Sans } from 'next/font/google';
 import { Toaster } from 'sonner';
 
-const displayText = Outfit({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-outfit', display: 'swap' });
-const interfaceText = Manrope({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-manrope', display: 'swap' });
+const displayText = Syne({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-syne', display: 'swap' });
+const interfaceText = DM_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-dm-sans', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://hostsuite.app'),
