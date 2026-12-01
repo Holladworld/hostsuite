@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 const situations = [
   { n: '01', label: 'RECOVERY', title: 'Get back into your website.', copy: 'Regain access, understand what you own and get your site back into capable hands.', action: 'Recover website access', href: '/?issue=developer-ghosted#diagnostic' },
@@ -34,7 +34,7 @@ export function Services() {
 
           <div className="grid gap-3 md:grid-cols-2">
             {situations.map((item, index) => (
-              <motion.article key={item.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ duration: 0.4, delay: reduceMotion ? 0 : index * 0.04 }} className="group flex min-h-[220px] flex-col justify-between rounded-2xl border border-[#E8E3EB] bg-white p-5 transition-colors hover:border-[#B99AD0] sm:min-h-[235px] sm:p-7">
+              <motion.article key={item.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ duration: 0.4, delay: reduceMotion ? 0 : index * 0.04 }} className="flex min-h-[220px] flex-col justify-between rounded-2xl border border-[#E8E3EB] bg-white p-5 transition-colors hover:border-[#B99AD0] sm:min-h-[235px] sm:p-7">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-extrabold tracking-[0.15em] text-[#75469B]">{item.label}</span>
                   <span className="font-display text-2xl font-semibold tracking-[-0.05em] text-[#B8AABD]">{item.n}</span>
@@ -42,7 +42,7 @@ export function Services() {
                 <div className="mt-7">
                   <h3 className="font-display text-2xl font-semibold leading-tight tracking-[-0.04em] text-[#281936] sm:text-[1.8rem]">{item.title}</h3>
                   <p className="mt-2 max-w-[470px] text-sm leading-6 text-[#6B6173]">{item.copy}</p>
-                  <Link href={item.href} className="mt-4 inline-flex items-center gap-2 text-xs font-extrabold text-[#5D2A86]">{item.action}<ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-1 group-hover:-translate-y-1" /></Link>
+                  <Button asChild className="mt-5 h-11 w-full rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white hover:bg-[#482069] sm:w-auto"><Link href={item.href}>{item.action}</Link></Button>
                 </div>
               </motion.article>
             ))}
@@ -50,7 +50,7 @@ export function Services() {
 
           <div className="mt-6 flex flex-col gap-3 border-t border-[#E8E3EB] pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-2xl text-sm leading-6 text-[#6B6173]">If your current hosting works, you can keep it. We’ll only recommend a move when there’s a good reason.</p>
-            <Link href="/services#zero-downtime-migration" className="inline-flex shrink-0 items-center gap-2 text-xs font-extrabold text-[#5D2A86]">Explore all services <ArrowUpRight className="h-4 w-4" /></Link>
+            <Button asChild variant="outline" className="h-11 shrink-0 rounded-lg border-[#5D2A86] px-5 text-sm font-bold text-[#5D2A86] hover:bg-[#F2ECF7]"><Link href="/services#zero-downtime-migration">Explore all services</Link></Button>
           </div>
         </div>
       </section>
@@ -77,7 +77,7 @@ export function Services() {
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DCEC] pt-6">
             <p className="text-sm text-[#6B6173]">Need ongoing support? See the available care plans.</p>
-            <Link href="/#pricing" className="inline-flex items-center gap-2 rounded-lg bg-[#5D2A86] px-5 py-3 text-xs font-bold text-white transition-colors hover:bg-[#482069]">View pricing <ArrowUpRight className="h-4 w-4" /></Link>
+            <Button asChild className="h-11 rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white hover:bg-[#482069]"><Link href="/#pricing">View pricing</Link></Button>
           </div>
         </div>
       </section>

@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PRICING, waLink } from '@/lib/constants';
 import { formatNaira } from '@/lib/format';
@@ -61,14 +60,14 @@ export function Pricing() {
                 </ul>
                 <div className="lg:pt-1">
                   <Button asChild className="h-11 w-full rounded-none bg-[#281936] px-5 text-white hover:bg-[#5D2A86] lg:w-auto">
-                    <a href={waLink(`Hello HostSuite, I am interested in the ${plan.name} plan${isCustom ? ' and would like a custom quote' : ''}. Please help me understand whether it covers my website management needs.`)} target="_blank" rel="noopener noreferrer" className="gap-2">{isCustom ? 'Request a quote' : 'Discuss this plan'} <ArrowUpRight className="h-4 w-4" /></a>
+                    <a href={waLink(`Hello HostSuite, I am interested in the ${plan.name} plan${isCustom ? ' and would like a custom quote' : ''}. Please help me understand whether it covers my website management needs.`)} target="_blank" rel="noopener noreferrer" className="gap-2">{isCustom ? 'Request a quote' : 'Discuss this plan'}</a>
                   </Button>
                 </div>
               </motion.article>
             );
           })}
         </div>
-        <p className="mt-6 text-xs leading-6 text-[#8A7E93]">Need a one-off fix or something outside these plans? <Link href="/#diagnostic" className="font-semibold text-[#5D2A86] underline underline-offset-4">Tell us what is happening</Link> and we will help you find the right next step.</p>
+        <div className="mt-7 flex flex-col gap-3 border-t border-[#E5DCEC] pt-6 sm:flex-row sm:items-center sm:justify-between"><p className="max-w-xl text-sm leading-6 text-[#8A7E93]">Need a one-off fix or help with a problem outside these plans? Tell us what is happening and we will help you find the right next step.</p><Button asChild variant="outline" className="h-11 shrink-0 rounded-lg border-[#5D2A86] px-5 text-sm font-bold text-[#5D2A86] hover:bg-[#F2ECF7]"><Link href="/#diagnostic">Get help with a website issue</Link></Button></div>
       </div>
     </section>
   );

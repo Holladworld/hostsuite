@@ -4,8 +4,6 @@ import { useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams } from 'next/navigation';
 import {
-  ArrowRight,
-  ArrowLeft,
   CheckCircle2,
   Loader2,
   MessageCircle,
@@ -199,11 +197,11 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
               HOSTSUITE BY VOBELS · WEBSITE MANAGEMENT
             </span>
             <h2 className="mt-5 max-w-[620px] font-display text-[clamp(2.7rem,5vw,5rem)] leading-[0.92] tracking-[-0.06em] text-[#281936]">
-              Start with what needs fixing.
+              Website down? Locked out? Emails not reaching customers?
             </h2>
           </div>
           <p className="max-w-[520px] text-sm leading-7 text-[#71657B] lg:justify-self-end">
-            HostSuite is Vobels’ website management service. Tell us what needs attention, share a little context and see an initial estimate where available. Renewal requests are reviewed before pricing is confirmed.
+            If your website has gone offline, your developer has disappeared or customers cannot reach you by email, you do not have to figure it out alone. Tell us what is happening. We will help you understand the problem, the next step and the likely cost. Renewal details are checked before pricing is confirmed.
           </p>
         </div>
 
@@ -259,10 +257,10 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 className="p-6 sm:p-8"
               >
                 <h3 className="font-display text-xl font-semibold text-[#281936]">
-                  What would you like help with?
+                  What is going wrong with your website or email?
                 </h3>
                 <p className="mt-1 text-sm text-[#71657B]">
-                  Select all that apply — whether something needs fixing or you need help with a renewal.
+                  Choose everything affecting your business. You do not need to know the technical terms.
                 </p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   {PAIN_POINTS.map((p: PainPoint) => {
@@ -315,10 +313,10 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 className="p-6 sm:p-8"
               >
                 <h3 className="font-display text-xl font-semibold text-[#281936]">
-                  Tell us about your setup
+                  Tell us a little about your business
                 </h3>
                 <p className="mt-1 text-sm text-[#71657B]">
-                  A few details so our engineers come prepared.
+                  Share whatever details you have. If you are unsure, just tell us what you can.
                 </p>
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -388,10 +386,10 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 className="p-6 sm:p-8"
               >
                 <h3 className="font-display text-xl font-semibold text-[#281936]">
-                  Estimated Fix &amp; Instant Quote
+                  Your initial estimate and next step
                 </h3>
                 <p className="mt-1 text-sm text-[#71657B]">
-                  Based on your selections — where should we send the full assessment?
+                  Based on what you selected, here is an initial guide. Add your contact details so we can review the situation with you.
                 </p>
 
                 {estimate && (
@@ -502,14 +500,14 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 disabled={step === 1}
                 className="gap-1.5"
               >
-                <ArrowLeft className="h-4 w-4" /> Back
+                Back
               </Button>
               {step < 3 ? (
                 <Button
                   onClick={next}
                   className="bg-[#4A1F6B] text-[#FFFFFF] hover:bg-[#4A1F6B]/90"
                 >
-                  Continue <ArrowRight className="h-4 w-4" />
+                  Continue
                 </Button>
               ) : (
                 <Button
