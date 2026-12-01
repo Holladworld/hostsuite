@@ -191,7 +191,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
     <section id="diagnostic" className="relative scroll-mt-20 bg-[#F8F5FB] py-24 lg:py-32">
       <div className="pointer-events-none absolute inset-0 opacity-[0.18]" aria-hidden />
       <div className="relative mx-auto max-w-[1500px] px-5 sm:px-9 lg:px-16 xl:px-24">
-        <div className="grid gap-8 border-b border-[#E5DCEC] pb-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-end">
+        <div className="grid gap-8 border-b border-[#E5DCEC] pb-10 lg:grid-cols-[1fr_0.9fr] lg:items-center">
           <div>
             <span className="font-mono-data text-[10px] font-medium uppercase tracking-[0.18em] text-[#5D2A86]">
               HOSTSUITE BY VOBELS · WEBSITE MANAGEMENT
@@ -200,9 +200,16 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
               Let's fix or manage your website
             </h2>
           </div>
-          <p className="max-w-[520px] text-sm leading-7 text-[#71657B] lg:justify-self-end">
-            Tell us what is happening. We help you understand the problem, the next step and the likely cost.
-          </p>
+          <div className="grid gap-5 sm:grid-cols-[1fr_0.9fr] sm:items-center lg:grid-cols-1">
+            <p className="max-w-[520px] text-sm leading-7 text-[#71657B]">
+              Tell us what is happening. We help you understand the problem, the next step and the likely cost.
+            </p>
+            <div className="relative min-h-[170px] overflow-hidden rounded-2xl bg-[#281936] sm:min-h-[190px] lg:min-h-[230px]">
+              <img src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1200&q=85" alt="A modern professional workspace" className="absolute inset-0 h-full w-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#281936]/55 via-[#281936]/10 to-transparent" />
+              <span className="absolute bottom-4 left-4 rounded-md bg-white/95 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#281936]">Website support, made clearer</span>
+            </div>
+          </div>
         </div>
 
         {/* Stepper */}
