@@ -11,8 +11,8 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        display: ['var(--font-outfit)', 'Arial', 'sans-serif'],
-        body: ['var(--font-manrope)', 'Arial', 'sans-serif'],
+        display: ['var(--font-syne)', 'Arial', 'sans-serif'],
+        body: ['var(--font-dm-sans)', 'Arial', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       backgroundImage: {
