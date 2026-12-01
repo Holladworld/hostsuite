@@ -10,6 +10,7 @@ import { CreditOffsetBanner } from '@/components/credit-offset-banner';
 export default function Home() {
   return (
     <SiteShell>
+      <div className="hostsuite-home">
       <PromoBanner />
       <Hero />
       <Suspense fallback={null}>
@@ -18,6 +19,7 @@ export default function Home() {
       <Services />
       <CreditOffsetBanner />
       <Pricing />
+      </div>
     </SiteShell>
   );
 }
