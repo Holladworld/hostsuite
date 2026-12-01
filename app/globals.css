@@ -137,8 +137,3 @@
 }
 
 
-/* Keep the public landing typography aligned with the Vobels site without
-   changing typography on portal, admin or other HostSuite routes. */
-.hostsuite-home .font-display {
-  font-family: var(--font-manrope), Arial, sans-serif;
-}
