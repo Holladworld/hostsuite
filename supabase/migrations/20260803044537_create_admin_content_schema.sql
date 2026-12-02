@@ -310,9 +310,7 @@ CREATE POLICY "admin_select_domains" ON domains FOR SELECT
   TO authenticated USING (public.is_admin());
 
 -- ============================================================
--- Seed default site_settings
+-- Site settings intentionally start empty.
+-- Current homepage copy, contact details and pricing are maintained
+-- by the application/admin workflow; do not seed legacy values here.
 -- ============================================================
-INSERT INTO site_settings (key, value) VALUES
-  ('hero', '{"headline":"Your Developer Disappeared. Your Server Is Down. We Fix Both.","subheadline":"HostSuite is your fractional CTO and web operations team. We manage hosting, fix email deliverability, recover lost access, and build custom backend systems — so you can run your business.","hotlineText":"Emergency Infrastructure Hotline","whatsappDisplay":"+234 814 224 3764"}'::jsonb),
-  ('pricing', '{"starter_ops_monthly":5000,"starter_ops_annual":50000,"managed_growth_monthly":12000,"managed_growth_annual":120000}'::jsonb)
-ON CONFLICT (key) DO NOTHING;
