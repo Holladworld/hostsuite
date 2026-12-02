@@ -29,11 +29,7 @@ async function recordUsage(input: {
   totalTokens?: number;
   status: 'completed' | 'failed';
 }) {
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!serviceKey || !url) return;
-
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const admin = createAdminSupabaseClient();
   await admin.from('ai_usage_events').insert({
     user_id: input.userId,
     project_id: input.projectId || null,
