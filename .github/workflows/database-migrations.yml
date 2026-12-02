@@ -32,9 +32,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Supabase CLI
+        id: setup_cli
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.79.0
 
       - name: Generate local-only Supabase configuration
         run: supabase init --force
@@ -57,5 +58,5 @@ jobs:
             --file supabase/verification/hostsuite_migration_assertions.sql
 
       - name: Stop isolated Supabase stack
-        if: always()
+        if: always() && steps.setup_cli.outcome == 'success'
         run: supabase stop --no-backup
