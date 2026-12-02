@@ -134,7 +134,7 @@ export async function POST(request: Request) {
           }
         }
       }
-      await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
+      await markWebhookProcessed(admin, 'paystack', eventId);
       return NextResponse.json({ received: true });
     }
 
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
         const { error: invoiceError } = await admin.from('billing_invoices').update({ status: 'void' }).eq('order_id', failedOrder.id).eq('status', 'open');
         if (invoiceError) throw invoiceError;
       }
-      await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
+      await markWebhookProcessed(admin, 'paystack', eventId);
       return NextResponse.json({ received: true });
     }
 
@@ -190,13 +190,13 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: 'Recurring invoice could not be matched to a HostSuite subscription. Reconciliation is required.' }, { status: 409 });
         }
       }
-      await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
+      await markWebhookProcessed(admin, 'paystack', eventId);
       return NextResponse.json({ received: true });
     }
 
     if (payload.event === 'invoice.payment_failed') {
       await markManagedPlanRenewalFailed({ provider: 'paystack', providerSubscriptionId: subscriptionCode, reason: data.description ?? data.message ?? 'Paystack could not collect the recurring payment.' });
-      await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
+      await markWebhookProcessed(admin, 'paystack', eventId);
       return NextResponse.json({ received: true });
     }
 
@@ -227,12 +227,12 @@ export async function POST(request: Request) {
           }
         }
       }
-      await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
+      await markWebhookProcessed(admin, 'paystack', eventId);
       return NextResponse.json({ received: true });
     }
 
     if (payload.event !== 'charge.success' || !reference) {
-      await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
+      await markWebhookProcessed(admin, 'paystack', eventId);
       return NextResponse.json({ received: true });
     }
 
@@ -252,7 +252,7 @@ export async function POST(request: Request) {
         metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Paystack transaction is missing or has mismatched HostSuite order/customer metadata.', reconciliation_marked_at: now },
       }).eq('id', order.id);
       if (reconciliationError) throw reconciliationError;
-      const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+      const { error: eventError } = await markWebhookProcessed(admin, 'paystack', eventId);
       if (eventError) throw eventError;
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
@@ -261,10 +261,10 @@ export async function POST(request: Request) {
       const { data: settlement, error: settlementError } = await admin.rpc('settle_ticket_quote_payment', { p_order_id: order.id });
       if (settlementError) throw settlementError;
       if (settlement === 'stale_payment' || settlement === 'order_not_payable') {
-        await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
+        await markWebhookProcessed(admin, 'paystack', eventId);
         return NextResponse.json({ received: true, reconciliation: 'required' });
       }
-      await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
+      await markWebhookProcessed(admin, 'paystack', eventId);
       return NextResponse.json({ received: true, ticketQuote: settlement });
     }
 
@@ -279,7 +279,7 @@ export async function POST(request: Request) {
       if (settlementError) throw settlementError;
       if (settlementState === 'reconciliation_required') {
         await admin.from('billing_orders').update({ metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Paystack payment arrived for a non-payable order.', reconciliation_marked_at: now } }).eq('id', order.id);
-        await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+        await markWebhookProcessed(admin, 'paystack', eventId);
         return NextResponse.json({ received: true, reconciliation: 'required' });
       }
       const providerDetails = {
@@ -322,7 +322,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Verified payment could not be matched to a HostSuite order or subscription. Reconciliation is required.' }, { status: 409 });
     }
 
-    await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+    await markWebhookProcessed(admin, 'paystack', eventId);
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error('Paystack webhook processing failed', error);
