@@ -2,7 +2,9 @@
 -- All functions are service-role only; application routes authenticate users before calling them.
 
 ALTER TABLE public.billing_orders
-  ADD COLUMN IF NOT EXISTS request_fingerprint text;
+  ADD COLUMN IF NOT EXISTS request_fingerprint text,
+  ADD COLUMN IF NOT EXISTS payment_authorization_url text,
+  ADD COLUMN IF NOT EXISTS payment_initialized_at timestamptz;
 
 CREATE UNIQUE INDEX IF NOT EXISTS billing_orders_provider_reference_unique
   ON public.billing_orders(provider, provider_reference)

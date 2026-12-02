@@ -52,12 +52,13 @@ export async function POST(request: Request) {
     const orderId = Array.isArray(created) ? created[0]?.order_id : (created as { order_id?: string } | null)?.order_id;
     if (!orderId) throw new Error('CHECKOUT_ORDER_NOT_CREATED');
     const [{ data: order, error: orderError }, { data: invoice, error: invoiceError }] = await Promise.all([
-      admin.from('billing_orders').select('id,total,currency,provider_reference,status').eq('id', orderId).eq('user_id', user.id).single(),
+      admin.from('billing_orders').select('id,total,currency,provider_reference,status,payment_authorization_url').eq('id', orderId).eq('user_id', user.id).single(),
       admin.from('billing_invoices').select('invoice_number').eq('order_id', orderId).single(),
     ]);
     if (orderError) throw orderError;
     if (invoiceError) throw invoiceError;
     if (order.status !== 'pending') return NextResponse.json({ error: 'This order is no longer awaiting payment. Refresh your billing page.' }, { status: 409 });
+    if (order.payment_authorization_url) return NextResponse.json({ authorizationUrl: order.payment_authorization_url, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
 
     const redirectUrl = new URL('/portal/billing', process.env.NEXT_PUBLIC_SITE_URL || request.url).toString();
     const response = await fetch('https://api.flutterwave.com/v3/payments', {
@@ -78,6 +79,8 @@ export async function POST(request: Request) {
     if (!response.ok || result.status !== 'success' || !result.data?.link) {
       return NextResponse.json({ error: 'Unable to initialize payment. Your order is saved; retrying this checkout will reuse it.' }, { status: 502 });
     }
+    const { error: persistError } = await admin.from('billing_orders').update({ payment_authorization_url: result.data.link, payment_initialized_at: new Date().toISOString() }).eq('id', order.id).eq('status', 'pending');
+    if (persistError) throw persistError;
     return NextResponse.json({ authorizationUrl: result.data.link, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
   } catch (error) {
     console.error('Flutterwave initialization failed', error);
