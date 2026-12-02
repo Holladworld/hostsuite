@@ -6,6 +6,13 @@ import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-bi
 import { activateManagedPlanSubscription } from '@/lib/billing/managed-plan-settlement';
 import { processFlutterwaveManagedPlanEvent } from '@/lib/billing/managed-plan-webhook-events';
 
+type ProviderEventData = Record<string, unknown> & {
+  transaction?: Record<string, unknown>;
+  subscription?: Record<string, unknown>;
+  plan?: Record<string, unknown>;
+  customer?: Record<string, unknown>;
+};
+
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
@@ -20,7 +27,7 @@ export async function POST(request: Request) {
   let claimedOrderId: string | null = null;
   let fulfillmentClaimed = false;
   try {
-    const payload = await request.json() as { id?: string; type?: string; event?: string; data?: Record<string, any> };
+    const payload = await request.json() as { id?: string; type?: string; event?: string; data?: ProviderEventData };
     const reference = payload.data?.tx_ref;
     eventId = String(payload.id ?? payload.data?.id ?? reference ?? crypto.randomUUID());
     const admin = createAdminSupabaseClient();
