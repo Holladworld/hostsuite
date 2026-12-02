@@ -22,9 +22,7 @@ This branch is based on the current `main` commit and is intended to consolidate
 
 ## Migration approach
 
-The customer-care, quote-revision and customer-profile SQL from staging is consolidated into the new forward migration:
-
-`20261202150000_staging_customer_care_profiles.sql`
+The customer-care, quote-revision and customer-profile SQL from staging is consolidated into `20261202150000_staging_customer_care_profiles.sql`. Managed-plan pricing/lifecycle and provisioning/checkout hardening are carried in `20261202133000_subscription_pricing_quarterly.sql`, `20261202140000_managed_subscription_lifecycle.sql` and `20261202160000_harden_managed_plan_checkout_boundary.sql`.
 
 The older migration files already on main are not edited or replayed. The staging migration that redefines generic checkout, settlement and webhook-claim functions is deliberately not copied because those responsibilities are already handled by newer main migrations. The relevant provisioning hardening is reintroduced as forward-safe replacements that retain main's attempt tracking. Ticket quote settlement is integrated into the existing verified webhook path instead.
 
