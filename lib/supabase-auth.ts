@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { ADMIN_EMAIL } from '@/lib/constants';
 
 export function extractBearerToken(request: Request): string | null {
   const authorization = request.headers.get('authorization');
@@ -33,4 +34,12 @@ export async function getVerifiedUser(request: Request): Promise<{
   if (error || !data.user) return null;
 
   return { user: data.user, client };
+}
+
+
+export async function getVerifiedAdmin(request: Request): Promise<User | null> {
+  const authenticated = await getVerifiedUser(request);
+  const email = authenticated?.user.email?.toLowerCase();
+  if (!authenticated || !email || email !== ADMIN_EMAIL.toLowerCase()) return null;
+  return authenticated.user;
 }
