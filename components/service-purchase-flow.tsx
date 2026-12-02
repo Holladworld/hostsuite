@@ -44,6 +44,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
   const [contact, setContact] = useState<DomainContactState>(emptyContact);
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [checkoutIdempotencyKey] = useState(() => crypto.randomUUID());
   const info = copy[service];
   const Icon = info.icon;
 
@@ -84,12 +85,10 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
     setBusy(true);
     const cleanDomain = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
     const addresses = emailAddresses.map((v) => v.trim()).filter(Boolean);
-    const productMeta = selected.metadata ?? {};
-    const planRef = typeof productMeta.providerPlanRef === 'string' ? productMeta.providerPlanRef : typeof productMeta.planRef === 'string' ? productMeta.planRef : typeof productMeta.plan_id === 'string' ? productMeta.plan_id : undefined;
-    const metadata: Record<string, unknown> = { serviceType: service, managementMode, mode: domainMode, domain: cleanDomain || undefined, domainSource: domainMode, emailAddresses: addresses, searchQuery: service === 'domain' ? query.trim() : undefined, requestedDomain: service === 'domain' ? cleanDomain : undefined, domainContact: service === 'domain' ? contact : undefined, planRef, providerPlanRef: planRef };
+    const metadata: Record<string, unknown> = { ...(cleanDomain ? { domain: cleanDomain } : {}), ...(service === 'domain' ? { requestedDomain: cleanDomain, domainContact: contact } : {}), ...(service === 'email' ? { emailAddresses: addresses } : {}) };
 
     try {
-      const response = await fetch('/api/billing/paystack/initialize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productIds: [selected.id], metadata: { [selected.id]: metadata }, callbackUrl: `${window.location.origin}/portal/billing` }) });
+      const response = await fetch('/api/billing/paystack/initialize', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': checkoutIdempotencyKey }, body: JSON.stringify({ productIds: [selected.id], metadata: { [selected.id]: metadata } }) });
       const result = await response.json() as { authorizationUrl?: string; error?: string; orderId?: string };
       if (!response.ok || !result.authorizationUrl) throw new Error(result.error ?? 'Unable to start payment.');
       window.location.assign(result.authorizationUrl);
