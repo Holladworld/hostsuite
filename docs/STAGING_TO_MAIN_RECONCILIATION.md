@@ -33,3 +33,11 @@ The older migration files already on main are not edited or replayed. The stagin
 - Supabase migration compatibility, CI/build, and live provider checkout/renewal tests remain outstanding.
 
 No production migration has been applied and no production deployment has been performed by this branch.
+
+
+## Free validation pass — 2026-12-02
+
+- The first GitHub Actions run installed dependencies successfully, then stopped at TypeScript checking. Lint, unit tests, and both builds were skipped by the workflow after that failure.
+- Fixed the reported type errors on this reconciliation branch: request-bearer user/admin helpers, ticket quote checkout auth and selected columns/null guard, managed-plan RPC result typing, and the public WhatsApp display field used by existing pages.
+- Production Supabase was inspected with read-only schema queries only. No migrations or test records were written.
+- Re-run the full CI workflow after these fixes; no production merge or deployment is authorized by this validation note.
