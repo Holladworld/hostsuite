@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getCheckoutProviderBlock, validateCheckoutItemConfiguration } from '../../lib/billing/checkout-validation';
+import { hasExactVerifiedOrderMetadata } from '../../lib/billing/verified-payment-binding';
 
 describe('HostSuite checkout input validation', () => {
   it('rejects fractional and unbounded quantities', () => {
@@ -85,5 +86,30 @@ describe('HostSuite checkout input validation', () => {
   it('does not accept arbitrary fulfilment metadata for non-provisioning products', () => {
     expect(validateCheckoutItemConfiguration('support', 1, {})).toMatchObject({ ok: true, metadata: {} });
     expect(validateCheckoutItemConfiguration('support', 1, { serviceType: 'hosting' })).toMatchObject({ ok: false });
+  });
+});
+
+
+describe('verified payment order binding', () => {
+  const orderId = 'order-123';
+  const userId = 'user-456';
+
+  it('requires exact provider-verified order and customer metadata', () => {
+    expect(hasExactVerifiedOrderMetadata({ order_id: orderId, user_id: userId }, orderId, userId)).toBe(true);
+  });
+
+  it('rejects missing metadata instead of treating it as optional', () => {
+    expect(hasExactVerifiedOrderMetadata(undefined, orderId, userId)).toBe(false);
+    expect(hasExactVerifiedOrderMetadata({}, orderId, userId)).toBe(false);
+  });
+
+  it('rejects a different order or customer identity', () => {
+    expect(hasExactVerifiedOrderMetadata({ order_id: 'other-order', user_id: userId }, orderId, userId)).toBe(false);
+    expect(hasExactVerifiedOrderMetadata({ order_id: orderId, user_id: 'other-user' }, orderId, userId)).toBe(false);
+  });
+
+  it('rejects non-object metadata', () => {
+    expect(hasExactVerifiedOrderMetadata(['order-123', 'user-456'], orderId, userId)).toBe(false);
+    expect(hasExactVerifiedOrderMetadata('invalid', orderId, userId)).toBe(false);
   });
 });
