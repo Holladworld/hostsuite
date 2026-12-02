@@ -114,8 +114,10 @@ export async function POST(request: Request) {
       p_metadata: metadata,
     }).single();
     if (orderError) throw orderError;
-    const orderId = createdOrder.order_id as string;
-    const savedInvoiceNumber = createdOrder.invoice_number as string;
+    const checkoutOrder = createdOrder as { order_id: string; invoice_number: string } | null;
+    if (!checkoutOrder?.order_id || !checkoutOrder.invoice_number) throw new Error('Managed-plan checkout order was not returned.');
+    const orderId = checkoutOrder.order_id;
+    const savedInvoiceNumber = checkoutOrder.invoice_number;
     const { data: order, error: orderLookupError } = await admin.from('billing_orders')
       .select('id,status,provider_reference,payment_authorization_url')
       .eq('id', orderId).eq('user_id', user.id).single();
