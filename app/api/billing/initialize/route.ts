@@ -26,6 +26,12 @@ export async function POST(request: Request) {
     const provider = getPaymentProvider();
     if (!provider.isConfigured()) return NextResponse.json({ error: 'Payment is temporarily unavailable. HostSuite is restoring the payment connection.' }, { status: 503 });
     const admin = createAdminSupabaseClient();
+    const { data: managedProducts, error: managedProductsError } = await admin.from('billing_products')
+      .select('id').in('id', parsed.data.productIds).eq('product_type', 'managed_service');
+    if (managedProductsError) throw managedProductsError;
+    if (managedProducts?.length) {
+      return NextResponse.json({ error: 'Managed-care plans must use the dedicated terms and renewal-consent checkout.' }, { status: 400 });
+    }
     const items = parsed.data.productIds.map((productId) => ({
       product_id: productId,
       quantity: parsed.data.quantities?.[productId] ?? 1,
