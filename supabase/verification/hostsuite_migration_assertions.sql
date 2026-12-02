@@ -1,0 +1,110 @@
+-- Read-only assertions run only against the disposable local Supabase database in CI.
+DO $$
+DECLARE
+  missing_objects text[];
+  missing_columns text[];
+  migration_count integer;
+BEGIN
+  SELECT array_agg(required.object_name)
+  INTO missing_objects
+  FROM unnest(ARRAY[
+    'public.billing_products',
+    'public.billing_orders',
+    'public.billing_order_items',
+    'public.billing_invoices',
+    'public.billing_entitlements',
+    'public.billing_subscriptions',
+    'public.billing_subscription_provider_credentials',
+    'public.billing_fulfillment_jobs',
+    'public.customer_profiles',
+    'public.ticket_quote_revisions'
+  ]) AS required(object_name)
+  WHERE to_regclass(required.object_name) IS NULL;
+
+  IF missing_objects IS NOT NULL THEN
+    RAISE EXCEPTION 'Missing required tables: %', array_to_string(missing_objects, ', ');
+  END IF;
+
+  SELECT array_agg(required.table_name || '.' || required.column_name)
+  INTO missing_columns
+  FROM (VALUES
+    ('billing_subscriptions', 'last_order_id'),
+    ('billing_subscriptions', 'source_order_id'),
+    ('billing_subscriptions', 'renewal_consent_at'),
+    ('billing_subscriptions', 'cancel_at_period_end'),
+    ('support_tickets', 'lead_id'),
+    ('support_tickets', 'quote_status'),
+    ('customer_profiles', 'user_id'),
+    ('ticket_quote_revisions', 'revision')
+  ) AS required(table_name, column_name)
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM information_schema.columns c
+    WHERE c.table_schema = 'public'
+      AND c.table_name = required.table_name
+      AND c.column_name = required.column_name
+  );
+
+  IF missing_columns IS NOT NULL THEN
+    RAISE EXCEPTION 'Missing required columns: %', array_to_string(missing_columns, ', ');
+  END IF;
+
+  IF to_regprocedure('public.settle_verified_billing_order(uuid,text,text,numeric,text)') IS NULL
+    OR to_regprocedure('public.claim_billing_webhook_event(text,text,jsonb)') IS NULL
+    OR to_regprocedure('public.prepare_billing_order_fulfillment(uuid)') IS NULL
+    OR to_regprocedure('public.set_managed_plan_pricing_stage(text)') IS NULL
+    OR to_regprocedure('public.create_managed_plan_checkout_order(uuid,uuid,text,text,text,text,jsonb)') IS NULL
+    OR to_regprocedure('public.create_ticket_quote_order(uuid,uuid,uuid,text)') IS NULL
+    OR to_regprocedure('public.convert_diagnostic_lead_to_ticket_with_quote(uuid,uuid,text,numeric,text,uuid)') IS NULL THEN
+    RAISE EXCEPTION 'One or more required payment/customer-care database functions are missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.billing_products'::regclass
+      AND conname = 'billing_products_interval_check'
+      AND pg_get_constraintdef(oid) ILIKE '%quarterly%'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.billing_subscriptions'::regclass
+      AND conname = 'billing_subscriptions_interval_check'
+      AND pg_get_constraintdef(oid) ILIKE '%quarterly%'
+  ) THEN
+    RAISE EXCEPTION 'Quarterly billing constraints are missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = 'public.customer_profiles'::regclass AND relrowsecurity
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = 'public.ticket_quote_revisions'::regclass AND relrowsecurity
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = 'public.billing_subscription_provider_credentials'::regclass AND relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'RLS is not enabled on one or more sensitive customer/payment tables';
+  END IF;
+
+  IF has_function_privilege(
+    'anon',
+    'public.create_managed_plan_checkout_order(uuid,uuid,text,text,text,text,jsonb)',
+    'EXECUTE'
+  ) OR NOT has_function_privilege(
+    'service_role',
+    'public.create_managed_plan_checkout_order(uuid,uuid,text,text,text,text,jsonb)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Managed-plan checkout RPC permissions are incorrect';
+  END IF;
+
+  SELECT count(*) INTO migration_count
+  FROM supabase_migrations.schema_migrations;
+
+  IF migration_count <> 22 THEN
+    RAISE EXCEPTION 'Expected 22 migrations after full replay; found %', migration_count;
+  END IF;
+
+  RAISE NOTICE 'HostSuite migration assertions passed: % migrations, required billing/customer-care schema, RLS and RPC permissions verified', migration_count;
+END
+$$;
