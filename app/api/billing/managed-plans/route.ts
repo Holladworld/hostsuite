@@ -103,40 +103,17 @@ export async function POST(request: Request) {
       currency: plan.currency,
     };
 
-    const { data: order, error: orderError } = await admin.from('billing_orders').insert({
-      user_id: user.id,
-      status: 'pending',
-      currency: plan.currency,
-      subtotal: plan.amount,
-      total: plan.amount,
-      provider: provider.name,
-      provider_reference: reference,
-      idempotency_key: crypto.randomUUID(),
-      metadata,
-    }).select('id').single();
+    const { data: createdOrder, error: orderError } = await admin.rpc('create_managed_plan_checkout_order', {
+      p_user_id: user.id,
+      p_product_id: plan.id,
+      p_provider: provider.name,
+      p_reference: reference,
+      p_invoice_number: invoiceNumber,
+      p_idempotency_key: crypto.randomUUID(),
+      p_metadata: metadata,
+    }).single();
     if (orderError) throw orderError;
-
-    const { error: itemError } = await admin.from('billing_order_items').insert({
-      order_id: order.id,
-      product_id: plan.id,
-      product_name: plan.name,
-      quantity: 1,
-      unit_price: plan.amount,
-      total: plan.amount,
-      metadata,
-    });
-    if (itemError) throw itemError;
-
-    const { error: invoiceError } = await admin.from('billing_invoices').insert({
-      user_id: user.id,
-      order_id: order.id,
-      invoice_number: invoiceNumber,
-      status: 'open',
-      currency: plan.currency,
-      subtotal: plan.amount,
-      total: plan.amount,
-    });
-    if (invoiceError) throw invoiceError;
+    const order = { id: createdOrder.order_id };
 
     const callbackUrl = new URL('/portal/managed-plan/complete', request.url).toString();
     try {
