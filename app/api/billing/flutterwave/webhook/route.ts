@@ -47,6 +47,11 @@ async function findFlutterwaveSubscriptionByTransaction(transactionId: string | 
 }
 
 
+async function markWebhookProcessed(admin: ReturnType<typeof createAdminSupabaseClient>, provider: 'flutterwave', eventId: string) {
+  const { error } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString(), processing_started_at: null }).eq('provider', provider).eq('event_id', eventId);
+  if (error) throw error;
+}
+
 export async function POST(request: Request) {
   const secretHash = process.env.FLW_SECRET_HASH;
   if (!secretHash) return NextResponse.json({ error: 'Payment provider is not configured.' }, { status: 503 });
