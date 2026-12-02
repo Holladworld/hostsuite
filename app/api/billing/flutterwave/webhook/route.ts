@@ -8,6 +8,33 @@ import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-bi
 
 export const runtime = 'nodejs';
 
+type ProviderWebhookData = {
+  [key: string]: unknown;
+  id?: string | number;
+  reference?: string;
+  tx_ref?: string;
+  invoice_code?: string;
+  status?: string;
+  amount?: number | string;
+  currency?: string;
+  processor_response?: string;
+  customer?: { email?: string };
+  plan?: { id?: string | number; plan_code?: string };
+  subscription?: ProviderWebhookData;
+  subscription_id?: string | number;
+  transaction?: { reference?: string; status?: string };
+  subscription_code?: string;
+  email_token?: string;
+  next_payment_date?: string;
+  paid?: boolean;
+  paid_at?: string;
+  description?: string;
+  message?: string;
+  meta?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
+};
+
+
 async function findFlutterwaveSubscriptionByTransaction(transactionId: string | number, secret: string) {
   const url = new URL('https://api.flutterwave.com/v3/subscriptions');
   url.searchParams.set('transaction_id', String(transactionId));
@@ -31,7 +58,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const payload = await request.json() as { id?: string; type?: string; event?: string; data?: Record<string, any> };
+    const payload = await request.json() as { id?: string; type?: string; event?: string; data?: ProviderWebhookData };
     const data = payload.data ?? {};
     const reference = typeof data.tx_ref === 'string' ? data.tx_ref : null;
     const customerEmail = typeof data.customer?.email === 'string' ? data.customer.email.toLowerCase() : null;
