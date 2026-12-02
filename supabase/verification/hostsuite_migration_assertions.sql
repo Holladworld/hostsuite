@@ -50,7 +50,7 @@ BEGIN
   END IF;
 
   IF to_regprocedure('public.settle_verified_billing_order(uuid,text,text,numeric,text)') IS NULL
-    OR to_regprocedure('public.claim_billing_webhook_event(text,text,jsonb)') IS NULL
+    OR to_regprocedure('public.claim_billing_webhook_event(text,text,text,jsonb)') IS NULL
     OR to_regprocedure('public.prepare_billing_order_fulfillment(uuid)') IS NULL
     OR to_regprocedure('public.set_managed_plan_pricing_stage(text)') IS NULL
     OR to_regprocedure('public.create_managed_plan_checkout_order(uuid,uuid,text,text,text,text,jsonb)') IS NULL
