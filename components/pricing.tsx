@@ -78,7 +78,7 @@ export function Pricing() {
                 </ul>
                 <div className="lg:pt-1">
                   <Button asChild disabled={!product} className="h-11 w-full rounded-none bg-[#281936] px-5 text-white hover:bg-[#5D2A86] lg:w-auto">
-                    <Link href={product ? `/portal/subscribe?product=${encodeURIComponent(product.slug)}` : '#pricing'}>Subscribe to this service</Link>
+                    <Link href={product ? `/portal/managed-plan?plan=${encodeURIComponent(String(product.metadata.plan_key))}&interval=${encodeURIComponent(product.interval)}` : '#pricing'}>Subscribe to this service</Link>
                   </Button>
                 </div>
               </motion.article>
