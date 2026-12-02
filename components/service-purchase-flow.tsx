@@ -44,7 +44,11 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
   const [contact, setContact] = useState<DomainContactState>(emptyContact);
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
-  const [checkoutIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [checkoutIdempotencyKey, setCheckoutIdempotencyKey] = useState(() => crypto.randomUUID());
+
+  useEffect(() => {
+    setCheckoutIdempotencyKey(crypto.randomUUID());
+  }, [selected?.id, domain, domainMode, emailAddresses, query, contact, managementMode]);
   const info = copy[service];
   const Icon = info.icon;
 

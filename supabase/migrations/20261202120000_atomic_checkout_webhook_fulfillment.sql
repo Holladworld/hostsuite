@@ -158,17 +158,18 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.claim_billing_webhook_event(
+DROP FUNCTION IF EXISTS public.claim_billing_webhook_event(text,text,text,jsonb);
+CREATE FUNCTION public.claim_billing_webhook_event(
   p_provider text, p_event_id text, p_event_type text, p_payload jsonb
 )
-RETURNS boolean
+RETURNS text
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-DECLARE claimed boolean := false;
+DECLARE claim_state text; existing_processed boolean;
 BEGIN
-  IF p_provider NOT IN ('paystack','flutterwave')
+  IF p_provider IS NULL OR p_provider NOT IN ('paystack','flutterwave')
     OR NULLIF(trim(p_event_id),'') IS NULL THEN
     RAISE EXCEPTION 'INVALID_WEBHOOK_EVENT';
   END IF;
@@ -189,9 +190,14 @@ BEGIN
   WHERE public.billing_webhook_events.processed = false
     AND (public.billing_webhook_events.processing_until IS NULL
       OR public.billing_webhook_events.processing_until < now())
-  RETURNING true INTO claimed;
+  RETURNING 'claimed'::text INTO claim_state;
 
-  RETURN COALESCE(claimed,false);
+  IF claim_state IS NOT NULL THEN RETURN claim_state; END IF;
+  SELECT processed INTO existing_processed
+  FROM public.billing_webhook_events
+  WHERE provider = p_provider AND event_id = p_event_id;
+  IF existing_processed THEN RETURN 'processed'; END IF;
+  RETURN 'busy';
 END;
 $$;
 

@@ -24,7 +24,8 @@ export async function POST(request: Request) {
     const admin = createAdminSupabaseClient();
     const { data: claimed, error: claimError } = await admin.rpc('claim_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_event_type: payload.type ?? payload.event ?? 'unknown', p_payload: payload });
     if (claimError) throw claimError;
-    if (!claimed) return NextResponse.json({ received: true, duplicate: true });
+    if (claimed === 'processed') return NextResponse.json({ received: true, duplicate: true });
+    if (claimed !== 'claimed') return NextResponse.json({ error: 'Webhook event is already being processed. Retry shortly.' }, { status: 503, headers: { 'Retry-After': '30' } });
     if (!reference || payload.data?.id == null) {
       const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
       if (finishError) throw finishError;
