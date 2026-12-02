@@ -189,8 +189,7 @@ export async function POST(request: Request) {
         metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Flutterwave transaction is missing or has mismatched HostSuite order/customer metadata.', reconciliation_marked_at: now },
       }).eq('id', order.id);
       if (reconciliationError) throw reconciliationError;
-      const { error: eventError } = await markWebhookProcessed(admin, 'flutterwave', eventId);
-      if (eventError) throw eventError;
+      await markWebhookProcessed(admin, 'flutterwave', eventId);
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
     if (order) {
