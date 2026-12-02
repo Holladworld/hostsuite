@@ -67,7 +67,7 @@ npx opennextjs-cloudflare deploy
 
 - **`main`** is the production branch. Changes merged into `main` are eligible to trigger the production build and deployment in Cloudflare.
 - **`staging`** is the testing branch. Use it to validate changes before promoting them to `main`.
-- Pull requests should be reviewed and tested on staging before production promotion.
+- Pull requests should be reviewed and tested before production promotion.
 - A successful build is not the same as a successful deployment. Confirm the Cloudflare deployment status after each production change.
 
 Cloudflare branch settings should keep `main` as the Production branch and use `staging` for preview deployments.
@@ -80,16 +80,17 @@ Before deploying a new environment, verify that its required runtime variables, 
 
 ## Database and security
 
-Database changes are maintained as migrations. Review and apply migrations to the intended Supabase environment before relying on new database-backed features.
+Database changes are maintained as ordered Supabase migrations in the repository. Apply the migrations to the intended Supabase project and verify the resulting schema before relying on new database-backed features. Keep migration history consistent with the migrations actually applied; do not manually fabricate migration-history records.
 
 Customer profile data and customer-owned records must remain scoped to the authenticated owner. Preserve and review the relevant Row Level Security (RLS) policies when changing database access.
 
 ## Operational guidance
 
 1. Develop and validate changes on a feature branch.
-2. Merge reviewed changes into `staging` and verify the preview deployment.
-3. Promote the reviewed staging state to `main`.
+2. Review and test the proposed changes, including required database migrations.
+3. Merge approved changes into `main` when ready for production.
 4. Confirm that Cloudflare builds and deploys the intended `main` commit.
-5. Check application behavior and logs after deployment.
+5. Apply any pending Supabase migrations to the intended project and verify the resulting tables, policies, and functions.
+6. Check application behavior and logs after deployment.
 
-Do not treat skipped preview builds as production deployments, and do not assume that a successful compile means runtime configuration or external services are working.
+Do not treat skipped preview builds as production deployments, and do not assume that a successful compile means runtime configuration, database migrations, or external services are working.
