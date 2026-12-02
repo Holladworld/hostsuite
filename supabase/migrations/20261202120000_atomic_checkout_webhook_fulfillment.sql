@@ -137,8 +137,10 @@ BEGIN
       END IF;
     END IF;
     IF product.product_type = 'email' THEN
-      IF jsonb_typeof(item_metadata->'emailAddresses') IS DISTINCT FROM 'array'
-        OR jsonb_array_length(item_metadata->'emailAddresses') < 1 THEN
+      IF jsonb_typeof(item_metadata->'emailAddresses') IS DISTINCT FROM 'array' THEN
+        RAISE EXCEPTION 'EMAIL_ADDRESS_REQUIRED';
+      END IF;
+      IF jsonb_array_length(item_metadata->'emailAddresses') < 1 THEN
         RAISE EXCEPTION 'EMAIL_ADDRESS_REQUIRED';
       END IF;
       IF EXISTS (
@@ -165,7 +167,23 @@ BEGIN
     p_user_id,'pending','NGN',order_total,order_total,p_provider,
     p_provider_reference,p_idempotency_key,fingerprint,
     jsonb_build_object('source','portal')
-  ) RETURNING id INTO new_order_id;
+  ) ON CONFLICT (idempotency_key) DO NOTHING
+  RETURNING id INTO new_order_id;
+
+  IF new_order_id IS NULL THEN
+    SELECT * INTO existing_order FROM public.billing_orders
+    WHERE idempotency_key = p_idempotency_key FOR UPDATE;
+    IF NOT FOUND OR existing_order.user_id <> p_user_id
+      OR existing_order.provider <> p_provider
+      OR existing_order.request_fingerprint IS DISTINCT FROM fingerprint THEN
+      RAISE EXCEPTION 'IDEMPOTENCY_KEY_CONFLICT';
+    END IF;
+    RETURN QUERY
+      SELECT existing_order.id, existing_order.total, existing_order.currency,
+        (SELECT i.invoice_number FROM public.billing_invoices i WHERE i.order_id = existing_order.id ORDER BY i.created_at LIMIT 1),
+        false;
+    RETURN;
+  END IF;
 
   FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
     SELECT * INTO product FROM public.billing_products
