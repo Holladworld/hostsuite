@@ -74,9 +74,10 @@ BEGIN
   END IF;
 
   FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
-    IF jsonb_typeof(item) <> 'object'
-      OR item->>'product_id' IS NULL
-      OR item->>'quantity' IS NULL
+    IF jsonb_typeof(item) IS DISTINCT FROM 'object' THEN
+      RAISE EXCEPTION 'INVALID_CHECKOUT_ITEM';
+    END IF;
+    IF item->>'product_id' IS NULL OR item->>'quantity' IS NULL
       OR (item - 'product_id' - 'quantity' - 'metadata') <> '{}'::jsonb THEN
       RAISE EXCEPTION 'INVALID_CHECKOUT_ITEM';
     END IF;
@@ -96,12 +97,16 @@ BEGIN
     IF product.currency <> 'NGN' THEN RAISE EXCEPTION 'UNSUPPORTED_CURRENCY'; END IF;
 
     item_metadata := COALESCE(item->'metadata','{}'::jsonb);
-    IF jsonb_typeof(item_metadata) <> 'object'
-      OR octet_length(item_metadata::text) > 8192
-      OR EXISTS (
-        SELECT 1 FROM jsonb_object_keys(item_metadata) AS keys(key)
-        WHERE key NOT IN ('domain','requestedDomain','domainContact','emailAddresses','serviceType','managementMode','mode','domainSource','searchQuery')
-      ) THEN
+    IF jsonb_typeof(item_metadata) IS DISTINCT FROM 'object' THEN
+      RAISE EXCEPTION 'INVALID_PRODUCT_CONFIGURATION';
+    END IF;
+    IF octet_length(item_metadata::text) > 8192 THEN
+      RAISE EXCEPTION 'INVALID_PRODUCT_CONFIGURATION';
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM jsonb_object_keys(item_metadata) AS keys(key)
+      WHERE key NOT IN ('domain','requestedDomain','domainContact','emailAddresses','serviceType','managementMode','mode','domainSource','searchQuery')
+    ) THEN
       RAISE EXCEPTION 'INVALID_PRODUCT_CONFIGURATION';
     END IF;
 
@@ -148,7 +153,7 @@ BEGIN
       IF EXISTS (
         SELECT 1 FROM jsonb_array_elements(item_metadata->'emailAddresses') AS addresses(value)
         WHERE jsonb_typeof(value) IS DISTINCT FROM 'string'
-          OR position('@' in value #>> '{}') < 2
+          OR position('@' in (value #>> '{}')) < 2
       ) THEN
         RAISE EXCEPTION 'INVALID_EMAIL_ADDRESS';
       END IF;
