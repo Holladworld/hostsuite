@@ -3,6 +3,33 @@ import crypto from 'node:crypto';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { provisionServiceInstance } from '@/lib/services/provisioning';
 import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-binding';
+import { activateManagedPlanSubscription } from '@/lib/billing/managed-plan-settlement';
+import { processPaystackManagedPlanEvent } from '@/lib/billing/managed-plan-webhook-events';
+
+type ProviderEventRecord = Record<string, unknown> & {
+  id?: string | number;
+  reference?: string;
+  invoice_code?: string;
+  subscription_code?: string;
+  email_token?: string;
+  next_payment_date?: string;
+  email?: string;
+  plan_code?: string;
+  paid?: boolean;
+  status?: string;
+  paid_at?: string;
+  description?: string;
+  message?: string;
+  tx_ref?: string;
+  amount?: number | string;
+  currency?: string;
+  processor_response?: string;
+  created_at?: string;
+  customer?: ProviderEventRecord;
+  subscription?: ProviderEventRecord;
+  plan?: ProviderEventRecord;
+  transaction?: ProviderEventRecord;
+};
 
 export const runtime = 'nodejs';
 
@@ -24,15 +51,23 @@ export async function POST(request: Request) {
   let claimedOrderId: string | null = null;
   let fulfillmentClaimed = false;
   try {
-    const payload = JSON.parse(rawBody) as { event?: string; data?: { reference?: string } };
-    const reference = payload.data?.reference;
-    eventId = `${payload.event ?? 'unknown'}:${reference ?? crypto.randomUUID()}`;
+    const payload = JSON.parse(rawBody) as { event?: string; data?: ProviderEventRecord };
+    const data = payload.data ?? {};
+    const reference = typeof data.reference === 'string' ? data.reference : (typeof data.transaction?.reference === 'string' ? data.transaction.reference : null);
+    const subscriptionData = data.subscription ?? data;
+    const subscriptionCode = typeof subscriptionData.subscription_code === 'string' ? subscriptionData.subscription_code : null;
+    eventId = `${payload.event ?? 'unknown'}:${reference ?? data.invoice_code ?? subscriptionCode ?? String(data.id ?? crypto.randomUUID())}`;
     const admin = createAdminSupabaseClient();
 
     const { data: claimed, error: claimError } = await admin.rpc('claim_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_event_type: payload.event ?? 'unknown', p_payload: payload });
     if (claimError) throw claimError;
     if (claimed === 'processed') return NextResponse.json({ received: true, duplicate: true });
     if (claimed !== 'claimed') return NextResponse.json({ error: 'Webhook event is already being processed. Retry shortly.' }, { status: 503, headers: { 'Retry-After': '30' } });
+    if (await processPaystackManagedPlanEvent(payload)) {
+      const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
+      if (finishError) throw finishError;
+      return NextResponse.json({ received: true });
+    }
     if (payload.event !== 'charge.success' || !reference) {
       const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
       if (finishError) throw finishError;
@@ -44,7 +79,7 @@ export async function POST(request: Request) {
     const transaction = verification?.data;
     if (!verificationResponse.ok || !verification?.status || transaction?.status !== 'success') throw new Error('PAYMENT_VERIFICATION_PENDING_OR_FAILED');
 
-    const { data: order } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status').eq('provider', 'paystack').eq('provider_reference', reference).maybeSingle();
+    const { data: order } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status,paid_at,provider').eq('provider', 'paystack').eq('provider_reference', reference).maybeSingle();
     if (!order) throw new Error('BILLING_ORDER_NOT_FOUND');
     if (Number(transaction.amount) !== Math.round(Number(order.total) * 100) || transaction.currency !== order.currency) {
       const { error: reconciliationError } = await admin.from('billing_orders').update({ metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Paystack transaction amount or currency does not match the HostSuite order.', reconciliation_marked_at: new Date().toISOString() } }).eq('id', order.id);
@@ -65,6 +100,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
 
+    if (order.metadata?.source === 'ticket_quote') {
+      const { data: quoteSettlement, error: quoteSettlementError } = await admin.rpc('settle_ticket_quote_payment', { p_order_id: order.id });
+      if (quoteSettlementError) throw quoteSettlementError;
+      const { error: quoteFinishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
+      if (quoteFinishError) throw quoteFinishError;
+      return NextResponse.json({ received: true, ticketQuote: quoteSettlement, reconciliation: quoteSettlement === 'stale_payment' || quoteSettlement === 'order_not_payable' ? 'required' : undefined });
+    }
+
     const { data: settlement, error: settlementError } = await admin.rpc('settle_verified_billing_order', {
       p_order_id: order.id,
       p_provider: 'paystack',
@@ -81,6 +124,21 @@ export async function POST(request: Request) {
       const { error: eventError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
       if (eventError) throw eventError;
       return NextResponse.json({ received: true, reconciliation: 'required' });
+    }
+
+    if (order.metadata?.source === 'managed_plan') {
+      const providerSubscription = data.subscription ?? data;
+      const managedPlan = await activateManagedPlanSubscription({ ...order, paid_at: now, provider: 'paystack' }, {
+        id: subscriptionCode,
+        token: typeof providerSubscription.email_token === 'string' ? providerSubscription.email_token : null,
+        customerEmail: typeof providerSubscription.customer?.email === 'string' ? providerSubscription.customer.email.toLowerCase() : (typeof order.metadata?.customer_email === 'string' ? order.metadata.customer_email : null),
+        planId: typeof providerSubscription.plan?.plan_code === 'string' ? providerSubscription.plan.plan_code : (typeof order.metadata?.provider_plan_id === 'string' ? order.metadata.provider_plan_id : null),
+        nextBillingAt: typeof providerSubscription.next_payment_date === 'string' ? providerSubscription.next_payment_date : null,
+      });
+      if (!managedPlan) throw new Error('MANAGED_PLAN_ACTIVATION_FAILED');
+      const { error: managedFinishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
+      if (managedFinishError) throw managedFinishError;
+      return NextResponse.json({ received: true, managedPlan: 'active' });
     }
 
     const { error: prepareError } = await admin.rpc('prepare_billing_order_fulfillment', { p_order_id: order.id });

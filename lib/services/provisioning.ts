@@ -5,6 +5,7 @@ import type { DomainContact, ProviderResult } from '@/lib/providers/types';
 type ServiceInstance = {
   id: string;
   user_id: string;
+  order_id: string;
   order_item_id: string;
   product_id: string | null;
   service_type: string;
@@ -71,6 +72,12 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     if (!domain || !contact || !ns1 || !ns2) {
       return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Domain registration requires the requested domain, complete registrant details, and two configured provider nameservers.' };
     }
+    // Recheck at fulfilment: a domain can become unavailable after checkout.
+    const availability = await provider.searchDomain(domain);
+    if (!availability.ok) return failure(availability);
+    if (!availability.data.available) {
+      return { ok: false, status: 'provisioning_failed', code: 'DOMAIN_NO_LONGER_AVAILABLE', message: 'The domain is no longer available. HostSuite must contact the customer about alternatives or a refund.' };
+    }
     const result = await provider.registerDomain({ domain, regperiod: 1, nameservers: [ns1, ns2], contacts: { registrant: contact, admin: contact, tech: contact, billing: contact } });
     if (!result.ok) return failure(result);
     return { ok: true, status: 'active', providerResourceId: result.data.externalId };
@@ -112,11 +119,54 @@ export async function provisionServiceInstance(serviceInstanceId: string): Promi
   const admin = createAdminSupabaseClient();
   const { data: instance, error: fetchError } = await admin
     .from('service_instances')
-    .select('id,user_id,order_item_id,product_id,service_type,service_name,status,provider,configuration,provider_resource_id')
+    .select('id,user_id,order_id,order_item_id,product_id,service_type,service_name,status,provider,configuration,provider_resource_id')
     .eq('id', serviceInstanceId)
     .maybeSingle();
   if (fetchError) throw fetchError;
   if (!instance) return { ok: false, status: 'provisioning_failed', code: 'NOT_FOUND', message: 'Service instance not found.' };
+
+  // Revalidate the immutable paid-order snapshot before contacting the registrar
+  // or hosting provider. The atomic begin_service_provisioning RPC below still
+  // owns the concurrency claim and attempt counter.
+  const { data: order, error: orderError } = await admin.from('billing_orders')
+    .select('id,user_id,status,subtotal,total,discount_total,credit_total,tax_total,payment_fee_total')
+    .eq('id', instance.order_id).maybeSingle();
+  if (orderError) throw orderError;
+  if (!order || order.status !== 'paid' || order.user_id !== instance.user_id) {
+    return { ok: false, status: 'provisioning_failed', code: 'UNPAID_OR_MISMATCHED_ORDER', message: 'The service is not linked to a verified paid order.' };
+  }
+
+  const { data: orderItem, error: itemError } = await admin.from('billing_order_items')
+    .select('id,order_id,product_id,quantity,unit_price,total')
+    .eq('id', instance.order_item_id).maybeSingle();
+  if (itemError) throw itemError;
+  if (!orderItem || orderItem.order_id !== order.id || orderItem.product_id !== instance.product_id
+    || Number(orderItem.quantity) <= 0
+    || Math.round(Number(orderItem.total) * 100) !== Math.round(Number(orderItem.unit_price) * Number(orderItem.quantity) * 100)) {
+    return { ok: false, status: 'provisioning_failed', code: 'ORDER_ITEM_MISMATCH', message: 'The service does not match a valid order-item snapshot.' };
+  }
+
+  const { data: orderItems, error: orderItemsError } = await admin.from('billing_order_items')
+    .select('total').eq('order_id', order.id);
+  if (orderItemsError) throw orderItemsError;
+  const itemSubtotal = (orderItems ?? []).reduce((sum, item) => sum + Number(item.total), 0);
+  if (Math.round(itemSubtotal * 100) !== Math.round(Number(order.subtotal) * 100)) {
+    return { ok: false, status: 'provisioning_failed', code: 'ORDER_SUBTOTAL_MISMATCH', message: 'The paid order subtotal does not match its immutable item snapshots.' };
+  }
+
+  const expectedTotal = Number(order.subtotal) - Number(order.discount_total ?? 0)
+    - Number(order.credit_total ?? 0) + Number(order.tax_total ?? 0) + Number(order.payment_fee_total ?? 0);
+  if (Math.round(expectedTotal * 100) !== Math.round(Number(order.total) * 100)) {
+    return { ok: false, status: 'provisioning_failed', code: 'ORDER_TOTAL_MISMATCH', message: 'The paid order total does not match its recorded adjustments.' };
+  }
+
+  const { data: product, error: productError } = await admin.from('billing_products')
+    .select('id,product_type').eq('id', instance.product_id).maybeSingle();
+  if (productError) throw productError;
+  if (!product || product.product_type !== instance.service_type) {
+    return { ok: false, status: 'provisioning_failed', code: 'PRODUCT_TYPE_MISMATCH', message: 'The service type does not match its catalogue product.' };
+  }
+
   if (instance.status === 'active') return { ok: true, status: 'active', providerResourceId: instance.provider_resource_id ?? undefined };
   if (instance.status !== 'paid' && instance.status !== 'provisioning_failed') return { ok: false, status: 'provisioning_failed', code: 'INVALID_STATE', message: `Service is ${instance.status} and cannot be provisioned.` };
 

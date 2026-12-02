@@ -1,0 +1,62 @@
+name: HostSuite database migration validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/database-migrations.yml'
+  push:
+    branches:
+      - 'reconcile/**'
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/database-migrations.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hostsuite-database-migrations-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migration-reset:
+    name: Rebuild isolated Supabase database and verify schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        id: setup_cli
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.79.0
+
+      - name: Generate local-only Supabase configuration
+        run: supabase init --force
+
+      - name: Start isolated Supabase stack
+        run: supabase start
+
+      - name: Replay every migration from an empty local database
+        run: supabase db reset --local
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Verify payment, subscription and customer-care schema
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            --set ON_ERROR_STOP=1 \
+            --file supabase/verification/hostsuite_migration_assertions.sql
+
+      - name: Stop isolated Supabase stack
+        if: always() && steps.setup_cli.outcome == 'success'
+        run: supabase stop --no-backup

@@ -3,6 +3,15 @@ import crypto from 'node:crypto';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { provisionServiceInstance } from '@/lib/services/provisioning';
 import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-binding';
+import { activateManagedPlanSubscription } from '@/lib/billing/managed-plan-settlement';
+import { processFlutterwaveManagedPlanEvent } from '@/lib/billing/managed-plan-webhook-events';
+
+type ProviderEventData = Record<string, unknown> & {
+  transaction?: Record<string, unknown>;
+  subscription?: Record<string, unknown>;
+  plan?: Record<string, unknown>;
+  customer?: Record<string, unknown>;
+};
 
 export const runtime = 'nodejs';
 
@@ -18,7 +27,7 @@ export async function POST(request: Request) {
   let claimedOrderId: string | null = null;
   let fulfillmentClaimed = false;
   try {
-    const payload = await request.json() as { id?: string; type?: string; event?: string; data?: { id?: string | number; tx_ref?: string } };
+    const payload = await request.json() as { id?: string; type?: string; event?: string; data?: ProviderEventData };
     const reference = payload.data?.tx_ref;
     eventId = String(payload.id ?? payload.data?.id ?? reference ?? crypto.randomUUID());
     const admin = createAdminSupabaseClient();
@@ -26,6 +35,11 @@ export async function POST(request: Request) {
     if (claimError) throw claimError;
     if (claimed === 'processed') return NextResponse.json({ received: true, duplicate: true });
     if (claimed !== 'claimed') return NextResponse.json({ error: 'Webhook event is already being processed. Retry shortly.' }, { status: 503, headers: { 'Retry-After': '30' } });
+    if (await processFlutterwaveManagedPlanEvent(payload)) {
+      const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
+      if (finishError) throw finishError;
+      return NextResponse.json({ received: true });
+    }
     if (!reference || payload.data?.id == null) {
       const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
       if (finishError) throw finishError;
@@ -35,11 +49,19 @@ export async function POST(request: Request) {
     const verify = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(String(payload.data.id))}/verify`, { headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store', signal: AbortSignal.timeout(15000) });
     const result = await verify.json();
     const transaction = result?.data;
-    const { data: order } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status').eq('provider', 'flutterwave').eq('provider_reference', reference).maybeSingle();
+    const { data: order } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status,paid_at,provider').eq('provider', 'flutterwave').eq('provider_reference', reference).maybeSingle();
     if (!order) throw new Error('BILLING_ORDER_NOT_FOUND');
 
-    const valid = verify.ok && result?.status === 'success' && transaction?.status === 'successful' && transaction?.tx_ref === reference;
-    if (!valid) throw new Error('PAYMENT_VERIFICATION_PENDING_OR_FAILED');
+    if (!verify.ok || result?.status !== 'success' || transaction?.tx_ref !== reference) throw new Error('PAYMENT_VERIFICATION_PENDING_OR_FAILED');
+    if (transaction?.status !== 'successful') {
+      const { error: failedOrderError } = await admin.from('billing_orders').update({ status: 'failed' }).eq('id', order.id);
+      if (failedOrderError) throw failedOrderError;
+      const { error: failedInvoiceError } = await admin.from('billing_invoices').update({ status: 'void' }).eq('order_id', order.id);
+      if (failedInvoiceError) throw failedInvoiceError;
+      const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
+      if (finishError) throw finishError;
+      return NextResponse.json({ received: true, payment: 'failed' });
+    }
     if (Number(transaction?.amount) !== Number(order.total) || transaction?.currency !== order.currency) {
       const { error: reconciliationError } = await admin.from('billing_orders').update({ metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Flutterwave transaction amount or currency does not match the HostSuite order.', reconciliation_marked_at: new Date().toISOString() } }).eq('id', order.id);
       if (reconciliationError) throw reconciliationError;
@@ -59,6 +81,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
 
+    if (order.metadata?.source === 'ticket_quote') {
+      const { data: quoteSettlement, error: quoteSettlementError } = await admin.rpc('settle_ticket_quote_payment', { p_order_id: order.id });
+      if (quoteSettlementError) throw quoteSettlementError;
+      const { error: quoteFinishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
+      if (quoteFinishError) throw quoteFinishError;
+      return NextResponse.json({ received: true, ticketQuote: quoteSettlement, reconciliation: quoteSettlement === 'stale_payment' || quoteSettlement === 'order_not_payable' ? 'required' : undefined });
+    }
+
     const { data: settlement, error: settlementError } = await admin.rpc('settle_verified_billing_order', {
       p_order_id: order.id,
       p_provider: 'flutterwave',
@@ -76,6 +106,18 @@ export async function POST(request: Request) {
       if (eventError) throw eventError;
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
+    if (order.metadata?.source === 'managed_plan') {
+      const managedPlan = await activateManagedPlanSubscription({ ...order, paid_at: now, provider: 'flutterwave' }, {
+        customerEmail: typeof payload.data?.customer?.email === 'string' ? payload.data.customer.email.toLowerCase() : (typeof order.metadata?.customer_email === 'string' ? order.metadata.customer_email : null),
+        planId: typeof order.metadata?.provider_plan_id === 'string' ? order.metadata.provider_plan_id : null,
+        nextBillingAt: typeof payload.data?.next_due_date === 'string' ? payload.data.next_due_date : null,
+      });
+      if (!managedPlan) throw new Error('MANAGED_PLAN_ACTIVATION_FAILED');
+      const { error: managedFinishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
+      if (managedFinishError) throw managedFinishError;
+      return NextResponse.json({ received: true, managedPlan: 'active' });
+    }
+
     const { error: prepareError } = await admin.rpc('prepare_billing_order_fulfillment', { p_order_id: order.id });
     if (prepareError) throw prepareError;
     const { data: fulfillmentClaim, error: fulfillmentClaimError } = await admin.rpc('claim_billing_fulfillment_job', { p_order_id: order.id });
