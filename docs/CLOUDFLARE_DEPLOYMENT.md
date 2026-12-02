@@ -35,7 +35,24 @@ Connect the GitHub repository to Cloudflare Workers Builds and use:
 
 The repository's `wrangler.jsonc` points Wrangler at the OpenNext worker output and static asset directory.
 
-Do not put provider, payment, Supabase service-role, AI, or other secrets in the repository. Configure them as Cloudflare Worker/Build secrets and environment variables.
+Do not put provider, payment, Supabase secret, AI, or other secrets in the repository. Configure them as Cloudflare Worker secrets and environment variables.
+
+### Supabase environment variables
+
+HostSuite follows Supabase's current Next.js variable convention. Configure these four names in both Preview and Production, using the matching project credentials:
+
+| Variable | Cloudflare setting | Value |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Build variable and Worker variable | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Build variable and Worker variable | Supabase publishable key (`sb_publishable_...`) |
+| `SUPABASE_URL` | Worker variable | The same Supabase project URL; used by server-only admin operations |
+| `SUPABASE_SECRET_KEY` | Worker secret only | Supabase secret key (`sb_secret_...`); never expose to browser or build output |
+
+There are three actual values: project URL, publishable key, and secret key. The project URL is entered twice because Next.js browser/auth code reads the `NEXT_PUBLIC_*` name while the server-only admin client reads `SUPABASE_URL`. The publishable key is entered once, under the Next.js public name recommended by Supabase. Do not add a separate `SUPABASE_PUBLISHABLE_KEY` variable for this application.
+
+The two `NEXT_PUBLIC_*` values must be available during the Next.js/Cloudflare build because Next.js inlines public environment variables into browser assets. The secret key must remain a Worker runtime secret and must never use a `NEXT_PUBLIC_` name.
+
+The code temporarily retains compatibility fallbacks for the older `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` names. Prefer the names above for new configuration. `SUPABASE_JWKS_URL` is not currently read by this application and does not need to be configured for these Supabase clients.
 
 ## HostSuite custom domain
 

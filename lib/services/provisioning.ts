@@ -124,22 +124,63 @@ export async function provisionServiceInstance(serviceInstanceId: string): Promi
   if (beginError) throw beginError;
   if (attemptNo === null) return { ok: false, status: 'provisioning_failed', code: 'BUSY', message: 'Provisioning is already in progress or the service is not ready.' };
 
+  let providerCompleted = false;
   try {
     const outcome = await provisionOne(instance as ServiceInstance);
     const now = new Date().toISOString();
     if (!outcome.ok) {
-      await admin.from('service_instances').update({ status: 'provisioning_failed', last_error: `${outcome.code}: ${outcome.message}` }).eq('id', serviceInstanceId);
-      await admin.from('provisioning_attempts').update({ status: 'failed', error_code: outcome.code, error_message: outcome.message, finished_at: now }).eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+      const { error: instanceUpdateError } = await admin.from('service_instances')
+        .update({ status: 'provisioning_failed', last_error: `${outcome.code}: ${outcome.message}` })
+        .eq('id', serviceInstanceId);
+      if (instanceUpdateError) throw instanceUpdateError;
+      const { error: attemptUpdateError } = await admin.from('provisioning_attempts')
+        .update({ status: 'failed', error_code: outcome.code, error_message: outcome.message, finished_at: now })
+        .eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+      if (attemptUpdateError) throw attemptUpdateError;
       return outcome;
     }
-    await admin.from('service_instances').update({ status: 'active', provider_resource_id: outcome.providerResourceId ?? null, control_panel_url: outcome.controlPanelUrl ?? null, provider_status: 'active', last_error: null, provisioned_at: now }).eq('id', serviceInstanceId);
-    await admin.from('provisioning_attempts').update({ status: 'succeeded', finished_at: now }).eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+
+    providerCompleted = true;
+    const { error: instanceUpdateError } = await admin.from('service_instances')
+      .update({
+        status: 'active',
+        provider_resource_id: outcome.providerResourceId ?? null,
+        control_panel_url: outcome.controlPanelUrl ?? null,
+        provider_status: 'active',
+        last_error: null,
+        provisioned_at: now,
+      })
+      .eq('id', serviceInstanceId);
+    if (instanceUpdateError) {
+      console.error('Provider completed but HostSuite could not persist the service resource', instanceUpdateError);
+      return { ok: false, status: 'provisioning_failed', code: 'RECONCILIATION_REQUIRED', message: 'The provider may have completed this service, but HostSuite could not save its resource details. Manual reconciliation is required before retrying.' };
+    }
+
+    const { error: attemptUpdateError } = await admin.from('provisioning_attempts')
+      .update({ status: 'succeeded', finished_at: now })
+      .eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+    if (attemptUpdateError) {
+      console.error('Service is active but its provisioning attempt record could not be completed', attemptUpdateError);
+      return { ok: false, status: 'provisioning_failed', code: 'RECONCILIATION_REQUIRED', message: 'The provider service is active, but its attempt record needs reconciliation.' };
+    }
     return outcome;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unexpected provisioning error.';
-    const now = new Date().toISOString();
-    await admin.from('service_instances').update({ status: 'provisioning_failed', last_error: `PROVIDER_ERROR: ${message}` }).eq('id', serviceInstanceId);
-    await admin.from('provisioning_attempts').update({ status: 'failed', error_code: 'PROVIDER_ERROR', error_message: message, finished_at: now }).eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
-    return { ok: false, status: 'provisioning_failed', code: 'PROVIDER_ERROR', message };
+    if (providerCompleted) {
+      console.error('Provider succeeded but local fulfilment persistence needs reconciliation', error);
+      return { ok: false, status: 'provisioning_failed', code: 'RECONCILIATION_REQUIRED', message: 'The provider may have completed this service. HostSuite has paused automatic retries to prevent duplicate provisioning; manual reconciliation is required.' };
+    }
+
+    // A thrown network/provider error has an unknown external outcome. Keep the
+    // instance in "provisioning" so a retry cannot accidentally buy/register it twice.
+    const { error: stateError } = await admin.from('service_instances')
+      .update({ status: 'provisioning', last_error: `PROVIDER_OUTCOME_UNKNOWN: ${message}` })
+      .eq('id', serviceInstanceId);
+    if (stateError) console.error('Unable to record unknown provider outcome', stateError);
+    const { error: attemptError } = await admin.from('provisioning_attempts')
+      .update({ error_code: 'PROVIDER_OUTCOME_UNKNOWN', error_message: message, finished_at: null })
+      .eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+    if (attemptError) console.error('Unable to record unknown provisioning attempt', attemptError);
+    return { ok: false, status: 'provisioning_failed', code: 'PROVIDER_OUTCOME_UNKNOWN', message: 'The provider response was inconclusive. Automatic retries are paused to prevent duplicate provisioning; manual reconciliation is required.' };
   }
 }

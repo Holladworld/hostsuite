@@ -12,6 +12,7 @@ class PaystackProvider implements PaymentProvider {
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: input.email, amount: Math.round(input.amount * 100), currency: input.currency, reference: input.reference, callback_url: input.callbackUrl, metadata: { order_id: input.orderId, user_id: input.userId } }),
       cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
     });
     const result = await response.json();
     if (!response.ok || !result.status || !result.data?.authorization_url) throw new Error('PAYMENT_INITIALIZATION_FAILED');
