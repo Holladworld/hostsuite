@@ -92,15 +92,17 @@ export async function POST(request: Request) {
     // Payment is already secured above. A provider outage/configuration problem must
     // not make Paystack retry the payment event forever; each service records its own
     // provisioning failure and can be retried by the authenticated customer.
-    const { data: instances, error: instancesError } = await admin
-      .from('service_instances')
-      .select('id')
-      .eq('order_id', order.id)
-      .in('status', ['paid', 'provisioning_failed']);
-    if (instancesError) throw instancesError;
-
     if (fulfillmentClaim) {
+      const { data: instances, error: instancesError } = await admin
+        .from('service_instances')
+        .select('id,status')
+        .eq('order_id', order.id);
+      if (instancesError) throw instancesError;
       for (const instance of instances ?? []) {
+        if (instance.status === 'provisioning') {
+          throw new Error('SERVICE_INSTANCE_REQUIRES_MANUAL_RECONCILIATION');
+        }
+        if (instance.status !== 'paid' && instance.status !== 'provisioning_failed') continue;
         const outcome = await provisionServiceInstance(instance.id);
         if (!outcome.ok) throw new Error(`FULFILLMENT_FAILED:${outcome.code}:${outcome.message}`);
       }
