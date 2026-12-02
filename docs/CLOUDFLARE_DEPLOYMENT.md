@@ -35,7 +35,22 @@ Connect the GitHub repository to Cloudflare Workers Builds and use:
 
 The repository's `wrangler.jsonc` points Wrangler at the OpenNext worker output and static asset directory.
 
-Do not put provider, payment, Supabase service-role, AI, or other secrets in the repository. Configure them as Cloudflare Worker/Build secrets and environment variables.
+Do not put provider, payment, Supabase secret, AI, or other secrets in the repository. Configure them as Cloudflare Worker secrets and environment variables.
+
+### Supabase environment variables
+
+Configure these names for both Preview and Production, using the matching Supabase project/key for each environment:
+
+| Variable | Cloudflare setting | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` | Worker variable | Server-side project URL |
+| `NEXT_PUBLIC_SUPABASE_URL` | Build variable and Worker variable | Project URL used by browser and server auth clients |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Build variable and Worker variable | Public browser/authentication key |
+| `SUPABASE_SECRET_KEY` | Worker secret | Server-only elevated access; never expose to browser or build output |
+
+The `NEXT_PUBLIC_*` values must be available during the Next.js/Cloudflare build because Next.js inlines public environment variables into browser assets. The secret key must remain a Worker runtime secret and must never use a `NEXT_PUBLIC_` name.
+
+The code temporarily retains compatibility fallbacks for the older `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` names. Prefer the new names above for new configuration. `SUPABASE_JWKS_URL` is not currently read by this application and does not need to be configured for these Supabase clients.
 
 ## HostSuite custom domain
 
