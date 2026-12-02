@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     if (fulfillmentClaimError) throw fulfillmentClaimError;
     if (fulfillmentClaim) { claimedOrderId = order.id; fulfillmentClaimed = true; }
 
-    const { data: instances, error: instancesError } = await admin.from('service_instances').select('id').eq('order_id', order.id).eq('status', 'paid');
+    const { data: instances, error: instancesError } = await admin.from('service_instances').select('id').eq('order_id', order.id).in('status', ['paid', 'provisioning_failed']);
     if (instancesError) throw instancesError;
     if (fulfillmentClaim) {
       for (const instance of instances ?? []) {

@@ -96,7 +96,7 @@ export async function POST(request: Request) {
       .from('service_instances')
       .select('id')
       .eq('order_id', order.id)
-      .eq('status', 'paid');
+      .in('status', ['paid', 'provisioning_failed']);
     if (instancesError) throw instancesError;
 
     if (fulfillmentClaim) {
