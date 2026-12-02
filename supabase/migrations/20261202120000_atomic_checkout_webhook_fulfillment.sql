@@ -37,13 +37,18 @@ DECLARE
   fingerprint text;
   item_count integer := 0;
 BEGIN
-  IF p_user_id IS NULL OR p_provider NOT IN ('paystack','flutterwave')
+  IF p_user_id IS NULL OR p_provider IS NULL OR p_provider NOT IN ('paystack','flutterwave')
     OR NULLIF(trim(p_idempotency_key),'') IS NULL
     OR NULLIF(trim(p_provider_reference),'') IS NULL
     OR NULLIF(trim(p_invoice_number),'') IS NULL
-    OR jsonb_typeof(p_items) <> 'array'
-    OR jsonb_array_length(p_items) < 1 OR jsonb_array_length(p_items) > 20 THEN
+    OR p_items IS NULL THEN
     RAISE EXCEPTION 'INVALID_CHECKOUT_REQUEST';
+  END IF;
+
+  IF jsonb_typeof(p_items) <> 'array' THEN RAISE EXCEPTION 'INVALID_CHECKOUT_REQUEST'; END IF;
+  IF jsonb_array_length(p_items) < 1 OR jsonb_array_length(p_items) > 20 THEN RAISE EXCEPTION 'INVALID_CHECKOUT_REQUEST'; END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_items) AS entries(value) GROUP BY value->>'product_id' HAVING count(*) > 1) THEN
+    RAISE EXCEPTION 'DUPLICATE_CHECKOUT_PRODUCT';
   END IF;
 
   fingerprint := md5(p_items::text);
@@ -100,13 +105,12 @@ BEGIN
 
     IF product.product_type IN ('domain','hosting','email')
       AND item_metadata ? 'domainContact'
-      AND jsonb_typeof(item_metadata->'domainContact') <> 'object' THEN
+      AND jsonb_typeof(item_metadata->'domainContact') IS DISTINCT FROM 'object' THEN
       RAISE EXCEPTION 'INVALID_DOMAIN_CONTACT';
     END IF;
-    IF item_metadata ? 'emailAddresses'
-      AND (jsonb_typeof(item_metadata->'emailAddresses') <> 'array'
-        OR jsonb_array_length(item_metadata->'emailAddresses') > 50) THEN
-      RAISE EXCEPTION 'INVALID_EMAIL_CONFIGURATION';
+    IF item_metadata ? 'emailAddresses' THEN
+      IF jsonb_typeof(item_metadata->'emailAddresses') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'INVALID_EMAIL_CONFIGURATION'; END IF;
+      IF jsonb_array_length(item_metadata->'emailAddresses') > 50 THEN RAISE EXCEPTION 'INVALID_EMAIL_CONFIGURATION'; END IF;
     END IF;
 
     order_total := order_total + product.price * qty;
@@ -242,9 +246,16 @@ BEGIN
   INSERT INTO public.billing_fulfillment_jobs(order_id,status)
   VALUES (p_order_id,'pending')
   ON CONFLICT(order_id) DO UPDATE SET
-    status = CASE WHEN public.billing_fulfillment_jobs.status = 'completed'
-      THEN 'completed' ELSE 'pending' END,
-    processing_until = NULL,
+    status = CASE
+      WHEN public.billing_fulfillment_jobs.status = 'completed' THEN 'completed'
+      WHEN public.billing_fulfillment_jobs.status = 'processing'
+        AND public.billing_fulfillment_jobs.processing_until > now() THEN 'processing'
+      ELSE 'pending' END,
+    processing_until = CASE
+      WHEN public.billing_fulfillment_jobs.status = 'processing'
+        AND public.billing_fulfillment_jobs.processing_until > now()
+        THEN public.billing_fulfillment_jobs.processing_until
+      ELSE NULL END,
     last_error = NULL,
     updated_at = now()
   RETURNING id INTO job_id;
@@ -293,6 +304,55 @@ BEGIN
 END;
 $$;
 
+
+-- Serialize subscription creation for the same customer/product across separate orders.
+CREATE OR REPLACE FUNCTION public.grant_billing_order_value(p_order_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  item record;
+  product public.billing_products%ROWTYPE;
+  order_user uuid;
+BEGIN
+  SELECT user_id INTO order_user
+  FROM public.billing_orders
+  WHERE id = p_order_id AND status = 'paid'
+  FOR UPDATE;
+  IF order_user IS NULL THEN RETURN; END IF;
+
+  FOR item IN SELECT * FROM public.billing_order_items WHERE order_id = p_order_id LOOP
+    SELECT * INTO product FROM public.billing_products WHERE id = item.product_id;
+    IF NOT FOUND THEN CONTINUE; END IF;
+
+    INSERT INTO public.billing_entitlements(user_id,product_id,order_id,quantity,remaining_quantity,starts_at)
+    VALUES (order_user,item.product_id,p_order_id,item.quantity,item.quantity,now())
+    ON CONFLICT (order_id,product_id) DO NOTHING;
+
+    IF product.billing_mode = 'subscription' THEN
+      PERFORM pg_advisory_xact_lock(hashtextextended(order_user::text || ':' || product.id::text,0));
+      IF NOT EXISTS (
+        SELECT 1 FROM public.billing_subscriptions
+        WHERE user_id=order_user AND product_id=product.id
+          AND status IN ('active','past_due','paused')
+      ) THEN
+        INSERT INTO public.billing_subscriptions(
+          user_id,product_id,service_name,amount,currency,interval,status,next_billing_at,auto_renew
+        ) VALUES (
+          order_user,product.id,product.name,product.price,product.currency,
+          product.interval,'active',
+          CASE WHEN product.interval='monthly' THEN now()+interval '1 month'
+            ELSE now()+interval '1 year' END,true
+        );
+      END IF;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.grant_billing_order_value(uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.create_billing_checkout_order(uuid,text,text,text,text,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.claim_billing_webhook_event(text,text,text,jsonb) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.finish_billing_webhook_event(text,text,boolean,text) FROM PUBLIC,anon,authenticated;
@@ -300,6 +360,7 @@ REVOKE ALL ON FUNCTION public.prepare_billing_order_fulfillment(uuid) FROM PUBLI
 REVOKE ALL ON FUNCTION public.claim_billing_fulfillment_job(uuid) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.finish_billing_fulfillment_job(uuid,boolean,text) FROM PUBLIC,anon,authenticated;
 
+GRANT EXECUTE ON FUNCTION public.grant_billing_order_value(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.create_billing_checkout_order(uuid,text,text,text,text,jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.claim_billing_webhook_event(text,text,text,jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.finish_billing_webhook_event(text,text,boolean,text) TO service_role;

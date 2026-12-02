@@ -20,18 +20,21 @@ export async function POST(request: Request) {
   const rawBody = await request.text();
   if (!validSignature(rawBody, request.headers.get('x-paystack-signature'), secret)) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
 
+  let eventId: string | null = null;
+  let claimedOrderId: string | null = null;
+  let fulfillmentClaimed = false;
   try {
     const payload = JSON.parse(rawBody) as { event?: string; data?: { reference?: string } };
     const reference = payload.data?.reference;
-    const eventId = `${payload.event ?? 'unknown'}:${reference ?? crypto.randomUUID()}`;
+    eventId = `${payload.event ?? 'unknown'}:${reference ?? crypto.randomUUID()}`;
     const admin = createAdminSupabaseClient();
 
-    const { data: existing } = await admin.from('billing_webhook_events').select('processed').eq('provider', 'paystack').eq('event_id', eventId).maybeSingle();
-    if (existing?.processed) return NextResponse.json({ received: true });
-
-    await admin.from('billing_webhook_events').upsert({ provider: 'paystack', event_id: eventId, event_type: payload.event ?? 'unknown', signature_valid: true, payload }, { onConflict: 'provider,event_id' });
+    const { data: claimed, error: claimError } = await admin.rpc('claim_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_event_type: payload.event ?? 'unknown', p_payload: payload });
+    if (claimError) throw claimError;
+    if (!claimed) return NextResponse.json({ received: true, duplicate: true });
     if (payload.event !== 'charge.success' || !reference) {
-      await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
+      const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
+      if (finishError) throw finishError;
       return NextResponse.json({ received: true });
     }
 
@@ -50,7 +53,7 @@ export async function POST(request: Request) {
         metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Paystack transaction is missing or has mismatched HostSuite order/customer metadata.', reconciliation_marked_at: now },
       }).eq('id', order.id);
       if (reconciliationError) throw reconciliationError;
-      const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+      const { error: eventError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
       if (eventError) throw eventError;
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
@@ -68,16 +71,16 @@ export async function POST(request: Request) {
         metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Paystack payment arrived for a non-payable order.', reconciliation_marked_at: now },
       }).eq('id', order.id);
       if (reconciliationError) throw reconciliationError;
-      const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+      const { error: eventError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
       if (eventError) throw eventError;
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
 
-    const { error: entitlementError } = await admin.rpc('grant_billing_order_value', { p_order_id: order.id });
-    if (entitlementError) throw entitlementError;
-
-    const { error: serviceInstanceError } = await admin.rpc('create_service_instances_for_order', { p_order_id: order.id });
-    if (serviceInstanceError) throw serviceInstanceError;
+    const { error: prepareError } = await admin.rpc('prepare_billing_order_fulfillment', { p_order_id: order.id });
+    if (prepareError) throw prepareError;
+    const { data: fulfillmentClaim, error: fulfillmentClaimError } = await admin.rpc('claim_billing_fulfillment_job', { p_order_id: order.id });
+    if (fulfillmentClaimError) throw fulfillmentClaimError;
+    if (fulfillmentClaim) { claimedOrderId = order.id; fulfillmentClaimed = true; }
 
     // Payment is already secured above. A provider outage/configuration problem must
     // not make Paystack retry the payment event forever; each service records its own
@@ -89,14 +92,30 @@ export async function POST(request: Request) {
       .eq('status', 'paid');
     if (instancesError) throw instancesError;
 
-    for (const instance of instances ?? []) {
-      await provisionServiceInstance(instance.id);
+    if (fulfillmentClaim) {
+      for (const instance of instances ?? []) {
+        const outcome = await provisionServiceInstance(instance.id);
+        if (!outcome.ok) throw new Error(`FULFILLMENT_FAILED:${outcome.code}:${outcome.message}`);
+      }
+      const { error: jobFinishError } = await admin.rpc('finish_billing_fulfillment_job', { p_order_id: order.id, p_success: true, p_error: null });
+      if (jobFinishError) throw jobFinishError;
+      fulfillmentClaimed = false;
     }
 
-    const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+    const { error: eventError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
     if (eventError) throw eventError;
     return NextResponse.json({ received: true });
   } catch (error) {
+    if (fulfillmentClaimed && claimedOrderId) {
+      const recoveryAdmin = createAdminSupabaseClient();
+      const { error: jobReleaseError } = await recoveryAdmin.rpc('finish_billing_fulfillment_job', { p_order_id: claimedOrderId, p_success: false, p_error: error instanceof Error ? error.message : 'Unknown fulfilment error' });
+      if (jobReleaseError) console.error('Unable to release Paystack fulfilment claim', jobReleaseError);
+    }
+    if (eventId) {
+      const recoveryAdmin = createAdminSupabaseClient();
+      const { error: releaseError } = await recoveryAdmin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: false, p_error: error instanceof Error ? error.message : 'Unknown webhook error' });
+      if (releaseError) console.error('Unable to release Paystack webhook claim', releaseError);
+    }
     console.error('Paystack webhook processing failed', error);
     return NextResponse.json({ error: 'Webhook processing failed.' }, { status: 500 });
   }
