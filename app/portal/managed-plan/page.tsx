@@ -26,6 +26,9 @@ function ManagedPlanCheckout() {
   const [autoRenew, setAutoRenew] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [recurringConsent, setRecurringConsent] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState('');
+
+  useEffect(() => { setIdempotencyKey(crypto.randomUUID()); }, [planKey, interval]);
 
   useEffect(() => {
     if (loading) return;
@@ -51,6 +54,7 @@ function ManagedPlanCheckout() {
 
   async function beginCheckout() {
     if (!session?.access_token) { setError('Your sign-in session has expired. Please sign in again.'); return; }
+    if (!idempotencyKey) { setError('Preparing secure checkout. Please try again in a moment.'); return; }
     if (!termsAccepted) { setError('Please accept the managed-care terms before continuing.'); return; }
     if (autoRenew && !recurringConsent) { setError('Please authorize recurring payments, or turn automatic renewal off.'); return; }
     setBusy(true); setError('');
@@ -58,7 +62,7 @@ function ManagedPlanCheckout() {
       const response = await fetch('/api/billing/managed-plans', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ planKey, interval, autoRenew, termsAccepted, recurringConsent }),
+        body: JSON.stringify({ planKey, interval, autoRenew, termsAccepted, recurringConsent, idempotencyKey }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'We could not start checkout.');
@@ -90,7 +94,7 @@ function ManagedPlanCheckout() {
         <div className="flex items-start gap-3 text-sm leading-6 text-[#555555]"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#5D2A86]" /><p>Payment is processed securely by {session ? 'HostSuite’s configured payment provider' : 'the payment provider'}. The amount is calculated on the server from HostSuite’s active plan price.</p></div>
 
         {plan.pricingStage === 'standard' && <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-[#E5E5E5] bg-[#F7F7F7] p-4">
-          <input type="checkbox" checked={autoRenew} onChange={(event) => { setAutoRenew(event.target.checked); setRecurringConsent(false); }} className="mt-1 h-4 w-4 accent-[#5D2A86]" />
+          <input type="checkbox" checked={autoRenew} onChange={(event) => { setAutoRenew(event.target.checked); setRecurringConsent(false); setIdempotencyKey(crypto.randomUUID()); }} className="mt-1 h-4 w-4 accent-[#5D2A86]" />
           <span><span className="block text-sm font-semibold text-[#000000]">Keep my managed-care plan renewing automatically</span><span className="mt-1 block text-xs leading-5 text-[#555555]">Optional. If enabled, you will be charged {formatNaira(plan.amount)} every {period} until you cancel. You can switch this off at any time; cancellation will stop the next charge while your already-paid service period remains active.</span></span>
         </label>}
 
@@ -107,7 +111,7 @@ function ManagedPlanCheckout() {
 
         {(plan.pricingStage === 'launch' || !autoRenew) && <p className="mt-3 rounded-lg bg-[#F7F7F7] p-3 text-xs leading-5 text-[#555555]">Automatic renewal is off. You will pay for this {period} only; HostSuite will not automatically charge you again. You can purchase another term later.</p>}
 
-        <Button onClick={beginCheckout} disabled={busy || !termsAccepted || (autoRenew && !recurringConsent)} className="mt-8 h-12 w-full rounded-none bg-[#000000] text-white hover:bg-[#5D2A86]">
+        <Button onClick={beginCheckout} disabled={busy || !idempotencyKey || !termsAccepted || (autoRenew && !recurringConsent)} className="mt-8 h-12 w-full rounded-none bg-[#000000] text-white hover:bg-[#5D2A86]">
           {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Connecting to payment…</> : <>Continue to secure payment <ArrowRight className="ml-2 h-4 w-4" /></>}
         </Button>
         <p className="mt-3 text-center text-xs text-[#666666]">Signed in as {user.email}</p>
