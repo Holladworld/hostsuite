@@ -113,7 +113,7 @@ export async function recordManagedPlanRenewal(input: {
 
   const periodEnd = input.nextBillingAt
     ? new Date(input.nextBillingAt)
-    : addPeriod(new Date(paidAt), subscription.interval as 'monthly' | 'yearly');
+    : addPeriod(new Date(paidAt), subscription.interval as 'monthly' | 'quarterly' | 'yearly');
   const { error: updateError } = await admin.from('billing_subscriptions').update({
     status: 'active',
     amount: input.amount,
