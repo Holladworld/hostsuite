@@ -491,3 +491,118 @@ $$;
 
 REVOKE ALL ON FUNCTION public.set_managed_plan_pricing_stage(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.set_managed_plan_pricing_stage(text) TO service_role;
+
+
+-- Make managed-plan order creation retry-safe and enforce consent in SQL as well
+-- as in the route. Only pending orders with identical terms may be reused.
+CREATE OR REPLACE FUNCTION public.create_managed_plan_checkout_order(
+  p_user_id uuid,
+  p_product_id uuid,
+  p_provider text,
+  p_reference text,
+  p_invoice_number text,
+  p_idempotency_key text,
+  p_metadata jsonb
+)
+RETURNS TABLE(order_id uuid, invoice_number text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  product_row public.billing_products%ROWTYPE;
+  existing_order public.billing_orders%ROWTYPE;
+  new_order_id uuid;
+  existing_invoice text;
+  auto_renew boolean;
+BEGIN
+  IF p_user_id IS NULL OR p_provider NOT IN ('paystack','flutterwave')
+    OR NULLIF(trim(p_reference),'') IS NULL
+    OR NULLIF(trim(p_invoice_number),'') IS NULL
+    OR NULLIF(trim(p_idempotency_key),'') IS NULL
+    OR p_metadata IS NULL OR jsonb_typeof(p_metadata) <> 'object'
+    OR p_metadata->>'source' IS DISTINCT FROM 'managed_plan'
+    OR p_metadata->>'product_id' IS DISTINCT FROM p_product_id::text
+    OR p_metadata->>'plan_key' NOT IN ('starter_ops','managed_growth')
+    OR p_metadata->>'term_amount' IS NULL
+    OR p_metadata->>'currency' IS NULL
+    OR p_metadata->>'interval' NOT IN ('monthly','quarterly','yearly')
+    OR p_metadata->>'service_terms_accepted_at' IS NULL
+    OR p_metadata->>'service_terms_version' IS NULL
+    OR p_metadata->>'auto_renew' IS NULL THEN
+    RAISE EXCEPTION 'INVALID_MANAGED_PLAN_ORDER';
+  END IF;
+
+  auto_renew := (p_metadata->>'auto_renew')::boolean;
+  IF auto_renew AND (
+    p_metadata->>'renewal_consent_at' IS NULL
+    OR p_metadata->>'renewal_terms_version' IS NULL
+    OR p_metadata->>'provider_plan_id' IS NULL
+  ) THEN
+    RAISE EXCEPTION 'RECURRING_CONSENT_OR_PLAN_MISSING';
+  END IF;
+
+  SELECT * INTO product_row FROM public.billing_products
+  WHERE id = p_product_id AND active = true
+    AND product_type = 'managed_service'
+    AND billing_mode = 'subscription'
+  FOR SHARE;
+  IF NOT FOUND
+    OR product_row.currency IS DISTINCT FROM p_metadata->>'currency'
+    OR product_row.price IS DISTINCT FROM (p_metadata->>'term_amount')::numeric
+    OR product_row.interval IS DISTINCT FROM p_metadata->>'interval'
+    OR product_row.metadata->>'plan_key' IS DISTINCT FROM p_metadata->>'plan_key'
+    OR product_row.metadata->>'pricing_stage' NOT IN ('launch','standard')
+    OR (product_row.metadata->>'pricing_stage' = 'launch' AND auto_renew) THEN
+    RAISE EXCEPTION 'MANAGED_PLAN_PRICE_OR_TERMS_MISMATCH';
+  END IF;
+
+  SELECT * INTO existing_order FROM public.billing_orders
+  WHERE idempotency_key = p_idempotency_key
+  FOR UPDATE;
+  IF FOUND THEN
+    IF existing_order.user_id <> p_user_id
+      OR existing_order.provider <> p_provider
+      OR existing_order.status <> 'pending'
+      OR existing_order.total <> product_row.price
+      OR existing_order.currency <> product_row.currency
+      OR existing_order.metadata->>'source' IS DISTINCT FROM 'managed_plan'
+      OR existing_order.metadata->>'product_id' IS DISTINCT FROM p_product_id::text
+      OR existing_order.metadata->>'plan_key' IS DISTINCT FROM p_metadata->>'plan_key'
+      OR existing_order.metadata->>'interval' IS DISTINCT FROM p_metadata->>'interval'
+      OR existing_order.metadata->>'auto_renew' IS DISTINCT FROM p_metadata->>'auto_renew'
+      OR existing_order.metadata->>'provider_plan_id' IS DISTINCT FROM p_metadata->>'provider_plan_id' THEN
+      RAISE EXCEPTION 'IDEMPOTENCY_KEY_CONFLICT';
+    END IF;
+    SELECT i.invoice_number INTO existing_invoice FROM public.billing_invoices i
+    WHERE i.order_id = existing_order.id ORDER BY i.created_at LIMIT 1;
+    RETURN QUERY SELECT existing_order.id, existing_invoice;
+    RETURN;
+  END IF;
+
+  new_order_id := gen_random_uuid();
+  INSERT INTO public.billing_orders(
+    id,user_id,status,currency,subtotal,total,provider,provider_reference,idempotency_key,metadata
+  ) VALUES (
+    new_order_id,p_user_id,'pending',product_row.currency,product_row.price,product_row.price,
+    p_provider,p_reference,p_idempotency_key,p_metadata
+  );
+
+  INSERT INTO public.billing_order_items(
+    order_id,product_id,product_name,quantity,unit_price,total,metadata
+  ) VALUES (
+    new_order_id,product_row.id,product_row.name,1,product_row.price,product_row.price,p_metadata
+  );
+
+  INSERT INTO public.billing_invoices(
+    user_id,order_id,invoice_number,status,currency,subtotal,total
+  ) VALUES (
+    p_user_id,new_order_id,p_invoice_number,'open',product_row.currency,product_row.price,product_row.price
+  );
+
+  RETURN QUERY SELECT new_order_id,p_invoice_number;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_managed_plan_checkout_order(uuid,uuid,text,text,text,text,jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_managed_plan_checkout_order(uuid,uuid,text,text,text,text,jsonb) TO service_role;
