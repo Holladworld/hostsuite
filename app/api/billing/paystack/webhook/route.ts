@@ -8,6 +8,33 @@ import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-bi
 
 export const runtime = 'nodejs';
 
+type ProviderWebhookData = {
+  [key: string]: unknown;
+  id?: string | number;
+  reference?: string;
+  tx_ref?: string;
+  invoice_code?: string;
+  status?: string;
+  amount?: number | string;
+  currency?: string;
+  processor_response?: string;
+  customer?: { email?: string };
+  plan?: { id?: string | number; plan_code?: string };
+  subscription?: ProviderWebhookData;
+  subscription_id?: string | number;
+  transaction?: { reference?: string; status?: string };
+  subscription_code?: string;
+  email_token?: string;
+  next_payment_date?: string;
+  paid?: boolean;
+  paid_at?: string;
+  description?: string;
+  message?: string;
+  meta?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
+};
+
+
 function validSignature(rawBody: string, signature: string | null, secret: string) {
   if (!signature) return false;
   const expected = crypto.createHmac('sha512', secret).update(rawBody).digest('hex');
@@ -23,7 +50,7 @@ export async function POST(request: Request) {
   if (!validSignature(rawBody, request.headers.get('x-paystack-signature'), secret)) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
 
   try {
-    const payload = JSON.parse(rawBody) as { event?: string; data?: Record<string, any> };
+    const payload = JSON.parse(rawBody) as { event?: string; data?: ProviderWebhookData };
     const data = payload.data ?? {};
     const reference = typeof data.reference === 'string' ? data.reference : (typeof data.transaction?.reference === 'string' ? data.transaction.reference : null);
     const subscriptionData = data.subscription ?? data;
