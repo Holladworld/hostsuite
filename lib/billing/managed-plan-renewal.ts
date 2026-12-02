@@ -53,11 +53,12 @@ export async function recordManagedPlanRenewal(input: {
 
   const paidAt = input.paidAt ?? new Date().toISOString();
   const idempotencyKey = `managed-renewal:${input.provider}:${input.reference}`;
-  let { data: order, error: orderError } = await admin.from('billing_orders')
+  const { data: existingOrder, error: orderError } = await admin.from('billing_orders')
     .select('id')
     .eq('idempotency_key', idempotencyKey)
     .maybeSingle();
   if (orderError) throw orderError;
+  let order = existingOrder;
 
   if (!order) {
     const inserted = await admin.from('billing_orders').insert({
