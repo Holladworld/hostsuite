@@ -43,6 +43,11 @@ function validSignature(rawBody: string, signature: string | null, secret: strin
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+async function markWebhookProcessed(admin: ReturnType<typeof createAdminSupabaseClient>, provider: 'paystack', eventId: string) {
+  const { error } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString(), processing_started_at: null }).eq('provider', provider).eq('event_id', eventId);
+  if (error) throw error;
+}
+
 export async function POST(request: Request) {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret) return NextResponse.json({ error: 'Payment provider is not configured.' }, { status: 503 });
