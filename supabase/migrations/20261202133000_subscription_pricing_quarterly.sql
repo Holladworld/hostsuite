@@ -28,12 +28,13 @@ DECLARE
   item record;
   product public.billing_products%ROWTYPE;
   order_user uuid;
+  order_metadata jsonb;
   subscription_id uuid;
   period_interval interval;
   plan_key text;
   entitlement_end timestamptz;
 BEGIN
-  SELECT user_id INTO order_user
+  SELECT user_id, metadata INTO order_user, order_metadata
   FROM public.billing_orders
   WHERE id = p_order_id AND status = 'paid'
   FOR UPDATE;
@@ -60,7 +61,14 @@ BEGIN
     )
     ON CONFLICT (order_id,product_id) DO NOTHING;
 
-    IF product.billing_mode = 'subscription' THEN
+    -- Managed-care orders have a separate terms/consent-aware lifecycle.
+    -- Do not also create a generic subscription row here; the verified webhook
+    -- activates that managed subscription using source_order_id and consent data.
+    IF product.billing_mode = 'subscription'
+      AND NOT (
+        product.product_type = 'managed_service'
+        AND order_metadata->>'source' = 'managed_plan'
+      ) THEN
       plan_key := COALESCE(product.metadata->>'plan_key', product.slug);
       PERFORM pg_advisory_xact_lock(hashtextextended(order_user::text || ':' || plan_key,0));
 
