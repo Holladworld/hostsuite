@@ -26,7 +26,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { PAIN_POINTS, waLink, type PainPoint } from '@/lib/constants';
 import { formatNairaRange, formatTurnaround } from '@/lib/format';
-import { supabase } from '@/lib/supabase-client';
 import { toast } from 'sonner';
 
 const painIconMap: Record<string, React.ElementType> = {
@@ -128,28 +127,22 @@ export function DiagnosticTool() {
     };
 
     try {
-      // 1. Insert into Supabase leads table first
-      const { data: leadData, error: dbError } = await supabase
-        .from('leads')
-        .insert(payload)
-        .select('id')
-        .single();
-
-      if (dbError) {
-        console.error('[diagnostic] Supabase insert error:', dbError);
-        throw new Error('Could not save your request to our database. Please try again.');
-      }
-
-      // 2. Dispatch to /api/leads for email notification (fire and forget)
-      fetch('/api/leads', {
+      // Save through the server-side API so the privileged Supabase
+      // credential never reaches the browser and RLS is not bypassed client-side.
+      const response = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, skip_insert: true }),
-      }).catch((apiErr) => {
-        console.error('[diagnostic] /api/leads notification failed:', apiErr);
+        body: JSON.stringify(payload),
       });
+      const result = await response.json().catch(() => null);
 
-      // 3. Only now show the success screen
+      if (!response.ok || !result?.success || !result?.leadId) {
+        throw new Error(
+          result?.error || 'Could not save your request to our database. Please try again.'
+        );
+      }
+
+      // Only continue to WhatsApp after the server confirms persistence.
       const waText = `Hello HostSuite, I need help with my website.
 
 *Company:* ${company || '—'}
