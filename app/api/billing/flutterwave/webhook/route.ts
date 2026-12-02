@@ -80,7 +80,22 @@ export async function POST(request: Request) {
     if (prepareError) throw prepareError;
     const { data: fulfillmentClaim, error: fulfillmentClaimError } = await admin.rpc('claim_billing_fulfillment_job', { p_order_id: order.id });
     if (fulfillmentClaimError) throw fulfillmentClaimError;
-    if (fulfillmentClaim) { claimedOrderId = order.id; fulfillmentClaimed = true; }
+    if (!fulfillmentClaim) {
+      const { data: job, error: jobError } = await admin.from('billing_fulfillment_jobs')
+        .select('status,processing_until').eq('order_id', order.id).single();
+      if (jobError) throw jobError;
+      if (job.status === 'processing' && job.processing_until && new Date(job.processing_until).getTime() > Date.now()) {
+        return NextResponse.json({ error: 'Order fulfilment is already running. Retry shortly.' }, { status: 503, headers: { 'Retry-After': '60' } });
+      }
+      if (job.status === 'completed') {
+        const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
+        if (finishError) throw finishError;
+        return NextResponse.json({ received: true, fulfilment: 'already_completed' });
+      }
+      throw new Error('FULFILLMENT_JOB_NOT_CLAIMED');
+    }
+    claimedOrderId = order.id;
+    fulfillmentClaimed = true;
 
     if (fulfillmentClaim) {
       const { data: instances, error: instancesError } = await admin
