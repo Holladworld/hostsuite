@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
-import { createClient } from '@supabase/supabase-js';
+import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 
 export const runtime = 'nodejs';
 
@@ -191,10 +191,8 @@ export async function POST(req: Request) {
     // --- Persist to Supabase (unless caller handles it) ---
     let leadId: string | null = null;
     if (!lead.skip_insert) {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-      if (supabaseUrl && serviceKey) {
-        const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+      try {
+        const admin = createAdminSupabaseClient();
         const { data, error } = await admin
           .from('leads')
           .insert({
@@ -212,11 +210,28 @@ export async function POST(req: Request) {
           })
           .select('id')
           .single();
+
         if (error) {
           console.error('[leads] supabase insert failed:', error.message);
-        } else {
-          leadId = data?.id ?? null;
+          return NextResponse.json(
+            { success: false, error: 'We could not save your request. Please try again shortly.' },
+            { status: 503 }
+          );
         }
+        leadId = data?.id ?? null;
+        if (!leadId) {
+          console.error('[leads] supabase insert returned no lead id.');
+          return NextResponse.json(
+            { success: false, error: 'We could not confirm your request was saved. Please try again.' },
+            { status: 503 }
+          );
+        }
+      } catch (dbError) {
+        console.error('[leads] Supabase is unavailable or misconfigured:', dbError);
+        return NextResponse.json(
+          { success: false, error: 'Request storage is temporarily unavailable. Please try again shortly.' },
+          { status: 503 }
+        );
       }
     }
 
