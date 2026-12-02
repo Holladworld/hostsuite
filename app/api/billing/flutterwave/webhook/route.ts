@@ -74,6 +74,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
 
+    if (order.metadata?.source === 'ticket_quote') {
+      const { data: quoteSettlement, error: quoteSettlementError } = await admin.rpc('settle_ticket_quote_payment', { p_order_id: order.id });
+      if (quoteSettlementError) throw quoteSettlementError;
+      const { error: quoteFinishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
+      if (quoteFinishError) throw quoteFinishError;
+      return NextResponse.json({ received: true, ticketQuote: quoteSettlement, reconciliation: quoteSettlement === 'stale_payment' || quoteSettlement === 'order_not_payable' ? 'required' : undefined });
+    }
+
     const { data: settlement, error: settlementError } = await admin.rpc('settle_verified_billing_order', {
       p_order_id: order.id,
       p_provider: 'flutterwave',
