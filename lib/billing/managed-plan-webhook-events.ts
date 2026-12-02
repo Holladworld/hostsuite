@@ -1,8 +1,15 @@
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { markManagedPlanRenewalFailed, recordManagedPlanRenewal } from '@/lib/billing/managed-plan-renewal';
 
-type PaystackPayload = { event?: string; data?: Record<string, any> };
-type FlutterwavePayload = { id?: string | number; type?: string; event?: string; data?: Record<string, any> };
+type ProviderEventData = Record<string, unknown> & {
+  transaction?: Record<string, unknown>;
+  subscription?: Record<string, unknown>;
+  plan?: Record<string, unknown>;
+  customer?: Record<string, unknown>;
+};
+
+type PaystackPayload = { event?: string; data?: ProviderEventData };
+type FlutterwavePayload = { id?: string | number; type?: string; event?: string; data?: ProviderEventData };
 
 export async function processPaystackManagedPlanEvent(payload: PaystackPayload): Promise<boolean> {
   const event = payload.event ?? '';
