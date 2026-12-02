@@ -557,6 +557,11 @@ BEGIN
     RAISE EXCEPTION 'MANAGED_PLAN_PRICE_OR_TERMS_MISMATCH';
   END IF;
 
+  -- Serialize identical idempotency keys before checking/inserting. The unique
+  -- constraint remains the final guard, while this lock makes concurrent retries
+  -- return the same pending order instead of surfacing a duplicate-key error.
+  PERFORM pg_advisory_xact_lock(hashtextextended('managed-plan:' || p_idempotency_key, 0));
+
   SELECT * INTO existing_order FROM public.billing_orders
   WHERE idempotency_key = p_idempotency_key
   FOR UPDATE;
@@ -571,6 +576,8 @@ BEGIN
       OR existing_order.metadata->>'plan_key' IS DISTINCT FROM p_metadata->>'plan_key'
       OR existing_order.metadata->>'interval' IS DISTINCT FROM p_metadata->>'interval'
       OR existing_order.metadata->>'auto_renew' IS DISTINCT FROM p_metadata->>'auto_renew'
+      OR existing_order.metadata->>'service_terms_version' IS DISTINCT FROM p_metadata->>'service_terms_version'
+      OR existing_order.metadata->>'renewal_terms_version' IS DISTINCT FROM p_metadata->>'renewal_terms_version'
       OR existing_order.metadata->>'provider_plan_id' IS DISTINCT FROM p_metadata->>'provider_plan_id' THEN
       RAISE EXCEPTION 'IDEMPOTENCY_KEY_CONFLICT';
     END IF;
