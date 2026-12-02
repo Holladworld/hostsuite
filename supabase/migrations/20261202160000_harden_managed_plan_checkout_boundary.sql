@@ -255,3 +255,200 @@ $$;
 
 REVOKE ALL ON FUNCTION public.create_customer_order(uuid,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_customer_order(uuid,jsonb) TO authenticated;
+
+
+-- Harden the database-side provisioning claim. A paid status on a service row
+-- is not sufficient: it must still point to the same paid order and item.
+CREATE OR REPLACE FUNCTION public.begin_service_provisioning(p_service_instance_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  next_no integer;
+  provider_name text;
+BEGIN
+  UPDATE public.service_instances si
+  SET status = 'provisioning', last_error = NULL
+  FROM public.billing_orders o, public.billing_order_items oi
+  WHERE si.id = p_service_instance_id
+    AND si.status IN ('paid', 'provisioning_failed')
+    AND o.id = si.order_id
+    AND o.status = 'paid'
+    AND o.user_id = si.user_id
+    AND oi.id = si.order_item_id
+    AND oi.order_id = o.id
+    AND oi.product_id IS NOT DISTINCT FROM si.product_id
+    AND EXISTS (
+      SELECT 1 FROM public.billing_products p
+      WHERE p.id = oi.product_id AND p.product_type = si.service_type
+    )
+  RETURNING COALESCE(si.provider, 'unconfigured') INTO provider_name;
+
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  SELECT COALESCE(MAX(attempt_no), 0) + 1 INTO next_no
+  FROM public.provisioning_attempts
+  WHERE service_instance_id = p_service_instance_id;
+
+  INSERT INTO public.provisioning_attempts(service_instance_id, attempt_no, provider, status)
+  VALUES (p_service_instance_id, next_no, provider_name, 'started');
+
+  RETURN next_no;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.begin_service_provisioning(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.begin_service_provisioning(uuid) TO service_role;
+
+-- Only registrar/hosting-provider products become provisionable service instances.
+-- Managed care and other catalogue products have their own fulfilment lifecycle.
+CREATE OR REPLACE FUNCTION public.create_service_instances_for_order(p_order_id uuid)
+RETURNS SETOF public.service_instances
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  order_row public.billing_orders%ROWTYPE;
+BEGIN
+  SELECT * INTO order_row FROM public.billing_orders
+  WHERE id = p_order_id FOR SHARE;
+  IF NOT FOUND OR order_row.status <> 'paid' THEN RETURN; END IF;
+
+  INSERT INTO public.service_instances (
+    user_id, order_id, order_item_id, product_id, service_type,
+    service_name, status, configuration, provider, paid_at
+  )
+  SELECT
+    order_row.user_id, item.order_id, item.id, item.product_id,
+    product.product_type, item.product_name, 'paid',
+    COALESCE(item.metadata, '{}'::jsonb),
+    CASE WHEN product.product_type IN ('domain','hosting','email') THEN 'whogohost' ELSE NULL END,
+    order_row.paid_at
+  FROM public.billing_order_items item
+  JOIN public.billing_products product ON product.id = item.product_id
+  WHERE item.order_id = p_order_id
+    AND product.product_type IN ('domain','hosting','email')
+    AND item.quantity = 1
+    AND item.total = item.unit_price
+  ON CONFLICT (order_item_id) DO NOTHING;
+
+  RETURN QUERY SELECT * FROM public.service_instances
+  WHERE order_id = p_order_id ORDER BY created_at;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_service_instances_for_order(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_service_instances_for_order(uuid) TO service_role;
+
+-- Preserve the corrected quarterly subscription lifecycle while validating the
+-- paid order and immutable line-item snapshot before any entitlement is granted.
+CREATE OR REPLACE FUNCTION public.grant_billing_order_value(p_order_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  item record;
+  product public.billing_products%ROWTYPE;
+  order_row public.billing_orders%ROWTYPE;
+  subscription_id uuid;
+  period_interval interval;
+  plan_key text;
+  entitlement_end timestamptz;
+  item_sum numeric(14,2);
+  expected_total numeric(14,2);
+BEGIN
+  SELECT * INTO order_row
+  FROM public.billing_orders
+  WHERE id = p_order_id AND status = 'paid'
+  FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+
+  SELECT COALESCE(round(sum(total), 2), 0) INTO item_sum
+  FROM public.billing_order_items WHERE order_id = p_order_id;
+  IF item_sum <= 0 OR item_sum <> order_row.subtotal THEN
+    RAISE EXCEPTION 'ORDER_ITEM_SUBTOTAL_MISMATCH';
+  END IF;
+
+  expected_total := order_row.subtotal
+    - COALESCE(order_row.discount_total, 0)
+    - COALESCE(order_row.credit_total, 0)
+    + COALESCE(order_row.tax_total, 0)
+    + COALESCE(order_row.payment_fee_total, 0);
+  IF round(expected_total, 2) <> round(order_row.total, 2) THEN
+    RAISE EXCEPTION 'ORDER_TOTAL_MISMATCH';
+  END IF;
+
+  FOR item IN SELECT * FROM public.billing_order_items WHERE order_id = p_order_id LOOP
+    SELECT * INTO product FROM public.billing_products WHERE id = item.product_id;
+    IF NOT FOUND OR item.quantity < 1 OR item.quantity <> trunc(item.quantity)
+      OR item.total <> round(item.unit_price * item.quantity, 2) THEN
+      RAISE EXCEPTION 'ORDER_ITEM_CATALOGUE_MISMATCH';
+    END IF;
+
+    period_interval := CASE product.interval
+      WHEN 'monthly' THEN interval '1 month'
+      WHEN 'quarterly' THEN interval '3 months'
+      WHEN 'yearly' THEN interval '1 year'
+      ELSE NULL END;
+    entitlement_end := CASE
+      WHEN product.billing_mode = 'subscription' THEN now() + COALESCE(period_interval, interval '1 year')
+      ELSE NULL END;
+
+    INSERT INTO public.billing_entitlements(
+      user_id,product_id,order_id,quantity,remaining_quantity,starts_at,ends_at
+    ) VALUES (
+      order_row.user_id,item.product_id,p_order_id,item.quantity,item.quantity,now(),entitlement_end
+    )
+    ON CONFLICT (order_id,product_id) DO NOTHING;
+
+    IF product.billing_mode = 'subscription'
+      AND NOT (product.product_type = 'managed_service' AND order_row.metadata->>'source' = 'managed_plan') THEN
+      plan_key := COALESCE(product.metadata->>'plan_key', product.slug);
+      PERFORM pg_advisory_xact_lock(hashtextextended(order_row.user_id::text || ':' || plan_key,0));
+
+      SELECT s.id INTO subscription_id
+      FROM public.billing_subscriptions s
+      LEFT JOIN public.billing_products prior_product ON prior_product.id = s.product_id
+      WHERE s.user_id = order_row.user_id
+        AND s.status IN ('active','past_due','paused')
+        AND COALESCE(prior_product.metadata->>'plan_key', prior_product.slug, s.product_id::text) = plan_key
+      ORDER BY s.created_at
+      LIMIT 1
+      FOR UPDATE OF s;
+
+      IF subscription_id IS NULL THEN
+        INSERT INTO public.billing_subscriptions(
+          user_id,product_id,service_name,amount,currency,interval,status,
+          next_billing_at,auto_renew,last_order_id
+        ) VALUES (
+          order_row.user_id,product.id,product.name,product.price,product.currency,
+          product.interval,'active',now()+COALESCE(period_interval,interval '1 year'),
+          false,p_order_id
+        );
+      ELSE
+        UPDATE public.billing_subscriptions
+        SET product_id = product.id,
+            service_name = product.name,
+            amount = product.price,
+            currency = product.currency,
+            interval = product.interval,
+            status = 'active',
+            next_billing_at = GREATEST(COALESCE(next_billing_at,now()),now()) + COALESCE(period_interval,interval '1 year'),
+            auto_renew = false,
+            last_order_id = p_order_id,
+            cancelled_at = NULL
+        WHERE id = subscription_id
+          AND last_order_id IS DISTINCT FROM p_order_id;
+      END IF;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.grant_billing_order_value(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.grant_billing_order_value(uuid) TO service_role;
