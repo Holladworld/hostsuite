@@ -45,7 +45,7 @@ function ManagedPlanComplete() {
       setResult(data as PaymentStatus);
     } catch (err) { setError(err instanceof Error ? err.message : 'We could not check the payment yet.'); }
     finally { setChecking(false); }
-  }, [session?.access_token, reference]);
+  }, [session, reference]);
 
   useEffect(() => {
     if (!loading && !user) router.replace(`/portal?next=${encodeURIComponent('/portal/managed-plan/complete?reference=' + reference)}`);
