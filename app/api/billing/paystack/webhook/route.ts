@@ -90,7 +90,7 @@ export async function POST(request: Request) {
       if (providerCode && typeof planCode === 'string' && typeof customerEmail === 'string') {
         const normalizedEmail = customerEmail.toLowerCase();
         const { data: orders, error } = await admin.from('billing_orders')
-          .select('id,status')
+          .select('id,status,metadata')
           .eq('provider', 'paystack')
           .eq('metadata->>source', 'managed_plan')
           .eq('metadata->>provider_plan_id', planCode)
@@ -99,8 +99,23 @@ export async function POST(request: Request) {
           .order('created_at', { ascending: false })
           .limit(2);
         if (error) throw error;
-        // A plan+email match is not enough to choose between multiple checkouts.
-        const order = orders?.length === 1 ? orders[0] : null;
+        // Never silently acknowledge an unlinked provider mandate.
+        if (orders?.length !== 1) {
+          if (orders && orders.length > 1) {
+            for (const candidate of orders) {
+              const { error: flagError } = await admin.from('billing_orders').update({
+                metadata: { ...(candidate.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Paystack subscription.create matched more than one managed-plan checkout.', reconciliation_marked_at: new Date().toISOString() },
+              }).eq('id', candidate.id);
+              if (flagError) throw flagError;
+            }
+            await markWebhookProcessed(admin, 'paystack', eventId);
+            return NextResponse.json({ received: true, reconciliation: 'required' });
+          }
+          const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'paystack').eq('event_id', eventId).eq('processed', false);
+          if (leaseError) throw leaseError;
+          return NextResponse.json({ error: 'Paystack subscription could not be matched to a HostSuite checkout. Reconciliation is required.' }, { status: 409 });
+        }
+        const order = orders[0];
         if (order) {
           const { data: linkedSubscription, error: subscriptionLookupError } = await admin.from('billing_subscriptions')
             .select('id')
