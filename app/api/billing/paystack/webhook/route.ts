@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { provisionServiceInstance } from '@/lib/services/provisioning';
+import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-binding';
 
 export const runtime = 'nodejs';
 
@@ -39,16 +40,38 @@ export async function POST(request: Request) {
     const transaction = verification?.data;
     if (!verificationResponse.ok || !verification?.status || transaction?.status !== 'success') return NextResponse.json({ error: 'Payment verification failed.' }, { status: 400 });
 
-    const { data: order } = await admin.from('billing_orders').select('id,total,currency').eq('provider', 'paystack').eq('provider_reference', reference).maybeSingle();
+    const { data: order } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status').eq('provider', 'paystack').eq('provider_reference', reference).maybeSingle();
     if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
     if (Number(transaction.amount) !== Math.round(Number(order.total) * 100) || transaction.currency !== order.currency) return NextResponse.json({ error: 'Payment amount or currency mismatch.' }, { status: 400 });
 
     const now = new Date().toISOString();
-    const { error: orderUpdateError } = await admin.from('billing_orders').update({ status: 'paid', paid_at: now }).eq('id', order.id);
-    if (orderUpdateError) throw orderUpdateError;
+    if (!hasExactVerifiedOrderMetadata(transaction.metadata, order.id, order.user_id)) {
+      const { error: reconciliationError } = await admin.from('billing_orders').update({
+        metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Paystack transaction is missing or has mismatched HostSuite order/customer metadata.', reconciliation_marked_at: now },
+      }).eq('id', order.id);
+      if (reconciliationError) throw reconciliationError;
+      const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+      if (eventError) throw eventError;
+      return NextResponse.json({ received: true, reconciliation: 'required' });
+    }
 
-    const { error: invoiceUpdateError } = await admin.from('billing_invoices').update({ status: 'paid', paid_at: now }).eq('order_id', order.id);
-    if (invoiceUpdateError) throw invoiceUpdateError;
+    const { data: settlement, error: settlementError } = await admin.rpc('settle_verified_billing_order', {
+      p_order_id: order.id,
+      p_provider: 'paystack',
+      p_provider_reference: reference,
+      p_amount: Number(transaction.amount) / 100,
+      p_currency: transaction.currency,
+    });
+    if (settlementError) throw settlementError;
+    if (settlement === 'reconciliation_required') {
+      const { error: reconciliationError } = await admin.from('billing_orders').update({
+        metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Paystack payment arrived for a non-payable order.', reconciliation_marked_at: now },
+      }).eq('id', order.id);
+      if (reconciliationError) throw reconciliationError;
+      const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+      if (eventError) throw eventError;
+      return NextResponse.json({ received: true, reconciliation: 'required' });
+    }
 
     const { error: entitlementError } = await admin.rpc('grant_billing_order_value', { p_order_id: order.id });
     if (entitlementError) throw entitlementError;
@@ -70,7 +93,8 @@ export async function POST(request: Request) {
       await provisionServiceInstance(instance.id);
     }
 
-    await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+    const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+    if (eventError) throw eventError;
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error('Paystack webhook processing failed', error);
