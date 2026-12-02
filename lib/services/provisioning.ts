@@ -71,6 +71,12 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     if (!domain || !contact || !ns1 || !ns2) {
       return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Domain registration requires the requested domain, complete registrant details, and two configured provider nameservers.' };
     }
+    // Recheck at fulfilment: a domain can become unavailable after checkout.
+    const availability = await provider.searchDomain(domain);
+    if (!availability.ok) return failure(availability);
+    if (!availability.data.available) {
+      return { ok: false, status: 'provisioning_failed', code: 'DOMAIN_NO_LONGER_AVAILABLE', message: 'The domain is no longer available. HostSuite must contact the customer about alternatives or a refund.' };
+    }
     const result = await provider.registerDomain({ domain, regperiod: 1, nameservers: [ns1, ns2], contacts: { registrant: contact, admin: contact, tech: contact, billing: contact } });
     if (!result.ok) return failure(result);
     return { ok: true, status: 'active', providerResourceId: result.data.externalId };
