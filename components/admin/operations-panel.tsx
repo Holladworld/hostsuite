@@ -23,13 +23,13 @@ import { toast } from 'sonner';
 
 type Client = { id: string; company_name: string | null; corporate_email: string | null; subscription_tier: string; created_at: string };
 type Service = { id: string; user_id: string; service_type: string; service_name: string; status: string; provider: string | null; provider_resource_id: string | null; last_error: string | null; created_at: string; updated_at: string };
-type Order = { id: string; user_id: string; status: string; total: number; currency: string; provider: string | null; provider_reference: string | null; created_at: string; paid_at: string | null };
+type Order = { id: string; user_id: string; status: string; total: number; currency: string; provider: string | null; provider_reference: string | null; created_at: string; paid_at: string | null; metadata: Record<string, unknown> | null };
 type Domain = { id: string; user_id: string; domain: string; status: string; plan_tier: string; ssl_active: boolean; uptime_pct: number; created_at: string };
 type Invoice = { id: string; user_id: string; invoice_number: string; status: string; total: number; currency: string; due_at: string | null; paid_at: string | null; created_at: string };
 type Attempt = { id: string; service_instance_id: string; provider: string; status: string; error_code: string | null; error_message: string | null; created_at: string; finished_at: string | null };
 type Webhook = { id: string; provider: string; event_id: string; event_type: string; signature_valid: boolean; processed: boolean; received_at: string; processed_at: string | null };
 
-type Section = 'overview' | 'customers' | 'orders' | 'services' | 'domains' | 'billing' | 'provider';
+type Section = 'overview' | 'customers' | 'orders' | 'services' | 'domains' | 'billing' | 'reconciliation' | 'provider';
 
 const sections: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -38,6 +38,7 @@ const sections: { id: Section; label: string }[] = [
   { id: 'services', label: 'Services' },
   { id: 'domains', label: 'Domains' },
   { id: 'billing', label: 'Billing' },
+  { id: 'reconciliation', label: 'Payment review' },
   { id: 'provider', label: 'Provider & Webhooks' },
 ];
 
@@ -63,7 +64,7 @@ export function AdminOperationsPanel() {
     const results = await Promise.all([
       supabase.from('clients').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('service_instances').select('id,user_id,service_type,service_name,status,provider,provider_resource_id,last_error,created_at,updated_at').order('updated_at', { ascending: false }).limit(200),
-      supabase.from('billing_orders').select('id,user_id,status,total,currency,provider,provider_reference,created_at,paid_at').order('created_at', { ascending: false }).limit(200),
+      supabase.from('billing_orders').select('id,user_id,status,total,currency,provider,provider_reference,created_at,paid_at,metadata').order('created_at', { ascending: false }).limit(200),
       supabase.from('domains').select('id,user_id,domain,status,plan_tier,ssl_active,uptime_pct,created_at').order('created_at', { ascending: false }).limit(200),
       supabase.from('billing_invoices').select('id,user_id,invoice_number,status,total,currency,due_at,paid_at,created_at').order('created_at', { ascending: false }).limit(200),
       supabase.from('provisioning_attempts').select('*').order('created_at', { ascending: false }).limit(200),
@@ -121,6 +122,7 @@ export function AdminOperationsPanel() {
       {section === 'services' && <Services services={services} attempts={attempts} customerName={customerName} />}
       {section === 'domains' && <Domains domains={domains} customerName={customerName} />}
       {section === 'billing' && <Billing orders={orders} invoices={invoices} money={money} />}
+      {section === 'reconciliation' && <PaymentReconciliation orders={orders} customerName={customerName} money={money} />}
       {section === 'provider' && <Provider services={services} webhooks={webhooks} />}
     </div>
   );
@@ -163,6 +165,14 @@ function Domains({ domains, customerName }: { domains: Domain[]; customerName: (
 
 function Billing({ orders, invoices, money }: { orders: Order[]; invoices: Invoice[]; money: (c: string, v: number) => string }) {
   return <div className="mt-6 grid gap-6 xl:grid-cols-2"><Card><CardHeader><CardTitle>Payment orders</CardTitle></CardHeader><CardContent><div className="space-y-2">{orders.slice(0, 20).map((o) => <div key={o.id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div><p className="font-medium">{money(o.currency, o.total)}</p><p className="text-xs text-muted-foreground">{o.provider || 'No gateway'} · {o.provider_reference || 'No provider reference'}</p></div><Badge variant="outline" className={tone(o.status)}>{o.status}</Badge></div>)}{orders.length === 0 && <Empty text="No payment orders recorded yet." />}</div></CardContent></Card><Card><CardHeader><CardTitle>Invoices</CardTitle></CardHeader><CardContent><div className="space-y-2">{invoices.slice(0, 20).map((i) => <div key={i.id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div><p className="font-medium">{i.invoice_number}</p><p className="text-xs text-muted-foreground">{money(i.currency, i.total)} · {new Date(i.created_at).toLocaleDateString()}</p></div><Badge variant="outline" className={tone(i.status)}>{i.status}</Badge></div>)}{invoices.length === 0 && <Empty text="No invoices recorded yet." />}</div></CardContent></Card></div>;
+}
+
+function PaymentReconciliation({ orders, customerName, money }: { orders: Order[]; customerName: (id: string) => string; money: (c: string, v: number) => string }) {
+  const flagged = orders.filter((order) => order.metadata?.needs_manual_reconciliation === true);
+  return <Card className="mt-6"><CardHeader><CardTitle>Payments requiring manual review</CardTitle></CardHeader><CardContent>
+    <p className="mb-4 text-sm text-muted-foreground">Verified provider payments that could not safely be matched or fulfilled. Confirm the provider transaction in its dashboard before changing an order or granting service access.</p>
+    {flagged.length === 0 ? <Empty text="No flagged payment orders in the latest 200 orders." /> : <div className="space-y-3">{flagged.map((order) => <div key={order.id} className="rounded-xl border border-warning/40 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">Order {order.id.slice(0, 10)}</p><Badge variant="outline" className={tone('pending')}>Review required</Badge></div><p className="mt-1 text-sm">{customerName(order.user_id)} · {money(order.currency, order.total)} · {order.provider || 'Unknown provider'}</p><p className="mt-2 break-words text-sm text-muted-foreground">{String(order.metadata?.reconciliation_reason || 'Payment needs manual reconciliation.')}</p><p className="mt-1 text-xs text-muted-foreground">Reference: {order.provider_reference || 'Not recorded'} · {new Date(order.created_at).toLocaleString()}</p></div>)}</div>}
+  </CardContent></Card>;
 }
 
 function Provider({ services, webhooks }: { services: Service[]; webhooks: Webhook[] }) {
