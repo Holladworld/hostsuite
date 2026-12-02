@@ -1,20 +1,27 @@
-import { createClient } from '@supabase/supabase-js';
+import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { ADMIN_EMAIL } from '@/lib/constants';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 export async function createServerSupabaseClient() {
   const cookieStore = await cookies();
-  return createClient(supabaseUrl, supabaseAnonKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-    global: {
-      headers: {
-        cookie: cookieStore.toString(),
+
+  return createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            cookieStore.set(name, value, options);
+          });
+        } catch {
+          // Server Components cannot write cookies. The proxy refreshes sessions
+          // and persists refreshed cookies on requests that pass through it.
+        }
       },
     },
   });
@@ -22,7 +29,8 @@ export async function createServerSupabaseClient() {
 
 export async function verifyAdmin() {
   const client = await createServerSupabaseClient();
-  const { data: { session } } = await client.auth.getSession();
-  if (!session?.user) return false;
-  return session.user.email === 'vobels.co@gmail.com';
+  const { data: { user }, error } = await client.auth.getUser();
+
+  if (error || !user?.email) return false;
+  return user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 }
