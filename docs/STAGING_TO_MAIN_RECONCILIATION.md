@@ -6,6 +6,7 @@ This branch is based on the current `main` commit and is intended to consolidate
 
 - Managed-plan subscription lifecycle and corrected launch/standard pricing from the subscription reconciliation work.
 - Quarterly billing and explicit, separate opt-in for automatic renewal on standard plans. Launch terms remain annual, one-time and non-renewing.
+- An admin pricing-stage control switches the live catalogue atomically between launch and standard prices.
 - Customer profile fields at signup and a profile table migration.
 - Customer-care tickets, diagnostic conversion, revisioned quotes and customer quote checkout.
 - Ticket quote payment settlement in the existing Paystack and Flutterwave webhook flows.
@@ -25,7 +26,7 @@ The customer-care, quote-revision and customer-profile SQL from staging is conso
 
 `20261202150000_staging_customer_care_profiles.sql`
 
-The older migration files already on main are not edited or replayed. The staging migration that redefines generic checkout, settlement, webhook-claim and provisioning functions is deliberately not copied because those responsibilities are already handled by newer main migrations. The ticket quote settlement function is integrated into the existing verified webhook path instead.
+The older migration files already on main are not edited or replayed. The staging migration that redefines generic checkout, settlement and webhook-claim functions is deliberately not copied because those responsibilities are already handled by newer main migrations. The relevant provisioning hardening is reintroduced as forward-safe replacements that retain main's attempt tracking. Ticket quote settlement is integrated into the existing verified webhook path instead.
 
 ## Still requiring review
 
