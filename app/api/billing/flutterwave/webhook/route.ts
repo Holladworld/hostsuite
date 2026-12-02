@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { provisionServiceInstance } from '@/lib/services/provisioning';
+import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-binding';
 
 export const runtime = 'nodejs';
 
@@ -27,17 +28,40 @@ export async function POST(request: Request) {
     const verify = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(String(payload.data.id))}/verify`, { headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store' });
     const result = await verify.json();
     const transaction = result?.data;
-    const { data: order } = await admin.from('billing_orders').select('id,total,currency').eq('provider', 'flutterwave').eq('provider_reference', reference).maybeSingle();
+    const { data: order } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status').eq('provider', 'flutterwave').eq('provider_reference', reference).maybeSingle();
     if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
 
     const valid = verify.ok && result?.status === 'success' && transaction?.status === 'successful' && transaction?.tx_ref === reference && Number(transaction?.amount) === Number(order.total) && transaction?.currency === order.currency;
     if (!valid) return NextResponse.json({ error: 'Payment verification failed.' }, { status: 400 });
 
     const now = new Date().toISOString();
-    const { error: orderError } = await admin.from('billing_orders').update({ status: 'paid', paid_at: now }).eq('id', order.id);
-    if (orderError) throw orderError;
-    const { error: invoiceError } = await admin.from('billing_invoices').update({ status: 'paid', paid_at: now }).eq('order_id', order.id);
-    if (invoiceError) throw invoiceError;
+    if (!hasExactVerifiedOrderMetadata(transaction.meta, order.id, order.user_id)) {
+      const { error: reconciliationError } = await admin.from('billing_orders').update({
+        metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Flutterwave transaction is missing or has mismatched HostSuite order/customer metadata.', reconciliation_marked_at: now },
+      }).eq('id', order.id);
+      if (reconciliationError) throw reconciliationError;
+      const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'flutterwave').eq('event_id', eventId);
+      if (eventError) throw eventError;
+      return NextResponse.json({ received: true, reconciliation: 'required' });
+    }
+
+    const { data: settlement, error: settlementError } = await admin.rpc('settle_verified_billing_order', {
+      p_order_id: order.id,
+      p_provider: 'flutterwave',
+      p_provider_reference: reference,
+      p_amount: Number(transaction.amount),
+      p_currency: transaction.currency,
+    });
+    if (settlementError) throw settlementError;
+    if (settlement === 'reconciliation_required') {
+      const { error: reconciliationError } = await admin.from('billing_orders').update({
+        metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Flutterwave payment arrived for a non-payable order.', reconciliation_marked_at: now },
+      }).eq('id', order.id);
+      if (reconciliationError) throw reconciliationError;
+      const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'flutterwave').eq('event_id', eventId);
+      if (eventError) throw eventError;
+      return NextResponse.json({ received: true, reconciliation: 'required' });
+    }
     const { error: entitlementError } = await admin.rpc('grant_billing_order_value', { p_order_id: order.id });
     if (entitlementError) throw entitlementError;
     const { error: serviceInstanceError } = await admin.rpc('create_service_instances_for_order', { p_order_id: order.id });
@@ -47,7 +71,8 @@ export async function POST(request: Request) {
     if (instancesError) throw instancesError;
     for (const instance of instances ?? []) await provisionServiceInstance(instance.id);
 
-    await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'flutterwave').eq('event_id', eventId);
+    const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'flutterwave').eq('event_id', eventId);
+    if (eventError) throw eventError;
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error('Flutterwave webhook processing failed', error);
