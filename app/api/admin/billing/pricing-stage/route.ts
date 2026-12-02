@@ -12,10 +12,9 @@ export async function GET() {
     const { data, error } = await admin.from('billing_products')
       .select('slug,active,metadata')
       .eq('product_type', 'managed_service')
-      .eq('billing_mode', 'subscription')
-      .in('metadata->>pricing_stage', ['launch', 'standard']);
+      .eq('billing_mode', 'subscription');
     if (error) throw error;
-    const products = data ?? [];
+    const products = (data ?? []).filter((product) => ['launch', 'standard'].includes(String(product.metadata?.pricing_stage)));
     const standardActive = products.some((product) => product.metadata?.pricing_stage === 'standard' && product.active);
     const launchActive = products.some((product) => product.metadata?.pricing_stage === 'launch' && product.active);
     return NextResponse.json({
