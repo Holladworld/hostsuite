@@ -110,21 +110,16 @@ CREATE TABLE IF NOT EXISTS leads (
 
 ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
 
+-- Public diagnostic intake may submit leads, but reading and managing
+-- lead records is withheld until the admin-only policies are installed
+-- by the following admin/RLS migrations.
 DROP POLICY IF EXISTS "anon_select_leads" ON leads;
-CREATE POLICY "anon_select_leads" ON leads FOR SELECT
-  TO anon, authenticated USING (true);
-
 DROP POLICY IF EXISTS "anon_insert_leads" ON leads;
 CREATE POLICY "anon_insert_leads" ON leads FOR INSERT
   TO anon, authenticated WITH CHECK (true);
 
 DROP POLICY IF EXISTS "auth_update_leads" ON leads;
-CREATE POLICY "auth_update_leads" ON leads FOR UPDATE
-  TO authenticated USING (true) WITH CHECK (true);
-
 DROP POLICY IF EXISTS "auth_delete_leads" ON leads;
-CREATE POLICY "auth_delete_leads" ON leads FOR DELETE
-  TO authenticated USING (true);
 
 CREATE INDEX IF NOT EXISTS idx_leads_created_at ON leads (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_leads_status ON leads (status);
