@@ -3,6 +3,14 @@ import { z } from 'zod';
 import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 
+type FlutterwaveSubscription = {
+  id?: string | number;
+  plan?: { id?: string | number };
+  plan_id?: string | number;
+  customer?: { email?: string };
+  email?: string;
+};
+
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
@@ -58,7 +66,7 @@ export async function POST(request: Request) {
         const result = await lookup.json();
         if (!lookup.ok || result?.status !== 'success') throw new Error('FLUTTERWAVE_SUBSCRIPTION_LOOKUP_FAILED');
         const matches = Array.isArray(result.data) ? result.data : [];
-        const match = matches.find((item: any) => String(item.plan?.id ?? item.plan_id ?? '') === credentials.provider_plan_id && String(item.customer?.email ?? item.email ?? '').toLowerCase() === credentials.provider_customer_email.toLowerCase());
+        const match = matches.find((item: FlutterwaveSubscription) => String(item.plan?.id ?? item.plan_id ?? '') === credentials.provider_plan_id && String(item.customer?.email ?? item.email ?? '').toLowerCase() === credentials.provider_customer_email.toLowerCase());
         providerSubscriptionId = match?.id != null ? String(match.id) : null;
       }
       if (!providerSubscriptionId) {
