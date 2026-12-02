@@ -39,18 +39,20 @@ Do not put provider, payment, Supabase secret, AI, or other secrets in the repos
 
 ### Supabase environment variables
 
-Configure these names for both Preview and Production, using the matching Supabase project/key for each environment:
+HostSuite follows Supabase's current Next.js variable convention. Configure these four names in both Preview and Production, using the matching project credentials:
 
-| Variable | Cloudflare setting | Purpose |
+| Variable | Cloudflare setting | Value |
 | --- | --- | --- |
-| `SUPABASE_URL` | Worker variable | Server-side project URL |
-| `NEXT_PUBLIC_SUPABASE_URL` | Build variable and Worker variable | Project URL used by browser and server auth clients |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Build variable and Worker variable | Public browser/authentication key |
-| `SUPABASE_SECRET_KEY` | Worker secret | Server-only elevated access; never expose to browser or build output |
+| `NEXT_PUBLIC_SUPABASE_URL` | Build variable and Worker variable | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Build variable and Worker variable | Supabase publishable key (`sb_publishable_...`) |
+| `SUPABASE_URL` | Worker variable | The same Supabase project URL; used by server-only admin operations |
+| `SUPABASE_SECRET_KEY` | Worker secret only | Supabase secret key (`sb_secret_...`); never expose to browser or build output |
 
-The `NEXT_PUBLIC_*` values must be available during the Next.js/Cloudflare build because Next.js inlines public environment variables into browser assets. The secret key must remain a Worker runtime secret and must never use a `NEXT_PUBLIC_` name.
+There are three actual values: project URL, publishable key, and secret key. The project URL is entered twice because Next.js browser/auth code reads the `NEXT_PUBLIC_*` name while the server-only admin client reads `SUPABASE_URL`. The publishable key is entered once, under the Next.js public name recommended by Supabase. Do not add a separate `SUPABASE_PUBLISHABLE_KEY` variable for this application.
 
-The code temporarily retains compatibility fallbacks for the older `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` names. Prefer the new names above for new configuration. `SUPABASE_JWKS_URL` is not currently read by this application and does not need to be configured for these Supabase clients.
+The two `NEXT_PUBLIC_*` values must be available during the Next.js/Cloudflare build because Next.js inlines public environment variables into browser assets. The secret key must remain a Worker runtime secret and must never use a `NEXT_PUBLIC_` name.
+
+The code temporarily retains compatibility fallbacks for the older `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` names. Prefer the names above for new configuration. `SUPABASE_JWKS_URL` is not currently read by this application and does not need to be configured for these Supabase clients.
 
 ## HostSuite custom domain
 
