@@ -119,6 +119,37 @@ BEGIN
       IF jsonb_array_length(item_metadata->'emailAddresses') > 50 THEN RAISE EXCEPTION 'INVALID_EMAIL_CONFIGURATION'; END IF;
     END IF;
 
+    IF product.product_type IN ('hosting','email')
+      AND NULLIF(trim(item_metadata->>'domain'),'') IS NULL THEN
+      RAISE EXCEPTION 'DOMAIN_REQUIRED';
+    END IF;
+    IF product.product_type = 'domain' THEN
+      IF NULLIF(trim(item_metadata->>'requestedDomain'),'') IS NULL
+        OR jsonb_typeof(item_metadata->'domainContact') IS DISTINCT FROM 'object' THEN
+        RAISE EXCEPTION 'DOMAIN_REGISTRATION_DETAILS_REQUIRED';
+      END IF;
+      IF EXISTS (
+        SELECT 1 FROM unnest(ARRAY['firstname','lastname','email','address1','city','state','zipcode','country','phonenumber']) AS required(key)
+        WHERE jsonb_typeof(item_metadata->'domainContact'->key) IS DISTINCT FROM 'string'
+          OR NULLIF(trim(item_metadata->'domainContact'->>key),'') IS NULL
+      ) THEN
+        RAISE EXCEPTION 'DOMAIN_REGISTRANT_DETAILS_INCOMPLETE';
+      END IF;
+    END IF;
+    IF product.product_type = 'email' THEN
+      IF jsonb_typeof(item_metadata->'emailAddresses') IS DISTINCT FROM 'array'
+        OR jsonb_array_length(item_metadata->'emailAddresses') < 1 THEN
+        RAISE EXCEPTION 'EMAIL_ADDRESS_REQUIRED';
+      END IF;
+      IF EXISTS (
+        SELECT 1 FROM jsonb_array_elements(item_metadata->'emailAddresses') AS addresses(value)
+        WHERE jsonb_typeof(value) IS DISTINCT FROM 'string'
+          OR position('@' in value #>> '{}') < 2
+      ) THEN
+        RAISE EXCEPTION 'INVALID_EMAIL_ADDRESS';
+      END IF;
+    END IF;
+
     order_total := order_total + product.price * qty;
     item_count := item_count + 1;
   END LOOP;
