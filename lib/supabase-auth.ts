@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
-import { ADMIN_EMAIL } from '@/lib/constants';
+import { ADMIN_EMAIL } from './constants';
 
 export function extractBearerToken(request: Request): string | null {
   const authorization = request.headers.get('authorization');
