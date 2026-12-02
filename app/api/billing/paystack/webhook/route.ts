@@ -87,6 +87,11 @@ export async function POST(request: Request) {
       const customerEmail = subscriptionData.customer?.email ?? data.customer?.email;
       const providerCode = subscriptionCode ?? (typeof data.subscription_code === 'string' ? data.subscription_code : null);
       const emailToken = subscriptionData.email_token ?? data.email_token;
+      if (!providerCode || typeof planCode !== 'string' || typeof customerEmail !== 'string') {
+        const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'paystack').eq('event_id', eventId).eq('processed', false);
+        if (leaseError) throw leaseError;
+        return NextResponse.json({ error: 'Paystack subscription event is missing the details needed to link its mandate.' }, { status: 409 });
+      }
       if (providerCode && typeof planCode === 'string' && typeof customerEmail === 'string') {
         const normalizedEmail = customerEmail.toLowerCase();
         const { data: orders, error } = await admin.from('billing_orders')
