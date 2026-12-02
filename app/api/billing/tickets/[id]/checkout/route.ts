@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getVerifiedUser } from '@/lib/supabase-server';
+import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getPaymentProvider } from '@/lib/payments/providers';
 
@@ -11,7 +11,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ticketId)) {
       return NextResponse.json({ error: 'Invalid ticket reference.' }, { status: 400 });
     }
-    const user = await getVerifiedUser(request);
+    const authenticated = await getVerifiedUser(request);
+    const user = authenticated?.user;
     if (!user?.email) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
     const admin = createAdminSupabaseClient();
@@ -67,8 +68,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         throw createOrderError ?? new Error('Could not create the quote order.');
       }
       const { data: created, error: createdOrderFetchError } = await admin.from('billing_orders')
-        .select('id,status,currency,total,provider,provider_reference,metadata').eq('id', createdOrderId).single();
+        .select('id,status,currency,total,provider,provider_reference,payment_authorization_url,metadata').eq('id', createdOrderId).single();
       if (createdOrderFetchError) throw createdOrderFetchError;
+      if (!created) throw new Error('Created quote order could not be loaded.');
       order = created;
     }
     const { data: invoice } = await admin.from('billing_invoices')
