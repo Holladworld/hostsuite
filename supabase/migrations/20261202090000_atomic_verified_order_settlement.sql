@@ -40,6 +40,11 @@ BEGIN
   END IF;
 
   IF order_row.status = 'paid' THEN
+    -- Repair an invoice update if a prior webhook attempt completed only part of fulfilment.
+    UPDATE public.billing_invoices
+    SET status = 'paid',
+        paid_at = COALESCE(paid_at, order_row.paid_at, now())
+    WHERE order_id = p_order_id AND status IN ('open', 'draft');
     RETURN 'already_paid';
   END IF;
 
