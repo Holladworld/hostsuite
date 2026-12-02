@@ -58,11 +58,9 @@ Owner-scoped to the signed-in user.
 
 ### leads (public intake — no sign-in required)
 - RLS enabled. Anyone (anon + authenticated) can INSERT a lead.
-- Only authenticated users can SELECT (staff review). For this app, we
-  keep SELECT open to anon+authenticated so the marketing/dashboard can
-  display aggregate lead counts without a service role call; the data is
-  non-sensitive intake form content. UPDATE/DELETE restricted to
-  authenticated (staff workflow).
+- No client role can SELECT, UPDATE, or DELETE lead records in this
+  initial migration. The later admin/RLS migration grants those operations
+  only to the configured administrator.
 - This is intentionally a public intake table: pain points, company,
   domain, contact email/whatsapp. Documented as intentionally public.
 
