@@ -6,7 +6,6 @@ import {
   Save,
   Loader2,
   Type,
-  Phone,
 } from 'lucide-react';
 import { useAdminSettings } from '@/hooks/use-admin';
 import { Input } from '@/components/ui/input';
@@ -127,15 +126,6 @@ export function AdminContentPanel() {
 
       <ManagedPlanPricingStagePanel />
 
-      <div className="mt-6 flex items-center gap-2 rounded-xl border border-success/20 bg-success/5 p-4">
-        <CheckCircle2 className="h-5 w-5 text-success" />
-        <p className="text-sm text-foreground/80">
-          Changes save to the database and appear on the live site immediately after page refresh.
-        </p>
-      </div>
-    </div>
-  );
-}
     </div>
   );
 }
