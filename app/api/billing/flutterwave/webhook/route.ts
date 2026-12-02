@@ -11,6 +11,8 @@ export async function POST(request: Request) {
   if (!secretHash) return NextResponse.json({ error: 'Payment provider is not configured.' }, { status: 503 });
   const signature = request.headers.get('flutterwave-signature') ?? request.headers.get('verif-hash');
   if (!signature || signature !== secretHash) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
+  const secret = process.env.FLW_SECRET_KEY;
+  if (!secret) return NextResponse.json({ error: 'Payment provider is not configured.' }, { status: 503 });
 
   let eventId: string | null = null;
   let claimedOrderId: string | null = null;
@@ -29,16 +31,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true });
     }
 
-    const secret = process.env.FLW_SECRET_KEY;
-    if (!secret) return NextResponse.json({ error: 'Payment provider is not configured.' }, { status: 503 });
-    const verify = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(String(payload.data.id))}/verify`, { headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store' });
+    const verify = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(String(payload.data.id))}/verify`, { headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store', signal: AbortSignal.timeout(15000) });
     const result = await verify.json();
     const transaction = result?.data;
     const { data: order } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status').eq('provider', 'flutterwave').eq('provider_reference', reference).maybeSingle();
-    if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+    if (!order) throw new Error('BILLING_ORDER_NOT_FOUND');
 
-    const valid = verify.ok && result?.status === 'success' && transaction?.status === 'successful' && transaction?.tx_ref === reference && Number(transaction?.amount) === Number(order.total) && transaction?.currency === order.currency;
-    if (!valid) return NextResponse.json({ error: 'Payment verification failed.' }, { status: 400 });
+    const valid = verify.ok && result?.status === 'success' && transaction?.status === 'successful' && transaction?.tx_ref === reference;
+    if (!valid) throw new Error('PAYMENT_VERIFICATION_PENDING_OR_FAILED');
+    if (Number(transaction?.amount) !== Number(order.total) || transaction?.currency !== order.currency) {
+      const { error: reconciliationError } = await admin.from('billing_orders').update({ metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Flutterwave transaction amount or currency does not match the HostSuite order.', reconciliation_marked_at: new Date().toISOString() } }).eq('id', order.id);
+      if (reconciliationError) throw reconciliationError;
+      const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
+      if (finishError) throw finishError;
+      return NextResponse.json({ received: true, reconciliation: 'required' });
+    }
 
     const now = new Date().toISOString();
     if (!hasExactVerifiedOrderMetadata(transaction.meta, order.id, order.user_id)) {

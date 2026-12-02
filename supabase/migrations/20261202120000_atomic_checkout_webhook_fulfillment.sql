@@ -98,11 +98,17 @@ BEGIN
       OR octet_length(item_metadata::text) > 8192
       OR EXISTS (
         SELECT 1 FROM jsonb_object_keys(item_metadata) AS keys(key)
-        WHERE key NOT IN ('domain','requestedDomain','domainContact','emailAddresses')
+        WHERE key NOT IN ('domain','requestedDomain','domainContact','emailAddresses','serviceType','managementMode','mode','domainSource','searchQuery')
       ) THEN
       RAISE EXCEPTION 'INVALID_PRODUCT_CONFIGURATION';
     END IF;
 
+    IF item_metadata ? 'managementMode' AND item_metadata->>'managementMode' NOT IN ('self','hostsuite','help') THEN
+      RAISE EXCEPTION 'INVALID_MANAGEMENT_MODE';
+    END IF;
+    IF item_metadata ? 'mode' AND item_metadata->>'mode' NOT IN ('existing','new') THEN
+      RAISE EXCEPTION 'INVALID_DOMAIN_MODE';
+    END IF;
     IF product.product_type IN ('domain','hosting','email')
       AND item_metadata ? 'domainContact'
       AND jsonb_typeof(item_metadata->'domainContact') IS DISTINCT FROM 'object' THEN

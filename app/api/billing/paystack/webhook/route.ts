@@ -38,14 +38,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true });
     }
 
-    const verificationResponse = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, { headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store' });
+    const verificationResponse = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, { headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store', signal: AbortSignal.timeout(15000) });
     const verification = await verificationResponse.json();
     const transaction = verification?.data;
-    if (!verificationResponse.ok || !verification?.status || transaction?.status !== 'success') return NextResponse.json({ error: 'Payment verification failed.' }, { status: 400 });
+    if (!verificationResponse.ok || !verification?.status || transaction?.status !== 'success') throw new Error('PAYMENT_VERIFICATION_PENDING_OR_FAILED');
 
     const { data: order } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status').eq('provider', 'paystack').eq('provider_reference', reference).maybeSingle();
-    if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
-    if (Number(transaction.amount) !== Math.round(Number(order.total) * 100) || transaction.currency !== order.currency) return NextResponse.json({ error: 'Payment amount or currency mismatch.' }, { status: 400 });
+    if (!order) throw new Error('BILLING_ORDER_NOT_FOUND');
+    if (Number(transaction.amount) !== Math.round(Number(order.total) * 100) || transaction.currency !== order.currency) {
+      const { error: reconciliationError } = await admin.from('billing_orders').update({ metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Paystack transaction amount or currency does not match the HostSuite order.', reconciliation_marked_at: new Date().toISOString() } }).eq('id', order.id);
+      if (reconciliationError) throw reconciliationError;
+      const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'paystack', p_event_id: eventId, p_success: true, p_error: null });
+      if (finishError) throw finishError;
+      return NextResponse.json({ received: true, reconciliation: 'required' });
+    }
 
     const now = new Date().toISOString();
     if (!hasExactVerifiedOrderMetadata(transaction.metadata, order.id, order.user_id)) {

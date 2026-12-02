@@ -85,7 +85,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
     setBusy(true);
     const cleanDomain = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
     const addresses = emailAddresses.map((v) => v.trim()).filter(Boolean);
-    const metadata: Record<string, unknown> = { ...(cleanDomain ? { domain: cleanDomain } : {}), ...(service === 'domain' ? { requestedDomain: cleanDomain, domainContact: contact } : {}), ...(service === 'email' ? { emailAddresses: addresses } : {}) };
+    const metadata: Record<string, unknown> = { serviceType: service, managementMode, mode: domainMode, domainSource: domainMode, ...(cleanDomain ? { domain: cleanDomain } : {}), ...(service === 'domain' ? { requestedDomain: cleanDomain, domainContact: contact, searchQuery: query.trim() } : {}), ...(service === 'email' ? { emailAddresses: addresses } : {}) };
 
     try {
       const response = await fetch('/api/billing/paystack/initialize', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': checkoutIdempotencyKey }, body: JSON.stringify({ productIds: [selected.id], metadata: { [selected.id]: metadata } }) });
