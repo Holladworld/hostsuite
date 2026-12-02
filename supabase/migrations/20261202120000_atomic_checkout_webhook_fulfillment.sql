@@ -317,7 +317,7 @@ RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 DECLARE
   item record;
   product public.billing_products%ROWTYPE;
