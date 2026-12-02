@@ -6,11 +6,29 @@ import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-bi
 import { activateManagedPlanSubscription } from '@/lib/billing/managed-plan-settlement';
 import { processPaystackManagedPlanEvent } from '@/lib/billing/managed-plan-webhook-events';
 
-type ProviderEventData = Record<string, unknown> & {
-  transaction?: Record<string, unknown>;
-  subscription?: Record<string, unknown>;
-  plan?: Record<string, unknown>;
-  customer?: Record<string, unknown>;
+type ProviderEventRecord = Record<string, unknown> & {
+  id?: string | number;
+  reference?: string;
+  invoice_code?: string;
+  subscription_code?: string;
+  email_token?: string;
+  next_payment_date?: string;
+  email?: string;
+  plan_code?: string;
+  paid?: boolean;
+  status?: string;
+  paid_at?: string;
+  description?: string;
+  message?: string;
+  tx_ref?: string;
+  amount?: number | string;
+  currency?: string;
+  processor_response?: string;
+  created_at?: string;
+  customer?: ProviderEventRecord;
+  subscription?: ProviderEventRecord;
+  plan?: ProviderEventRecord;
+  transaction?: ProviderEventRecord;
 };
 
 export const runtime = 'nodejs';
@@ -33,7 +51,7 @@ export async function POST(request: Request) {
   let claimedOrderId: string | null = null;
   let fulfillmentClaimed = false;
   try {
-    const payload = JSON.parse(rawBody) as { event?: string; data?: ProviderEventData };
+    const payload = JSON.parse(rawBody) as { event?: string; data?: ProviderEventRecord };
     const data = payload.data ?? {};
     const reference = typeof data.reference === 'string' ? data.reference : (typeof data.transaction?.reference === 'string' ? data.transaction.reference : null);
     const subscriptionData = data.subscription ?? data;
