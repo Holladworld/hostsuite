@@ -153,6 +153,11 @@ export async function POST(request: Request) {
     if (payload.event === 'invoice.update') {
       const transactionReference = typeof data.transaction?.reference === 'string' ? data.transaction.reference : reference;
       const invoicePaid = data.paid === true || data.status === 'success' || data.transaction?.status === 'success';
+      if (invoicePaid && (!transactionReference || !subscriptionCode)) {
+        const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'paystack').eq('event_id', eventId).eq('processed', false);
+        if (leaseError) throw leaseError;
+        return NextResponse.json({ error: 'Paid recurring invoice is missing its transaction or subscription reference. Reconciliation is required.' }, { status: 409 });
+      }
       if (invoicePaid && transactionReference && subscriptionCode) {
         const invoiceVerifyResponse = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(transactionReference)}`, {
           headers: { Authorization: `Bearer ${secret}` },
@@ -161,7 +166,9 @@ export async function POST(request: Request) {
         const invoiceVerification = await invoiceVerifyResponse.json();
         const verifiedInvoiceTransaction = invoiceVerification?.data;
         if (!invoiceVerifyResponse.ok || !invoiceVerification?.status || verifiedInvoiceTransaction?.status !== 'success' || verifiedInvoiceTransaction?.reference !== transactionReference) {
-          return NextResponse.json({ error: 'Recurring invoice payment verification failed.' }, { status: 400 });
+          const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'paystack').eq('event_id', eventId).eq('processed', false);
+          if (leaseError) throw leaseError;
+          return NextResponse.json({ error: 'Recurring invoice payment is not yet verified. Please retry.' }, { status: 409 });
         }
         const settled = await recordManagedPlanRenewal({
           provider: 'paystack',
@@ -172,7 +179,11 @@ export async function POST(request: Request) {
           paidAt: typeof data.paid_at === 'string' ? data.paid_at : new Date().toISOString(),
           nextBillingAt: typeof subscriptionData.next_payment_date === 'string' ? subscriptionData.next_payment_date : null,
         });
-        if (!settled) return NextResponse.json({ error: 'Recurring invoice could not be matched to a HostSuite subscription.' }, { status: 409 });
+        if (!settled) {
+          const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'paystack').eq('event_id', eventId).eq('processed', false);
+          if (leaseError) throw leaseError;
+          return NextResponse.json({ error: 'Recurring invoice could not be matched to a HostSuite subscription. Reconciliation is required.' }, { status: 409 });
+        }
       }
       await admin.from('billing_webhook_events').update({ processed: true, processed_at: new Date().toISOString() }).eq('provider', 'paystack').eq('event_id', eventId);
       return NextResponse.json({ received: true });
