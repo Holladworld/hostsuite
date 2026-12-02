@@ -72,45 +72,45 @@ function ManagedPlanCheckout() {
   if (loading || !user || (!plan && !error)) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>;
 
   const period = plan?.interval === 'yearly' ? 'year' : plan?.interval === 'quarterly' ? '3 months' : 'month';
-  return <main className="min-h-screen bg-[#F8F6F3] px-4 py-10 text-[#281936] sm:py-16">
+  return <main className="min-h-screen bg-[#FFFFFF] px-4 py-10 text-[#000000] sm:py-16">
     <div className="mx-auto max-w-3xl">
-      <Link href="/#pricing" className="inline-flex items-center gap-2 text-sm text-[#71657B] hover:text-[#281936]"><ArrowLeft className="h-4 w-4" /> Back to pricing</Link>
-      <div className="mt-8 border-b border-[#E5DCEC] pb-7">
-        <p className="font-mono-data text-[10px] uppercase tracking-[0.2em] text-[#93634D]">HostSuite managed care</p>
+      <Link href="/#pricing" className="inline-flex items-center gap-2 text-sm text-[#555555] hover:text-[#000000]"><ArrowLeft className="h-4 w-4" /> Back to pricing</Link>
+      <div className="mt-8 border-b border-[#E5E5E5] pb-7">
+        <p className="font-mono-data text-[10px] uppercase tracking-[0.2em] text-[#5D2A86]">HostSuite managed care</p>
         <h1 className="mt-3 font-display text-4xl tracking-tight sm:text-5xl">Review your plan.</h1>
-        <p className="mt-3 max-w-xl text-sm leading-7 text-[#71657B]">Automatic renewal is optional and off by default. Launch offers are one-time annual payments.</p>
+        <p className="mt-3 max-w-xl text-sm leading-7 text-[#555555]">Automatic renewal is optional and off by default. Launch offers are one-time annual payments.</p>
       </div>
       {error && <div role="alert" className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
-      {plan && <section className="mt-8 rounded-2xl border border-[#E5DCEC] bg-white p-6 shadow-sm sm:p-8">
+      {plan && <section className="mt-8 rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#6D3AA0]">Selected plan</p><h2 className="mt-2 font-display text-3xl">{plan.name}</h2><p className="mt-1 text-sm text-[#71657B]">{autoRenew ? `Recurring every ${period} managed care` : `One ${period} of managed care`}</p></div>
-          <div className="text-right"><p className="font-mono-data text-3xl font-semibold">{formatNaira(plan.amount)}</p><p className="mt-1 text-xs text-[#8A7E93]">per {period}</p></div>
+          <div><p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#5D2A86]">Selected plan</p><h2 className="mt-2 font-display text-3xl">{plan.name}</h2><p className="mt-1 text-sm text-[#555555]">{autoRenew ? `Recurring every ${period} managed care` : `One ${period} of managed care`}</p></div>
+          <div className="text-right"><p className="font-mono-data text-3xl font-semibold">{formatNaira(plan.amount)}</p><p className="mt-1 text-xs text-[#666666]">per {period}</p></div>
         </div>
-        <div className="my-7 border-t border-[#EEE8F1]" />
-        <div className="flex items-start gap-3 text-sm leading-6 text-[#71657B]"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#6D3AA0]" /><p>Payment is processed securely by {session ? 'HostSuite’s configured payment provider' : 'the payment provider'}. The amount is calculated on the server from HostSuite’s active plan price.</p></div>
+        <div className="my-7 border-t border-[#E5E5E5]" />
+        <div className="flex items-start gap-3 text-sm leading-6 text-[#555555]"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#5D2A86]" /><p>Payment is processed securely by {session ? 'HostSuite’s configured payment provider' : 'the payment provider'}. The amount is calculated on the server from HostSuite’s active plan price.</p></div>
 
-        {plan.pricingStage === 'standard' && <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-[#DCCFE7] bg-[#FAF7FC] p-4">
-          <input type="checkbox" checked={autoRenew} onChange={(event) => { setAutoRenew(event.target.checked); setRecurringConsent(false); }} className="mt-1 h-4 w-4 accent-[#6D3AA0]" />
-          <span><span className="block text-sm font-semibold text-[#281936]">Keep my managed-care plan renewing automatically</span><span className="mt-1 block text-xs leading-5 text-[#71657B]">Optional. If enabled, you will be charged {formatNaira(plan.amount)} every {period} until you cancel. You can switch this off at any time; cancellation will stop the next charge while your already-paid service period remains active.</span></span>
+        {plan.pricingStage === 'standard' && <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-[#E5E5E5] bg-[#F7F7F7] p-4">
+          <input type="checkbox" checked={autoRenew} onChange={(event) => { setAutoRenew(event.target.checked); setRecurringConsent(false); }} className="mt-1 h-4 w-4 accent-[#5D2A86]" />
+          <span><span className="block text-sm font-semibold text-[#000000]">Keep my managed-care plan renewing automatically</span><span className="mt-1 block text-xs leading-5 text-[#555555]">Optional. If enabled, you will be charged {formatNaira(plan.amount)} every {period} until you cancel. You can switch this off at any time; cancellation will stop the next charge while your already-paid service period remains active.</span></span>
         </label>}
 
-        {autoRenew && <p className="mt-3 text-xs leading-5 text-[#71657B]">{plan.provider === 'flutterwave' ? 'Flutterwave recurring subscriptions require a card payment method.' : 'Paystack recurring subscriptions support cards and eligible Nigerian direct-debit authorizations.'}</p>}
+        {autoRenew && <p className="mt-3 text-xs leading-5 text-[#555555]">{plan.provider === 'flutterwave' ? 'Flutterwave recurring subscriptions require a card payment method.' : 'Paystack recurring subscriptions support cards and eligible Nigerian direct-debit authorizations.'}</p>}
         {plan.pricingStage === 'standard' && autoRenew && <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#51445F]">
-          <input type="checkbox" checked={recurringConsent} onChange={(event) => setRecurringConsent(event.target.checked)} className="mt-1 h-4 w-4 accent-[#6D3AA0]" />
+          <input type="checkbox" checked={recurringConsent} onChange={(event) => setRecurringConsent(event.target.checked)} className="mt-1 h-4 w-4 accent-[#5D2A86]" />
           <span>I authorize HostSuite and its payment provider to charge my selected payment method {formatNaira(plan.amount)} every {period} for this managed-care plan until I cancel. I understand the recurring amount and billing frequency, and that I can turn off renewal from my billing dashboard.</span>
         </label>}
 
         <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#51445F]">
-          <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} className="mt-1 h-4 w-4 accent-[#6D3AA0]" />
-          <span>I agree to HostSuite’s <Link href="/terms" className="font-semibold text-[#6D3AA0] underline underline-offset-2">Terms of Service</Link> and understand that the plan covers only the services and allowances described in the selected plan.</span>
+          <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} className="mt-1 h-4 w-4 accent-[#5D2A86]" />
+          <span>I agree to HostSuite’s <Link href="/terms" className="font-semibold text-[#5D2A86] underline underline-offset-2">Terms of Service</Link> and understand that the plan covers only the services and allowances described in the selected plan.</span>
         </label>
 
-        {(plan.pricingStage === 'launch' || !autoRenew) && <p className="mt-3 rounded-lg bg-[#F7F3EE] p-3 text-xs leading-5 text-[#71657B]">Automatic renewal is off. You will pay for this {period} only; HostSuite will not automatically charge you again. You can purchase another term later.</p>}
+        {(plan.pricingStage === 'launch' || !autoRenew) && <p className="mt-3 rounded-lg bg-[#F7F7F7] p-3 text-xs leading-5 text-[#555555]">Automatic renewal is off. You will pay for this {period} only; HostSuite will not automatically charge you again. You can purchase another term later.</p>}
 
-        <Button onClick={beginCheckout} disabled={busy || !termsAccepted || (autoRenew && !recurringConsent)} className="mt-8 h-12 w-full rounded-none bg-[#281936] text-white hover:bg-[#5D2A86]">
+        <Button onClick={beginCheckout} disabled={busy || !termsAccepted || (autoRenew && !recurringConsent)} className="mt-8 h-12 w-full rounded-none bg-[#000000] text-white hover:bg-[#5D2A86]">
           {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Connecting to payment…</> : <>Continue to secure payment <ArrowRight className="ml-2 h-4 w-4" /></>}
         </Button>
-        <p className="mt-3 text-center text-xs text-[#8A7E93]">Signed in as {user.email}</p>
+        <p className="mt-3 text-center text-xs text-[#666666]">Signed in as {user.email}</p>
       </section>}
     </div>
   </main>;
