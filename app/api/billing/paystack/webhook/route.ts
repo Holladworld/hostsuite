@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { provisionServiceInstance } from '@/lib/services/provisioning';
 import { activateManagedPlanSubscription } from '@/lib/billing/managed-plan-settlement';
 import { markManagedPlanRenewalFailed, recordManagedPlanRenewal } from '@/lib/billing/managed-plan-renewal';
+import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-binding';
 
 export const runtime = 'nodejs';
 
@@ -197,11 +198,21 @@ export async function POST(request: Request) {
     const transaction = verification?.data;
     if (!verificationResponse.ok || !verification?.status || transaction?.status !== 'success' || transaction?.reference !== reference) return NextResponse.json({ error: 'Payment verification failed.' }, { status: 400 });
 
-    const { data: order } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status,paid_at,provider').eq('provider', 'paystack').eq('provider_reference', reference).maybeSingle();
+    const { data: order, error: orderLookupError } = await admin.from('billing_orders').select('id,user_id,total,currency,metadata,status,paid_at,provider').eq('provider', 'paystack').eq('provider_reference', reference).maybeSingle();
+    if (orderLookupError) throw orderLookupError;
     if (order && Number(transaction.amount) !== Math.round(Number(order.total) * 100)) return NextResponse.json({ error: 'Payment amount mismatch.' }, { status: 400 });
     if (order && transaction.currency !== order.currency) return NextResponse.json({ error: 'Payment currency mismatch.' }, { status: 400 });
-    if (order && transaction.metadata?.order_id && transaction.metadata.order_id !== order.id) return NextResponse.json({ error: 'Payment order reference mismatch.' }, { status: 400 });
-    if (order && transaction.metadata?.user_id && transaction.metadata.user_id !== order.user_id) return NextResponse.json({ error: 'Payment customer mismatch.' }, { status: 400 });
+
+    const now = new Date().toISOString();
+    if (order && !hasExactVerifiedOrderMetadata(transaction.metadata, order.id, order.user_id)) {
+      const { error: reconciliationError } = await admin.from('billing_orders').update({
+        metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Paystack transaction is missing or has mismatched HostSuite order/customer metadata.', reconciliation_marked_at: now },
+      }).eq('id', order.id);
+      if (reconciliationError) throw reconciliationError;
+      const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
+      if (eventError) throw eventError;
+      return NextResponse.json({ received: true, reconciliation: 'required' });
+    }
 
     if (order?.metadata?.source === 'ticket_quote') {
       const { data: settlement, error: settlementError } = await admin.rpc('settle_ticket_quote_payment', { p_order_id: order.id });
@@ -214,7 +225,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, ticketQuote: settlement });
     }
 
-    const now = new Date().toISOString();
     if (order) {
       const { data: settlementState, error: settlementError } = await admin.rpc('settle_verified_billing_order', {
         p_order_id: order.id,
@@ -256,12 +266,17 @@ export async function POST(request: Request) {
         paidAt: now,
         nextBillingAt: typeof subscriptionData.next_payment_date === 'string' ? subscriptionData.next_payment_date : null,
       });
-      if (!settled) return NextResponse.json({ error: 'Recurring subscription could not be matched to a HostSuite account.' }, { status: 409 });
+      if (!settled) {
+        const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'paystack').eq('event_id', eventId).eq('processed', false);
+        if (leaseError) throw leaseError;
+        return NextResponse.json({ error: 'Recurring subscription could not be matched to a HostSuite account.' }, { status: 409 });
+      }
     } else {
-      // Paystack also sends invoice.update with the subscription code for renewal charges.
-      // That event is the authoritative fallback when charge.success omits subscription details.
-      await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
-      return NextResponse.json({ received: true });
+      // A verified charge without an order or an unambiguous recurring mandate is not a successful HostSuite fulfilment.
+      // Keep the event unprocessed and release its lease so provider retries and operations can reconcile it.
+      const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'paystack').eq('event_id', eventId).eq('processed', false);
+      if (leaseError) throw leaseError;
+      return NextResponse.json({ error: 'Verified payment could not be matched to a HostSuite order or subscription. Reconciliation is required.' }, { status: 409 });
     }
 
     await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'paystack').eq('event_id', eventId);
