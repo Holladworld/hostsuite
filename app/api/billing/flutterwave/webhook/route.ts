@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { provisionServiceInstance } from '@/lib/services/provisioning';
 import { activateManagedPlanSubscription } from '@/lib/billing/managed-plan-settlement';
 import { markManagedPlanRenewalFailed, recordManagedPlanRenewal } from '@/lib/billing/managed-plan-renewal';
+import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-binding';
 
 export const runtime = 'nodejs';
 
@@ -118,11 +119,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Flutterwave transaction is not in a final state yet.' }, { status: 409 });
     }
 
-    const { data: order } = await admin.from('billing_orders')
+    const { data: order, error: orderLookupError } = await admin.from('billing_orders')
       .select('id,user_id,total,currency,metadata,status,paid_at,provider')
       .eq('provider', 'flutterwave')
       .eq('provider_reference', reference)
       .maybeSingle();
+    if (orderLookupError) throw orderLookupError;
 
     if (transaction?.status !== 'successful') {
       if (order) {
@@ -148,10 +150,17 @@ export async function POST(request: Request) {
     if (order && (Number(transaction.amount) !== Number(order.total) || transaction.currency !== order.currency)) {
       return NextResponse.json({ error: 'Payment amount or currency mismatch.' }, { status: 400 });
     }
-    if (order && transaction.meta?.order_id && transaction.meta.order_id !== order.id) return NextResponse.json({ error: 'Payment order reference mismatch.' }, { status: 400 });
-    if (order && transaction.meta?.user_id && transaction.meta.user_id !== order.user_id) return NextResponse.json({ error: 'Payment customer mismatch.' }, { status: 400 });
 
     const now = new Date().toISOString();
+    if (order && !hasExactVerifiedOrderMetadata(transaction.meta, order.id, order.user_id)) {
+      const { error: reconciliationError } = await admin.from('billing_orders').update({
+        metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Flutterwave transaction is missing or has mismatched HostSuite order/customer metadata.', reconciliation_marked_at: now },
+      }).eq('id', order.id);
+      if (reconciliationError) throw reconciliationError;
+      const { error: eventError } = await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'flutterwave').eq('event_id', eventId);
+      if (eventError) throw eventError;
+      return NextResponse.json({ received: true, reconciliation: 'required' });
+    }
     if (order) {
       if (order.metadata?.source === 'ticket_quote') {
         const { data: settlement, error: settlementError } = await admin.rpc('settle_ticket_quote_payment', { p_order_id: order.id });
@@ -199,7 +208,11 @@ export async function POST(request: Request) {
         for (const instance of instances ?? []) await provisionServiceInstance(instance.id);
       }
     } else {
-      if (!customerEmail) return NextResponse.json({ error: 'Recurring payment customer could not be identified.' }, { status: 409 });
+      if (!customerEmail) {
+        const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'flutterwave').eq('event_id', eventId).eq('processed', false);
+        if (leaseError) throw leaseError;
+        return NextResponse.json({ error: 'Recurring payment customer could not be identified. Reconciliation is required.' }, { status: 409 });
+      }
       const providerSubscription = await findFlutterwaveSubscriptionByTransaction(data.id, secret);
       let providerCredential: { subscription_id: string; provider_subscription_id: string | null } | null = null;
       if (providerSubscription?.id) {
@@ -214,7 +227,9 @@ export async function POST(request: Request) {
       // Never infer a recurring mandate from customer email and amount alone.
       // If transaction-to-subscription lookup fails, leave it for manual reconciliation.
       if (!providerCredential?.provider_subscription_id) {
-        return NextResponse.json({ error: 'Recurring payment could not be matched unambiguously to a HostSuite subscription.' }, { status: 409 });
+        const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'flutterwave').eq('event_id', eventId).eq('processed', false);
+        if (leaseError) throw leaseError;
+        return NextResponse.json({ error: 'Recurring payment could not be matched unambiguously to a HostSuite subscription. Reconciliation is required.' }, { status: 409 });
       }
       const settled = await recordManagedPlanRenewal({
         provider: 'flutterwave',
@@ -225,7 +240,11 @@ export async function POST(request: Request) {
         paidAt: now,
         nextBillingAt: providerSubscription?.nextBillingAt ?? null,
       });
-      if (!settled) return NextResponse.json({ error: 'Recurring subscription could not be matched to a HostSuite account.' }, { status: 409 });
+      if (!settled) {
+        const { error: leaseError } = await admin.from('billing_webhook_events').update({ processing_started_at: null }).eq('provider', 'flutterwave').eq('event_id', eventId).eq('processed', false);
+        if (leaseError) throw leaseError;
+        return NextResponse.json({ error: 'Recurring subscription could not be matched to a HostSuite account. Reconciliation is required.' }, { status: 409 });
+      }
     }
 
     await admin.from('billing_webhook_events').update({ processed: true, processed_at: now }).eq('provider', 'flutterwave').eq('event_id', eventId);
