@@ -452,3 +452,42 @@ $$;
 
 REVOKE ALL ON FUNCTION public.grant_billing_order_value(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.grant_billing_order_value(uuid) TO service_role;
+
+
+-- The launch/standard catalogue switch is a single atomic admin operation.
+-- Exactly one product per plan must exist in each stage before switching.
+CREATE OR REPLACE FUNCTION public.set_managed_plan_pricing_stage(p_stage text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  plan_count integer;
+BEGIN
+  IF p_stage NOT IN ('launch','standard') THEN
+    RAISE EXCEPTION 'INVALID_MANAGED_PLAN_PRICING_STAGE';
+  END IF;
+
+  SELECT count(DISTINCT metadata->>'plan_key') INTO plan_count
+  FROM public.billing_products
+  WHERE product_type = 'managed_service'
+    AND billing_mode = 'subscription'
+    AND metadata->>'pricing_stage' = p_stage
+    AND metadata->>'plan_key' IN ('starter_ops','managed_growth');
+
+  IF plan_count <> 2 THEN
+    RAISE EXCEPTION 'MANAGED_PLAN_CATALOGUE_INCOMPLETE';
+  END IF;
+
+  UPDATE public.billing_products
+  SET active = (metadata->>'pricing_stage' = p_stage),
+      updated_at = now()
+  WHERE product_type = 'managed_service'
+    AND billing_mode = 'subscription'
+    AND metadata->>'pricing_stage' IN ('launch','standard');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.set_managed_plan_pricing_stage(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_managed_plan_pricing_stage(text) TO service_role;
