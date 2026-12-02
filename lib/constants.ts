@@ -3,6 +3,9 @@ export const BRAND = {
   parent: 'Vobels Limited',
   tagline: 'Simple technology support for growing businesses',
   supportEmail: 'vobels.co@gmail.com',
+  whatsappDisplay: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER
+    ? `+${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER.replace(/\\D/g, '')}`
+    : 'WhatsApp support',
 };
 
 // Keep the public support contact in the deployment environment, never in source.
