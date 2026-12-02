@@ -4,12 +4,12 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { Server, Lock, Mail, Loader2, UserPlus, ArrowRight, ShieldCheck, MessageCircle, ArrowLeft } from 'lucide-react';
+import { Server, Lock, Mail, Loader2, UserPlus, ArrowRight, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase, useAuth } from '@/lib/supabase-client';
-import { BRAND, waLink } from '@/lib/constants';
+import { BRAND } from '@/lib/constants';
 import { toast } from 'sonner';
 import { useSearchParams } from 'next/navigation';
 
@@ -89,7 +89,6 @@ function PortalLoginInner() {
             <div className="mt-4 flex items-center justify-center gap-4 rounded-lg bg-muted/60 px-3 py-2 text-center text-xs text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5 text-secondary" /> Secured by Supabase · Email &amp; password only</div>
             <p className="mt-5 text-center text-sm text-muted-foreground">{mode === 'signin' ? "Don't have an account? " : 'Already have an account? '}<button type="button" className="font-semibold text-primary underline-offset-4 hover:underline" onClick={() => setMode(mode === 'signin' ? 'signup' : 'signin')}>{mode === 'signin' ? 'Create one' : 'Sign in'}</button></p>
           </div>
-          <div className="mt-5 flex items-center justify-center"><Button asChild variant="ghost" size="sm" className="text-muted-foreground"><a href={waLink('Hello HostSuite, I need help accessing my account.')} target="_blank" rel="noopener noreferrer" className="gap-1.5"><MessageCircle className="h-4 w-4" /> Need help? WhatsApp us</a></Button></div>
           <p className="mt-3 text-center text-xs text-muted-foreground">A {BRAND.parent} product</p>
         </motion.div>
       </main>
