@@ -34,7 +34,7 @@ export async function recordManagedPlanRenewal(input: {
   if (!credentials?.subscription_id) return false;
 
   const { data: subscription, error: subscriptionError } = await admin.from('billing_subscriptions')
-    .select('id,user_id,product_id,service_name,amount,currency,interval,status,auto_renew,current_period_end')
+    .select('id,user_id,product_id,service_name,amount,currency,interval,status,auto_renew,renewal_consent_at,renewal_terms_version,current_period_end')
     .eq('id', credentials.subscription_id)
     .maybeSingle();
   if (subscriptionError) throw subscriptionError;
@@ -42,6 +42,14 @@ export async function recordManagedPlanRenewal(input: {
   if (Number(subscription.amount) !== Number(input.amount) || subscription.currency !== input.currency) {
     throw new Error('Recurring renewal amount or currency does not match the active subscription.');
   }
+
+  // A provider may report a delayed charge after cancellation or without a
+  // complete consent record. Record the money for reconciliation, but never
+  // extend service or treat it as an authorized renewal.
+  const renewalAuthorized = subscription.auto_renew === true
+    && typeof subscription.renewal_consent_at === 'string'
+    && typeof subscription.renewal_terms_version === 'string'
+    && subscription.renewal_terms_version.trim().length > 0;
 
   const paidAt = input.paidAt ?? new Date().toISOString();
   const idempotencyKey = `managed-renewal:${input.provider}:${input.reference}`;
@@ -66,6 +74,7 @@ export async function recordManagedPlanRenewal(input: {
         source: 'managed_plan_renewal',
         subscription_id: subscription.id,
         provider_subscription_id: input.providerSubscriptionId,
+        ...(renewalAuthorized ? {} : { needs_manual_reconciliation: true, reconciliation_reason: 'A recurring charge arrived after automatic renewal was disabled or without a complete renewal-consent record.' }),
       },
     }).select('id').single();
     if (inserted.error) {
@@ -110,6 +119,8 @@ export async function recordManagedPlanRenewal(input: {
     });
     if (error) throw error;
   }
+
+  if (!renewalAuthorized) return true;
 
   const periodEnd = input.nextBillingAt
     ? new Date(input.nextBillingAt)
