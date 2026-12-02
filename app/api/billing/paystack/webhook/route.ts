@@ -6,6 +6,13 @@ import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-bi
 import { activateManagedPlanSubscription } from '@/lib/billing/managed-plan-settlement';
 import { processPaystackManagedPlanEvent } from '@/lib/billing/managed-plan-webhook-events';
 
+type ProviderEventData = Record<string, unknown> & {
+  transaction?: Record<string, unknown>;
+  subscription?: Record<string, unknown>;
+  plan?: Record<string, unknown>;
+  customer?: Record<string, unknown>;
+};
+
 export const runtime = 'nodejs';
 
 function validSignature(rawBody: string, signature: string | null, secret: string) {
@@ -26,7 +33,7 @@ export async function POST(request: Request) {
   let claimedOrderId: string | null = null;
   let fulfillmentClaimed = false;
   try {
-    const payload = JSON.parse(rawBody) as { event?: string; data?: Record<string, any> };
+    const payload = JSON.parse(rawBody) as { event?: string; data?: ProviderEventData };
     const data = payload.data ?? {};
     const reference = typeof data.reference === 'string' ? data.reference : (typeof data.transaction?.reference === 'string' ? data.transaction.reference : null);
     const subscriptionData = data.subscription ?? data;
