@@ -181,32 +181,67 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
   }
 
   return (
-    <section id="diagnostic" className="relative scroll-mt-20 bg-[#F8F5FB] py-24 lg:py-32">
-      <div className="pointer-events-none absolute inset-0 opacity-[0.18]" aria-hidden />
+    <section id="diagnostic" className="relative scroll-mt-20 overflow-hidden bg-[#F5F1E9] pb-16 pt-12 sm:pb-20 sm:pt-16 lg:pb-24 lg:pt-20">
+      <div className="pointer-events-none absolute inset-0 opacity-60" aria-hidden>
+        <div className="absolute -right-32 -top-32 h-[34rem] w-[34rem] rounded-full bg-[#E8DCCB] blur-3xl" />
+        <div className="absolute -left-40 top-1/3 h-[28rem] w-[28rem] rounded-full bg-[#EDE5D9] blur-3xl" />
+      </div>
       <div className="relative mx-auto max-w-[1500px] px-5 sm:px-9 lg:px-16 xl:px-24">
-        <div className="grid gap-8 border-b border-[#E5DCEC] pb-10 lg:grid-cols-[1fr_0.9fr] lg:items-center">
-          <div>
-            <span className="font-mono-data text-[10px] font-medium uppercase tracking-[0.18em] text-[#5D2A86]">
-              HOSTSUITE BY VOBELS · WEBSITE MANAGEMENT
-            </span>
-            <h2 className="mt-5 max-w-[620px] font-display text-[clamp(2.7rem,5vw,5rem)] leading-[0.92] tracking-[-0.06em] text-[#281936]">
-              Let's fix or manage your website
-            </h2>
-          </div>
-          <div className="grid gap-5 sm:grid-cols-[1fr_0.9fr] sm:items-center lg:grid-cols-1">
-            <p className="max-w-[520px] text-sm leading-7 text-[#71657B]">
-              Tell us what is happening. We help you understand the problem, the next step and the likely cost.
-            </p>
-            <div className="relative min-h-[170px] overflow-hidden rounded-2xl bg-[#281936] sm:min-h-[190px] lg:min-h-[230px]">
-              <img src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1200&q=85" alt="A modern professional workspace" className="absolute inset-0 h-full w-full object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#281936]/55 via-[#281936]/10 to-transparent" />
-              <span className="absolute bottom-4 left-4 rounded-md bg-white/95 px-3 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#281936]">Website support, made clearer</span>
+        <div className="relative isolate overflow-hidden rounded-[1.75rem] bg-[#17121D] text-white shadow-[0_24px_80px_rgba(25,17,32,0.18)]">
+          <img src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=2000&q=90" alt="A professional team collaborating on a website project" className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-45" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#17121D] via-[#17121D]/90 to-[#17121D]/35" />
+          <div className="grid gap-8 px-6 py-10 sm:px-10 sm:py-14 lg:grid-cols-[1fr_0.72fr] lg:items-center lg:gap-14 lg:px-16 lg:py-16">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.17em] text-white/90 backdrop-blur-sm">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#B99AD0]" />
+                HostSuite by Vobels · Website management
+              </span>
+              <h2 className="mt-6 max-w-[680px] text-balance font-display text-[clamp(2.8rem,6vw,5.6rem)] font-bold leading-[0.98] tracking-[-0.065em] text-white">
+                Your website should work for your business.
+              </h2>
+              <p className="mt-5 max-w-[560px] text-base leading-7 text-white/75 sm:text-lg">
+                Tell us what is happening. We help you understand the problem, the next step and the likely cost.
+              </p>
+              <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-white/70">
+                <span>Website recovery</span><span className="h-1 w-1 rounded-full bg-white/50" />
+                <span>Technical support</span><span className="h-1 w-1 rounded-full bg-white/50" />
+                <span>Ongoing care</span>
+              </div>
+            </div>
+            <div className="rounded-2xl border border-white/20 bg-white/[0.96] p-5 text-[#17121D] shadow-2xl shadow-black/20 backdrop-blur-md sm:p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#5D2A86]">Start here</p>
+                  <h3 className="mt-2 text-xl font-bold tracking-[-0.04em] sm:text-2xl">What do you need help with?</h3>
+                  <p className="mt-1 text-sm leading-6 text-[#69636E]">Choose an issue to begin your website assessment.</p>
+                </div>
+                <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F1EBF5] text-[#5D2A86] sm:flex">
+                  <Wrench className="h-5 w-5" />
+                </div>
+              </div>
+              <div className="mt-5 grid grid-cols-2 gap-2">
+                {PAIN_POINTS.slice(0, 4).map((p) => {
+                  const Icon = painIconMap[p.icon] ?? Wrench;
+                  const active = selected.includes(p.id);
+                  return (
+                    <button key={p.id} type="button" onClick={() => togglePain(p.id)} className={`flex min-h-[76px] items-center gap-2 rounded-xl border px-3 py-3 text-left text-xs font-semibold leading-5 transition-all ${active ? 'border-[#5D2A86] bg-[#F1EBF5] text-[#5D2A86]' : 'border-[#E7E2E9] bg-white text-[#37313C] hover:border-[#5D2A86]/50 hover:bg-[#FAF8FB]'}`}>
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{p.short}</span>
+                      {active && <CheckCircle2 className="ml-auto h-4 w-4 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <button type="button" onClick={() => document.getElementById('diagnostic-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white transition-colors hover:bg-[#482069]">
+                Continue assessment
+              </button>
+              <p className="mt-3 text-center text-[11px] text-[#77717C]">No technical knowledge needed · Takes a few minutes</p>
             </div>
           </div>
         </div>
-
+        <div id="diagnostic-form" className="scroll-mt-24 pt-10 lg:pt-14">
         {/* Stepper */}
-        <div className="mx-auto mt-8 flex max-w-md items-center justify-between">
+        <div className="mx-auto flex max-w-md items-center justify-between">
           {[
             { n: 1, label: 'Your Issue' },
             { n: 2, label: 'Your Setup' },
@@ -244,7 +279,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
         </div>
 
         {/* Card */}
-        <div className="mt-8 overflow-hidden rounded-2xl border border-[#E5DCEC] bg-[#FFFFFF] shadow-xl shadow-[#4A1F6B]/5">
+        <div className="mt-7 overflow-hidden rounded-2xl border border-[#E7E1D9] bg-white shadow-[0_18px_55px_rgba(35,25,15,0.08)]">
           <AnimatePresence mode="wait">
             {/* STEP 1 */}
             {step === 1 && !done && (
@@ -493,7 +528,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
 
           {/* Footer controls */}
           {!done && (
-            <div className="flex items-center justify-between border-t border-[#E5DCEC] bg-[#F2ECF7]/30 px-6 py-4 sm:px-8">
+            <div className="flex items-center justify-between border-t border-[#E5DCEC] bg-[#F7F5F1] px-6 py-4 sm:px-8">
               <Button
                 variant="ghost"
                 onClick={back}
