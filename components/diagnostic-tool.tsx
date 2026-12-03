@@ -181,65 +181,53 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
   }
 
   return (
-    <section id="diagnostic" className="relative scroll-mt-20 overflow-hidden bg-[#F5F1E9] pb-16 pt-12 sm:pb-20 sm:pt-16 lg:pb-24 lg:pt-20">
-      <div className="pointer-events-none absolute inset-0 opacity-60" aria-hidden>
-        <div className="absolute -right-32 -top-32 h-[34rem] w-[34rem] rounded-full bg-[#E8DCCB] blur-3xl" />
-        <div className="absolute -left-40 top-1/3 h-[28rem] w-[28rem] rounded-full bg-[#EDE5D9] blur-3xl" />
-      </div>
-      <div className="relative mx-auto max-w-[1500px] px-5 sm:px-9 lg:px-16 xl:px-24">
-        <div className="relative isolate overflow-hidden rounded-[1.75rem] bg-[#17121D] text-white shadow-[0_24px_80px_rgba(25,17,32,0.18)]">
-          <img src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=2000&q=90" alt="A professional team collaborating on a website project" className="absolute inset-0 -z-20 h-full w-full object-cover object-center opacity-45" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#17121D] via-[#17121D]/90 to-[#17121D]/35" />
-          <div className="grid gap-8 px-6 py-10 sm:px-10 sm:py-14 lg:grid-cols-[1fr_0.72fr] lg:items-center lg:gap-14 lg:px-16 lg:py-16">
-            <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.17em] text-white/90 backdrop-blur-sm">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#B99AD0]" />
-                HostSuite by Vobels · Website management
-              </span>
-              <h2 className="mt-6 max-w-[680px] text-balance font-display text-[clamp(2.8rem,6vw,5.6rem)] font-bold leading-[0.98] tracking-[-0.065em] text-white">
-                Your website should work for your business.
-              </h2>
-              <p className="mt-5 max-w-[560px] text-base leading-7 text-white/75 sm:text-lg">
-                Tell us what is happening. We help you understand the problem, the next step and the likely cost.
-              </p>
-              <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-white/70">
-                <span>Website recovery</span><span className="h-1 w-1 rounded-full bg-white/50" />
-                <span>Technical support</span><span className="h-1 w-1 rounded-full bg-white/50" />
-                <span>Ongoing care</span>
-              </div>
-            </div>
-            <div className="rounded-2xl border border-white/20 bg-white/[0.96] p-5 text-[#17121D] shadow-2xl shadow-black/20 backdrop-blur-md sm:p-6">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#5D2A86]">Start here</p>
-                  <h3 className="mt-2 text-xl font-bold tracking-[-0.04em] sm:text-2xl">What do you need help with?</h3>
-                  <p className="mt-1 text-sm leading-6 text-[#69636E]">Choose an issue to begin your website assessment.</p>
-                </div>
-                <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F1EBF5] text-[#5D2A86] sm:flex">
-                  <Wrench className="h-5 w-5" />
-                </div>
-              </div>
-              <div className="mt-5 grid grid-cols-2 gap-2">
-                {PAIN_POINTS.slice(0, 4).map((p) => {
-                  const Icon = painIconMap[p.icon] ?? Wrench;
-                  const active = selected.includes(p.id);
-                  return (
-                    <button key={p.id} type="button" onClick={() => togglePain(p.id)} className={`flex min-h-[76px] items-center gap-2 rounded-xl border px-3 py-3 text-left text-xs font-semibold leading-5 transition-all ${active ? 'border-[#5D2A86] bg-[#F1EBF5] text-[#5D2A86]' : 'border-[#E7E2E9] bg-white text-[#37313C] hover:border-[#5D2A86]/50 hover:bg-[#FAF8FB]'}`}>
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span>{p.short}</span>
-                      {active && <CheckCircle2 className="ml-auto h-4 w-4 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-              <button type="button" onClick={() => document.getElementById('diagnostic-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="mt-4 flex min-h-12 w-full items-center justify-center rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white transition-colors hover:bg-[#482069]">
-                Continue assessment
-              </button>
-              <p className="mt-3 text-center text-[11px] text-[#77717C]">No technical knowledge needed · Takes a few minutes</p>
+    <section id="diagnostic" className="relative scroll-mt-20 bg-white pb-16 sm:pb-20 lg:pb-24">
+      <div className="relative isolate min-h-[620px] overflow-hidden bg-[#111015] sm:min-h-[650px] lg:min-h-[690px]">
+        <img src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=2200&q=90" alt="A professional team collaborating on digital work" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
+        <div className="absolute inset-0 -z-10 bg-[#111015]/75" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#111015]/95 via-[#111015]/75 to-[#111015]/45" />
+        <div className="relative mx-auto grid min-h-[620px] max-w-[1600px] gap-12 px-5 py-16 sm:min-h-[650px] sm:px-9 sm:py-20 lg:min-h-[690px] lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16 lg:px-16 xl:px-24">
+          <div className="max-w-3xl">
+            <span className="inline-flex items-center gap-2 border-l-2 border-[#FFFFFF] pl-3 text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
+              HostSuite by Vobels · Website management
+            </span>
+            <h2 className="mt-7 max-w-[760px] text-balance font-display text-[clamp(2.8rem,6.4vw,6rem)] font-bold leading-[0.98] tracking-[-0.065em] text-white">
+              Your website should work for your business.
+            </h2>
+            <p className="mt-6 max-w-[590px] text-base font-medium leading-8 text-white/90 sm:text-lg">
+              Tell us what is happening. We help you understand the problem, the next step and the likely cost.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm font-semibold text-white/85">
+              <span>Website recovery</span><span className="hidden h-1 w-1 rounded-full bg-white/65 sm:block" />
+              <span>Technical support</span><span className="hidden h-1 w-1 rounded-full bg-white/65 sm:block" />
+              <span>Ongoing care</span>
             </div>
           </div>
+          <div className="w-full max-w-xl lg:ml-auto">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-white/75">Start with what needs attention</p>
+            <h3 className="mt-3 text-2xl font-bold tracking-[-0.04em] text-white sm:text-3xl">What do you need help with?</h3>
+            <p className="mt-2 text-sm leading-6 text-white/80">Choose an issue. You can select more details in the assessment below.</p>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              {PAIN_POINTS.slice(0, 4).map((p) => {
+                const Icon = painIconMap[p.icon] ?? Wrench;
+                const active = selected.includes(p.id);
+                return (
+                  <button key={p.id} type="button" onClick={() => togglePain(p.id)} className={`flex min-h-[76px] items-center gap-3 border px-4 py-4 text-left text-sm font-semibold leading-5 transition-colors duration-200 ${active ? 'border-white bg-white text-[#17121D]' : 'border-white/35 bg-black/20 text-white hover:border-white hover:bg-white/10'}`}>
+                    <Icon className="h-5 w-5 shrink-0" />
+                    <span>{p.short}</span>
+                    {active && <CheckCircle2 className="ml-auto h-4 w-4 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" onClick={() => document.getElementById('diagnostic-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="mt-5 inline-flex min-h-[58px] w-full items-center justify-center border border-[#5D2A86] bg-[#5D2A86] px-8 py-4 text-base font-bold text-white shadow-lg shadow-black/20 transition-colors hover:border-[#71409A] hover:bg-[#71409A] sm:w-auto sm:min-w-[250px]">
+              Continue assessment
+            </button>
+            <p className="mt-4 text-xs font-medium text-white/75">No technical knowledge needed · Takes a few minutes</p>
+          </div>
         </div>
-        <div id="diagnostic-form" className="scroll-mt-24 pt-10 lg:pt-14">
+      </div>
+      <div id="diagnostic-form" className="mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-12 sm:px-8 lg:px-12 lg:pt-16">
         {/* Stepper */}
         <div className="mx-auto flex max-w-md items-center justify-between">
           {[
@@ -252,24 +240,24 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 <div
                   className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-sm font-semibold transition-all ${
                     step >= s.n
-                      ? 'border-[#4A1F6B] bg-[#4A1F6B] text-[#FFFFFF]'
-                      : 'border-[#E5DCEC] bg-white text-[#71657B]'
+                      ? 'border-[#5D2A86] bg-[#5D2A86] text-[#FFFFFF]'
+                      : 'border-[#E4E4E7] bg-white text-[#52525B]'
                   }`}
                 >
                   {step > s.n ? <CheckCircle2 className="h-5 w-5" /> : s.n}
                 </div>
                 <span
                   className={`text-[11px] font-medium ${
-                    step >= s.n ? 'text-[#281936]' : 'text-[#71657B]'
+                    step >= s.n ? 'text-[#17121D]' : 'text-[#52525B]'
                   }`}
                 >
                   {s.label}
                 </span>
               </div>
               {i < 2 && (
-                <div className="mx-2 mb-5 h-0.5 flex-1 rounded-full bg-[#E5DCEC]">
+                <div className="mx-2 mb-5 h-0.5 flex-1 rounded-full bg-[#E5E7EB]">
                   <div
-                    className="h-full rounded-full bg-[#4A1F6B] transition-all duration-500"
+                    className="h-full rounded-full bg-[#5D2A86] transition-all duration-500"
                     style={{ width: step > s.n ? '100%' : '0%' }}
                   />
                 </div>
@@ -291,10 +279,10 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 transition={{ duration: 0.3 }}
                 className="p-6 sm:p-8"
               >
-                <h3 className="font-display text-xl font-semibold text-[#281936]">
+                <h3 className="font-display text-xl font-semibold text-[#17121D]">
                   Select the issues you're currently trying to solve.
                 </h3>
-                <p className="mt-1 text-sm text-[#71657B]">
+                <p className="mt-1 text-sm text-[#52525B]">
                   Choose everything affecting your business. You do not need to know the technical terms.
                 </p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -308,22 +296,22 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                         onClick={() => togglePain(p.id)}
                         className={`group relative flex items-start gap-3 rounded-xl border p-4 text-left transition-all ${
                           active
-                            ? 'border-[#4A1F6B] bg-[#4A1F6B]/5 ring-1 ring-[#4A1F6B]/30'
-                            : 'border-[#E5DCEC] bg-white hover:border-[#4A1F6B]/40 hover:bg-[#F2ECF7]/70'
+                            ? 'border-[#5D2A86] bg-[#5D2A86]/5 ring-1 ring-[#5D2A86]/30'
+                            : 'border-[#E5E7EB] bg-white hover:border-[#5D2A86]/40 hover:bg-[#F4F4F5]/70'
                         }`}
                       >
                         <div
                           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                            active ? 'bg-[#4A1F6B] text-[#FFFFFF]' : 'bg-[#F2ECF7] text-[#5D2A86]'
+                            active ? 'bg-[#5D2A86] text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#5D2A86]'
                           }`}
                         >
                           <Icon className="h-5 w-5" />
                         </div>
                         <div className="flex-1">
-                          <p className="text-sm font-semibold leading-snug text-[#281936]">
+                          <p className="text-sm font-semibold leading-snug text-[#17121D]">
                             {p.title}
                           </p>
-                          <p className="mt-1 text-xs leading-relaxed text-[#71657B]">
+                          <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
                             {p.description}
                           </p>
                         </div>
@@ -347,10 +335,10 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 transition={{ duration: 0.3 }}
                 className="p-6 sm:p-8"
               >
-                <h3 className="font-display text-xl font-semibold text-[#281936]">
+                <h3 className="font-display text-xl font-semibold text-[#17121D]">
                   Tell us a little about your business
                 </h3>
-                <p className="mt-1 text-sm text-[#71657B]">
+                <p className="mt-1 text-sm text-[#52525B]">
                   Share whatever details you have. If you are unsure, just tell us what you can.
                 </p>
 
@@ -358,7 +346,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                   <div className="space-y-2">
                     <Label htmlFor="diag-company">Company Name</Label>
                     <div className="relative">
-                      <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71657B]" />
+                      <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
                       <Input
                         id="diag-company"
                         placeholder="Acme Nigeria Ltd."
@@ -371,7 +359,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                   <div className="space-y-2">
                     <Label htmlFor="diag-domain">Domain URL</Label>
                     <div className="relative">
-                      <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71657B]" />
+                      <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
                       <Input
                         id="diag-domain"
                         placeholder="company.com.ng"
@@ -394,13 +382,13 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                   />
                 </div>
 
-                <div className="mt-4 rounded-lg bg-[#F2ECF7] p-3">
-                  <p className="text-xs font-medium text-[#71657B]">You selected:</p>
+                <div className="mt-4 rounded-lg bg-[#F4F4F5] p-3">
+                  <p className="text-xs font-medium text-[#52525B]">You selected:</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {selectedPoints.map((p) => (
                       <span
                         key={p.id}
-                        className="rounded-full bg-[#4A1F6B]/10 px-2.5 py-1 text-xs font-medium text-[#5D2A86]"
+                        className="rounded-full bg-[#5D2A86]/10 px-2.5 py-1 text-xs font-medium text-[#5D2A86]"
                       >
                         {p.short}
                       </span>
@@ -420,32 +408,32 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 transition={{ duration: 0.3 }}
                 className="p-6 sm:p-8"
               >
-                <h3 className="font-display text-xl font-semibold text-[#281936]">
+                <h3 className="font-display text-xl font-semibold text-[#17121D]">
                   Your initial estimate and next step
                 </h3>
-                <p className="mt-1 text-sm text-[#71657B]">
+                <p className="mt-1 text-sm text-[#52525B]">
                   Based on what you selected, here is an initial guide. Add your contact details so we can review the situation with you.
                 </p>
 
                 {estimate && (
                   <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                    <div className="rounded-xl border border-[#E5DCEC] bg-white p-4">
-                      <Clock className="h-5 w-5 text-[#4A1F6B]" />
-                      <p className="mt-2 text-xs text-[#71657B]">Est. Turnaround</p>
-                      <p className="font-mono-data text-sm font-semibold text-[#281936]">
+                    <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+                      <Clock className="h-5 w-5 text-[#5D2A86]" />
+                      <p className="mt-2 text-xs text-[#52525B]">Est. Turnaround</p>
+                      <p className="font-mono-data text-sm font-semibold text-[#17121D]">
                         {formatTurnaround(estimate.turnaround)}
                       </p>
                     </div>
-                    <div className="rounded-xl border border-[#E5DCEC] bg-white p-4">
-                      <BadgeDollarSign className="h-5 w-5 text-[#4A1F6B]" />
-                      <p className="mt-2 text-xs text-[#71657B]">{estimate.requiresAssessment ? 'Cost' : 'Est. Cost Range'}</p>
-                      <p className="font-mono-data text-sm font-semibold text-[#281936]">
+                    <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+                      <BadgeDollarSign className="h-5 w-5 text-[#5D2A86]" />
+                      <p className="mt-2 text-xs text-[#52525B]">{estimate.requiresAssessment ? 'Cost' : 'Est. Cost Range'}</p>
+                      <p className="font-mono-data text-sm font-semibold text-[#17121D]">
                         {estimate.requiresAssessment ? 'To be confirmed' : formatNairaRange(estimate.costMin, estimate.costMax)}
                       </p>
                     </div>
-                    <div className="rounded-xl border border-[#4A1F6B]/30 bg-[#4A1F6B]/5 p-4">
+                    <div className="rounded-xl border border-[#5D2A86]/30 bg-[#5D2A86]/5 p-4">
                       <Sparkles className="h-5 w-5 text-[#5D2A86]" />
-                      <p className="mt-2 text-xs text-[#71657B]">{estimate.requiresAssessment ? 'Next step' : 'Recommended Tier'}</p>
+                      <p className="mt-2 text-xs text-[#52525B]">{estimate.requiresAssessment ? 'Next step' : 'Recommended Tier'}</p>
                       <p className="font-display text-sm font-semibold text-[#5D2A86]">
                         {estimate.requiresAssessment ? 'Review renewal details' : estimate.tier}
                       </p>
@@ -457,7 +445,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                   <div className="space-y-2">
                     <Label htmlFor="diag-email">Corporate Email</Label>
                     <div className="relative">
-                      <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71657B]" />
+                      <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
                       <Input
                         id="diag-email"
                         type="email"
@@ -471,7 +459,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                   <div className="space-y-2">
                     <Label htmlFor="diag-wa">WhatsApp Number</Label>
                     <div className="relative">
-                      <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71657B]" />
+                      <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
                       <Input
                         id="diag-wa"
                         placeholder="234 803 000 0000"
@@ -483,7 +471,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-start gap-2 rounded-lg bg-[#4A1F6B]/5 p-3 text-xs text-[#4A1F6B]/90">
+                <div className="mt-4 flex items-start gap-2 rounded-lg bg-[#5D2A86]/5 p-3 text-xs text-[#5D2A86]/90">
                   <MessageCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   Submitting opens a WhatsApp chat with our engineers, pre-filled with your diagnostic details.
                 </div>
@@ -501,14 +489,14 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 <div className="flex h-16 w-16 items-center justify-center rounded-full bg-success/10 text-success">
                   <CheckCircle2 className="h-8 w-8" />
                 </div>
-                <h3 className="mt-4 font-display text-2xl font-bold text-[#281936]">
+                <h3 className="mt-4 font-display text-2xl font-bold text-[#17121D]">
                   Your request is in
                 </h3>
-                <p className="mt-2 max-w-md text-sm text-[#71657B]">
+                <p className="mt-2 max-w-md text-sm text-[#52525B]">
                   We have received your diagnostic details and opened a WhatsApp chat with our engineers. If the chat did not open, tap the button below.
                 </p>
                 <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-                  <Button asChild className="bg-[#4A1F6B] text-[#FFFFFF] hover:bg-[#5D2A86]">
+                  <Button asChild className="min-h-12 rounded-md bg-[#5D2A86] px-7 py-3 text-sm font-bold text-white hover:bg-[#71409A]">
                     <a
                       href={waLink('Hello HostSuite, I just submitted a diagnostic request and would like to continue.')}
                       target="_blank"
@@ -528,19 +516,19 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
 
           {/* Footer controls */}
           {!done && (
-            <div className="flex items-center justify-between border-t border-[#E5DCEC] bg-[#F7F5F1] px-6 py-4 sm:px-8">
+            <div className="flex items-center justify-between border-t border-[#E4E4E7] bg-[#F7F7F8] px-6 py-4 sm:px-8">
               <Button
                 variant="ghost"
                 onClick={back}
                 disabled={step === 1}
-                className="gap-1.5"
+                className="min-h-12 rounded-md px-5 py-3 text-sm font-semibold text-[#33333A] gap-1.5"
               >
                 Back
               </Button>
               {step < 3 ? (
                 <Button
                   onClick={next}
-                  className="bg-[#4A1F6B] text-[#FFFFFF] hover:bg-[#4A1F6B]/90"
+                  className="min-h-12 rounded-md bg-[#5D2A86] px-7 py-3 text-sm font-bold text-white hover:bg-[#71409A]"
                 >
                   Continue
                 </Button>
@@ -548,7 +536,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 <Button
                   onClick={submit}
                   disabled={submitting}
-                  className="bg-[#4A1F6B] text-[#FFFFFF] hover:bg-[#5D2A86]"
+                  className="bg-[#5D2A86] text-[#FFFFFF] hover:bg-[#5D2A86]"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -561,7 +549,6 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
               )}
             </div>
           )}
-        </div>
         </div>
       </div>
     </section>
