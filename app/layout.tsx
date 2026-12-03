@@ -6,7 +6,7 @@ import { Toaster } from 'sonner';
 const interfaceText = DM_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-dm-sans', display: 'swap' });
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://hostsuite.app'),
+  metadataBase: new URL('https://hostsuite.vobels.com.ng'),
   title: 'HostSuite — Website management, without the technical weight.',
   description: 'Website recovery, business email fixes and ongoing website care for businesses that already have a website. Keep what works. Get dependable support.',
   keywords: ['website management Nigeria', 'website recovery', 'business email support', 'website maintenance', 'HostSuite'],
