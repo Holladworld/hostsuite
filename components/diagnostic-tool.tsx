@@ -562,6 +562,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
             </div>
           )}
         </div>
+        </div>
       </div>
     </section>
   );
