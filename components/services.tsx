@@ -22,7 +22,7 @@ export function Services() {
 
   return (
     <>
-      <section id="services" className="scroll-mt-20 bg-[#FFFEFC] py-16 sm:py-20 lg:py-24">
+      <section id="services" className="scroll-mt-20 bg-[#FFFFFF] py-16 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
           <div className="mb-9 flex flex-col gap-3 sm:mb-11 lg:flex-row lg:items-end lg:justify-between">
             <div>
@@ -34,8 +34,8 @@ export function Services() {
 
           <div className="grid gap-5 md:grid-cols-2">
             {situations.map((item, index) => (
-              <motion.article key={item.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ duration: 0.4, delay: reduceMotion ? 0 : index * 0.04 }} className="group overflow-hidden rounded-[1.35rem] border border-[#E8E3DB] bg-white shadow-[0_8px_32px_rgba(30,24,18,0.045)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_44px_rgba(30,24,18,0.10)]">
-                <div className="relative h-44 overflow-hidden bg-[#EDE7DF] sm:h-56">
+              <motion.article key={item.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ duration: 0.4, delay: reduceMotion ? 0 : index * 0.04 }} className="group overflow-hidden rounded-[1.35rem] border border-[#E5E7EB] bg-white shadow-[0_8px_32px_rgba(30,24,18,0.045)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_44px_rgba(30,24,18,0.10)]">
+                <div className="relative h-44 overflow-hidden bg-[#F4F4F5] sm:h-56">
                   <img
                     src={[
                       'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1000&q=85',
@@ -56,7 +56,7 @@ export function Services() {
                 </div>
                 <div className="flex min-h-[245px] flex-col justify-between p-5 sm:min-h-[260px] sm:p-7">
                   <div className="flex items-center justify-end">
-                    <span className="font-display text-2xl font-semibold tracking-[-0.05em] text-[#B8AABD]">{item.n}</span>
+                    <span className="font-display text-2xl font-semibold tracking-[-0.05em] text-[#5D2A86]">{item.n}</span>
                   </div>
                   <div className="mt-4">
                   <h3 className="font-display text-2xl font-semibold leading-tight tracking-[-0.04em] text-[#17121D] sm:text-[1.8rem]">{item.title}</h3>
@@ -68,16 +68,16 @@ export function Services() {
             ))}
           </div>
 
-          <div className="mt-6 flex flex-col gap-3 border-t border-[#E8E3EB] pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-6 flex flex-col gap-3 border-t border-[#E5E7EB] pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-2xl text-sm leading-6 text-[#52525B]">If your current hosting works, you can keep it. We’ll only recommend a move when there’s a good reason.</p>
-            <Button asChild variant="outline" className="h-11 shrink-0 rounded-md border-[#5D2A86] px-7 py-3 text-sm font-bold text-[#5D2A86] hover:bg-[#F2ECF7]"><Link href="/services#zero-downtime-migration">Explore all services</Link></Button>
+            <Button asChild variant="outline" className="h-11 shrink-0 rounded-md border-[#5D2A86] px-7 py-3 text-sm font-bold text-[#5D2A86] hover:bg-[#F4F4F5]"><Link href="/services#zero-downtime-migration">Explore all services</Link></Button>
           </div>
         </div>
       </section>
 
       <section id="how-it-works" className="scroll-mt-20 bg-[#F7F7F8] py-16 sm:py-20">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-          <div className="flex flex-col gap-3 border-b border-[#E5DCEC] pb-7 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-3 border-b border-[#E5E7EB] pb-7 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5D2A86]">How it works</p>
               <h2 className="mt-3 font-display text-[clamp(2.2rem,4vw,3.5rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-[#17121D]">Clear steps. No technical maze.</h2>
@@ -87,7 +87,7 @@ export function Services() {
           <div className="grid gap-6 pt-7 sm:grid-cols-3 sm:gap-8">
             {steps.map((step) => (
               <div key={step.n} className="flex gap-4">
-                <span className="font-display text-3xl font-semibold tracking-[-0.05em] text-[#8B65A5]">{step.n}</span>
+                <span className="font-display text-3xl font-semibold tracking-[-0.05em] text-[#5D2A86]">{step.n}</span>
                 <div>
                   <h3 className="font-display text-lg font-semibold tracking-[-0.03em] text-[#17121D]">{step.title}</h3>
                   <p className="mt-1 text-sm leading-6 text-[#52525B]">{step.copy}</p>
@@ -95,7 +95,7 @@ export function Services() {
               </div>
             ))}
           </div>
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DCEC] pt-6">
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-6">
             <p className="text-sm text-[#52525B]">Need ongoing support? See the available care plans.</p>
             <Button asChild className="h-11 rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white hover:bg-[#482069]"><Link href="/#pricing">View pricing</Link></Button>
           </div>
