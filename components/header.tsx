@@ -38,7 +38,7 @@ export function Header() {
           <div className="flex items-center gap-2 sm:gap-3">
             <Link href="/portal" className="hidden rounded-md px-4 py-2.5 text-[13px] font-semibold text-[#55555C] transition-colors hover:bg-[#F5F5F6] hover:text-[#5D2A86] sm:inline-flex">Sign in</Link>
             <Link href="/#diagnostic" className="hidden min-h-11 items-center justify-center rounded-md bg-[#5D2A86] px-6 text-[13px] font-bold text-white transition-colors hover:bg-[#482069] sm:inline-flex">Get help</Link>
-            <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#5D2A86] transition-colors hover:bg-[#F3EFF6] lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu" aria-expanded={mobileOpen}><Menu className="h-5 w-5" /></button>
+            <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#5D2A86] transition-colors hover:bg-[#F4F4F5] lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu" aria-expanded={mobileOpen}><Menu className="h-5 w-5" /></button>
           </div>
         </div>
       </motion.header>
@@ -49,7 +49,7 @@ export function Header() {
           <motion.aside initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 26, stiffness: 240 }} className="fixed right-0 top-0 z-[60] flex h-full w-80 max-w-[88%] flex-col bg-white p-6 shadow-2xl lg:hidden" aria-label="Mobile navigation">
             <div className="flex items-center justify-between border-b border-[#E8E8EB] pb-5">
               <span className="font-body text-2xl font-bold text-[#5D2A86]">HostSuite menu</span>
-              <button type="button" onClick={() => setMobileOpen(false)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[#F3EFF6]" aria-label="Close menu"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={() => setMobileOpen(false)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[#F4F4F5]" aria-label="Close menu"><X className="h-5 w-5" /></button>
             </div>
             <nav className="mt-5 flex flex-col" aria-label="Mobile main navigation">
               {NAV_LINKS.map((link) => <Link key={link.href} href={link.href} scroll onClick={() => setMobileOpen(false)} className="border-b border-[#EEEEF0] py-4 text-base font-semibold text-[#222222] hover:text-[#5D2A86]">{link.label}</Link>)}
