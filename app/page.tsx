@@ -21,9 +21,9 @@ function ProductNavigation() {
           <Link
             key={label}
             href={href}
-            className={`group flex min-h-[92px] items-center gap-3 border-[#E8E8EB] py-4 transition-colors hover:bg-[#F8F6FA] sm:min-h-[100px] sm:gap-4 sm:px-4 ${index % 2 === 1 ? 'border-l pl-4' : 'pr-3'} ${index > 1 ? 'border-t md:border-t-0' : ''} ${index === 2 ? 'md:border-l' : ''}`}
+            className={`group flex min-h-[92px] items-center gap-3 border-[#E8E8EB] py-4 transition-colors hover:bg-[#F4F4F5] sm:min-h-[100px] sm:gap-4 sm:px-4 ${index % 2 === 1 ? 'border-l pl-4' : 'pr-3'} ${index > 1 ? 'border-t md:border-t-0' : ''} ${index === 2 ? 'md:border-l' : ''}`}
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#F3EFF6] text-[#5D2A86] transition-colors group-hover:bg-[#5D2A86] group-hover:text-white">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#F4F4F5] text-[#5D2A86] transition-colors group-hover:bg-[#5D2A86] group-hover:text-white">
               <Icon className="h-5 w-5" />
             </span>
             <span className="min-w-0">
