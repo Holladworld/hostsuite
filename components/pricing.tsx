@@ -41,7 +41,7 @@ export function Pricing() {
   const reduce = reduceMotion ?? false;
 
   return (
-    <section id="pricing" className="scroll-mt-20 bg-[#FFFFFF] py-24 sm:py-28 lg:py-32">
+    <section id="pricing" className="scroll-mt-20 bg-[#FFFEFC] py-20 sm:py-24 lg:py-28">
       <div className="mx-auto max-w-[1500px] px-5 sm:px-9 lg:px-16 xl:px-24">
         <div className="grid gap-8 border-b border-[#E5DCEC] pb-10 lg:grid-cols-[0.85fr_1.15fr] lg:items-end">
           <div>
@@ -56,11 +56,11 @@ export function Pricing() {
           </div>
         </div>
 
-        <div className="mt-3 border-t border-[#E5DCEC]">
+        <div className="mt-3 border-t border-[#E8E1D8]">
           {PRICING.filter((plan) => plan.id !== 'enterprise').map((plan, index) => {
             const product = availableProducts.find((item) => item.metadata.plan_key === plan.id && item.interval === selectedInterval);
             return (
-              <motion.article key={plan.id} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.5, delay: reduce ? 0 : index * 0.05 }} className="grid gap-6 border-b border-[#E5DCEC] py-8 lg:grid-cols-[0.85fr_0.7fr_1.5fr_auto] lg:items-start lg:gap-8">
+              <motion.article key={plan.id} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.5, delay: reduce ? 0 : index * 0.05 }} className="grid gap-6 border-b border-[#E8E1D8] py-8 lg:grid-cols-[0.85fr_0.7fr_1.5fr_auto] lg:items-start lg:gap-8">
                 <div>
                   {plan.popular && <p className="mb-2 font-mono-data text-[9px] font-semibold uppercase tracking-[0.16em] text-[#5D2A86]">Recommended</p>}
                   <h3 className="font-display text-2xl leading-tight tracking-[-0.04em] text-[#281936]">{plan.name}</h3>

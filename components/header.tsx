@@ -31,7 +31,7 @@ export function Header() {
             <span className="hidden border-l border-[#E5E5E8] pl-3 text-[10px] font-semibold leading-[1.45] text-[#6B6B72] sm:block">Website care<br />made simple</span>
           </Link>
 
-          <nav className="hidden items-center gap-6 xl:flex" aria-label="Main navigation">
+          <nav className="hidden items-center gap-5 lg:flex" aria-label="Main navigation">
             {NAV_LINKS.map((link) => <Link key={link.href} href={link.href} scroll className="text-[13px] font-semibold text-[#55555C] transition-colors hover:text-[#5D2A86]">{link.label}</Link>)}
           </nav>
 
