@@ -69,34 +69,34 @@ export function Services() {
           </div>
 
           <div className="mt-6 flex flex-col gap-3 border-t border-[#E8E3EB] pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="max-w-2xl text-sm leading-6 text-[#6B6173]">If your current hosting works, you can keep it. We’ll only recommend a move when there’s a good reason.</p>
+            <p className="max-w-2xl text-sm leading-6 text-[#52525B]">If your current hosting works, you can keep it. We’ll only recommend a move when there’s a good reason.</p>
             <Button asChild variant="outline" className="h-11 shrink-0 rounded-md border-[#5D2A86] px-7 py-3 text-sm font-bold text-[#5D2A86] hover:bg-[#F2ECF7]"><Link href="/services#zero-downtime-migration">Explore all services</Link></Button>
           </div>
         </div>
       </section>
 
-      <section id="how-it-works" className="scroll-mt-20 bg-[#F3EEE6] py-16 sm:py-20">
+      <section id="how-it-works" className="scroll-mt-20 bg-[#F7F7F8] py-16 sm:py-20">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
           <div className="flex flex-col gap-3 border-b border-[#E5DCEC] pb-7 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5D2A86]">How it works</p>
-              <h2 className="mt-3 font-display text-[clamp(2.2rem,4vw,3.5rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-[#281936]">Clear steps. No technical maze.</h2>
+              <h2 className="mt-3 font-display text-[clamp(2.2rem,4vw,3.5rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-[#17121D]">Clear steps. No technical maze.</h2>
             </div>
-            <p className="max-w-[340px] text-sm leading-6 text-[#6B6173]">You stay in control. We explain the work before anything moves ahead.</p>
+            <p className="max-w-[340px] text-sm leading-6 text-[#52525B]">You stay in control. We explain the work before anything moves ahead.</p>
           </div>
           <div className="grid gap-6 pt-7 sm:grid-cols-3 sm:gap-8">
             {steps.map((step) => (
               <div key={step.n} className="flex gap-4">
                 <span className="font-display text-3xl font-semibold tracking-[-0.05em] text-[#8B65A5]">{step.n}</span>
                 <div>
-                  <h3 className="font-display text-lg font-semibold tracking-[-0.03em] text-[#281936]">{step.title}</h3>
-                  <p className="mt-1 text-sm leading-6 text-[#6B6173]">{step.copy}</p>
+                  <h3 className="font-display text-lg font-semibold tracking-[-0.03em] text-[#17121D]">{step.title}</h3>
+                  <p className="mt-1 text-sm leading-6 text-[#52525B]">{step.copy}</p>
                 </div>
               </div>
             ))}
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DCEC] pt-6">
-            <p className="text-sm text-[#6B6173]">Need ongoing support? See the available care plans.</p>
+            <p className="text-sm text-[#52525B]">Need ongoing support? See the available care plans.</p>
             <Button asChild className="h-11 rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white hover:bg-[#482069]"><Link href="/#pricing">View pricing</Link></Button>
           </div>
         </div>
