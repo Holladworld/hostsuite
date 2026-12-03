@@ -29,7 +29,7 @@ export function Services() {
               <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5D2A86]">What we look after</p>
               <h2 className="mt-3 max-w-[680px] font-display text-[clamp(2.5rem,4.8vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.055em] text-[#17121D]">Practical help for the website you already have.</h2>
             </div>
-            <p className="max-w-[360px] text-sm leading-6 text-[#625D56]">From one urgent fix to ongoing care, start with what your business needs.</p>
+            <p className="max-w-[360px] text-sm leading-6 text-[#52525B]">From one urgent fix to ongoing care, start with what your business needs.</p>
           </div>
 
           <div className="grid gap-5 md:grid-cols-2">
@@ -59,9 +59,9 @@ export function Services() {
                     <span className="font-display text-2xl font-semibold tracking-[-0.05em] text-[#B8AABD]">{item.n}</span>
                   </div>
                   <div className="mt-4">
-                  <h3 className="font-display text-2xl font-semibold leading-tight tracking-[-0.04em] text-[#281936] sm:text-[1.8rem]">{item.title}</h3>
-                  <p className="mt-2 max-w-[470px] text-sm leading-6 text-[#6B6173]">{item.copy}</p>
-                  <Button asChild className="mt-5 h-11 w-full rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white hover:bg-[#482069] sm:w-auto"><Link href={item.href}>{item.action}</Link></Button>
+                  <h3 className="font-display text-2xl font-semibold leading-tight tracking-[-0.04em] text-[#17121D] sm:text-[1.8rem]">{item.title}</h3>
+                  <p className="mt-2 max-w-[470px] text-sm leading-6 text-[#52525B]">{item.copy}</p>
+                  <Button asChild className="mt-5 h-11 w-full rounded-md bg-[#5D2A86] px-7 py-3 text-sm font-bold text-white hover:bg-[#482069] sm:w-auto"><Link href={item.href}>{item.action}</Link></Button>
                   </div>
                 </div>
               </motion.article>
@@ -70,7 +70,7 @@ export function Services() {
 
           <div className="mt-6 flex flex-col gap-3 border-t border-[#E8E3EB] pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-2xl text-sm leading-6 text-[#6B6173]">If your current hosting works, you can keep it. We’ll only recommend a move when there’s a good reason.</p>
-            <Button asChild variant="outline" className="h-11 shrink-0 rounded-lg border-[#5D2A86] px-5 text-sm font-bold text-[#5D2A86] hover:bg-[#F2ECF7]"><Link href="/services#zero-downtime-migration">Explore all services</Link></Button>
+            <Button asChild variant="outline" className="h-11 shrink-0 rounded-md border-[#5D2A86] px-7 py-3 text-sm font-bold text-[#5D2A86] hover:bg-[#F2ECF7]"><Link href="/services#zero-downtime-migration">Explore all services</Link></Button>
           </div>
         </div>
       </section>
@@ -79,7 +79,7 @@ export function Services() {
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
           <div className="flex flex-col gap-3 border-b border-[#E5DCEC] pb-7 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#75469B]">How it works</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5D2A86]">How it works</p>
               <h2 className="mt-3 font-display text-[clamp(2.2rem,4vw,3.5rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-[#281936]">Clear steps. No technical maze.</h2>
             </div>
             <p className="max-w-[340px] text-sm leading-6 text-[#6B6173]">You stay in control. We explain the work before anything moves ahead.</p>
