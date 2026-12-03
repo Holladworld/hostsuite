@@ -188,7 +188,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#111015]/95 via-[#111015]/75 to-[#111015]/45" />
         <div className="relative mx-auto grid min-h-[620px] max-w-[1600px] gap-12 px-5 py-16 sm:min-h-[650px] sm:px-9 sm:py-20 lg:min-h-[690px] lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16 lg:px-16 xl:px-24">
           <div className="max-w-3xl">
-            <span className="inline-flex items-center gap-2 border-l-2 border-[#B99AD0] pl-3 text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
+            <span className="inline-flex items-center gap-2 border-l-2 border-[#FFFFFF] pl-3 text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
               HostSuite by Vobels · Website management
             </span>
             <h2 className="mt-7 max-w-[760px] text-balance font-display text-[clamp(2.8rem,6.4vw,6rem)] font-bold leading-[0.98] tracking-[-0.065em] text-white">
@@ -255,7 +255,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                 </span>
               </div>
               {i < 2 && (
-                <div className="mx-2 mb-5 h-0.5 flex-1 rounded-full bg-[#E5DCEC]">
+                <div className="mx-2 mb-5 h-0.5 flex-1 rounded-full bg-[#E5E7EB]">
                   <div
                     className="h-full rounded-full bg-[#5D2A86] transition-all duration-500"
                     style={{ width: step > s.n ? '100%' : '0%' }}
@@ -297,12 +297,12 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                         className={`group relative flex items-start gap-3 rounded-xl border p-4 text-left transition-all ${
                           active
                             ? 'border-[#5D2A86] bg-[#5D2A86]/5 ring-1 ring-[#5D2A86]/30'
-                            : 'border-[#E5DCEC] bg-white hover:border-[#5D2A86]/40 hover:bg-[#F4F2F7]/70'
+                            : 'border-[#E5E7EB] bg-white hover:border-[#5D2A86]/40 hover:bg-[#F4F4F5]/70'
                         }`}
                       >
                         <div
                           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                            active ? 'bg-[#5D2A86] text-[#FFFFFF]' : 'bg-[#F2ECF7] text-[#5D2A86]'
+                            active ? 'bg-[#5D2A86] text-[#FFFFFF]' : 'bg-[#F4F4F5] text-[#5D2A86]'
                           }`}
                         >
                           <Icon className="h-5 w-5" />
@@ -382,7 +382,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
                   />
                 </div>
 
-                <div className="mt-4 rounded-lg bg-[#F2ECF7] p-3">
+                <div className="mt-4 rounded-lg bg-[#F4F4F5] p-3">
                   <p className="text-xs font-medium text-[#52525B]">You selected:</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {selectedPoints.map((p) => (
@@ -417,14 +417,14 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
 
                 {estimate && (
                   <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                    <div className="rounded-xl border border-[#E5DCEC] bg-white p-4">
+                    <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
                       <Clock className="h-5 w-5 text-[#5D2A86]" />
                       <p className="mt-2 text-xs text-[#52525B]">Est. Turnaround</p>
                       <p className="font-mono-data text-sm font-semibold text-[#17121D]">
                         {formatTurnaround(estimate.turnaround)}
                       </p>
                     </div>
-                    <div className="rounded-xl border border-[#E5DCEC] bg-white p-4">
+                    <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
                       <BadgeDollarSign className="h-5 w-5 text-[#5D2A86]" />
                       <p className="mt-2 text-xs text-[#52525B]">{estimate.requiresAssessment ? 'Cost' : 'Est. Cost Range'}</p>
                       <p className="font-mono-data text-sm font-semibold text-[#17121D]">
