@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, MessageCircle, ArrowUpRight } from 'lucide-react';
+import { Menu, X, MessageCircle } from 'lucide-react';
 import { BRAND, NAV_LINKS, waLink } from '@/lib/constants';
 
 export function Header() {
