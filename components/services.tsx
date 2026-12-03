@@ -22,20 +22,20 @@ export function Services() {
 
   return (
     <>
-      <section id="services" className="scroll-mt-20 bg-white py-16 sm:py-20 lg:py-24">
+      <section id="services" className="scroll-mt-20 bg-[#FFFEFC] py-16 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
           <div className="mb-9 flex flex-col gap-3 sm:mb-11 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#75469B]">What we look after</p>
-              <h2 className="mt-3 max-w-[680px] font-display text-[clamp(2.5rem,4.8vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.055em] text-[#281936]">Practical help for the website you already have.</h2>
+              <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5D2A86]">What we look after</p>
+              <h2 className="mt-3 max-w-[680px] font-display text-[clamp(2.5rem,4.8vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.055em] text-[#17121D]">Practical help for the website you already have.</h2>
             </div>
-            <p className="max-w-[360px] text-sm leading-6 text-[#6B6173]">From one urgent fix to ongoing care, start with what your business needs.</p>
+            <p className="max-w-[360px] text-sm leading-6 text-[#625D56]">From one urgent fix to ongoing care, start with what your business needs.</p>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             {situations.map((item, index) => (
-              <motion.article key={item.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ duration: 0.4, delay: reduceMotion ? 0 : index * 0.04 }} className="overflow-hidden rounded-2xl border border-[#E8E3EB] bg-white transition-colors hover:border-[#B99AD0]">
-                <div className="relative h-36 overflow-hidden bg-[#F2ECF7] sm:h-44">
+              <motion.article key={item.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ duration: 0.4, delay: reduceMotion ? 0 : index * 0.04 }} className="group overflow-hidden rounded-[1.35rem] border border-[#E8E3DB] bg-white shadow-[0_8px_32px_rgba(30,24,18,0.045)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_44px_rgba(30,24,18,0.10)]">
+                <div className="relative h-44 overflow-hidden bg-[#EDE7DF] sm:h-56">
                   <img
                     src={[
                       'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1000&q=85',
@@ -75,7 +75,7 @@ export function Services() {
         </div>
       </section>
 
-      <section id="how-it-works" className="scroll-mt-20 bg-[#F7F4F9] py-14 sm:py-16">
+      <section id="how-it-works" className="scroll-mt-20 bg-[#F3EEE6] py-16 sm:py-20">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
           <div className="flex flex-col gap-3 border-b border-[#E5DCEC] pb-7 sm:flex-row sm:items-end sm:justify-between">
             <div>
