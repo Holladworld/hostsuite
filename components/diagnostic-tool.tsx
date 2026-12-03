@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   CheckCircle2,
   Loader2,
@@ -39,20 +39,31 @@ const painIconMap: Record<string, React.ElementType> = {
 
 type Step = 1 | 2 | 3;
 
-export function DiagnosticTool() {
-  const [step, setStep] = useState<Step>(1);
+export function DiagnosticTool({ standalone = false }: { standalone?: boolean }) {
+  const router = useRouter();
+  const [step, setStep] = useState<Step>(standalone ? 2 : 1);
   const [selected, setSelected] = useState<string[]>([]);
   const [company, setCompany] = useState('');
   const searchParams = useSearchParams();
 
-  // Pre-select a pain point when navigated with ?issue=<painId>
+  // Carry the selected issues between the landing page and the focused diagnostic flow.
   useEffect(() => {
-    const issue = searchParams.get('issue');
-    if (issue && PAIN_POINTS.some((p) => p.id === issue)) {
-      setSelected((prev) => (prev.includes(issue) ? prev : [...prev, issue]));
-      setStep(1);
+    const issuesParam = searchParams.get('issues');
+    const legacyIssue = searchParams.get('issue');
+    const requestedIssues = issuesParam
+      ? issuesParam.split(',')
+      : legacyIssue
+        ? [legacyIssue]
+        : [];
+    const validIssues = requestedIssues.filter((id) => PAIN_POINTS.some((p) => p.id === id));
+
+    if (validIssues.length > 0) {
+      setSelected(validIssues);
+      if (!standalone) setStep(1);
+    } else if (standalone) {
+      router.replace('/#diagnostic');
     }
-  }, [searchParams]);
+  }, [searchParams, standalone, router]);
 
   const [domain, setDomain] = useState('');
   const [description, setDescription] = useState('');
@@ -92,14 +103,24 @@ export function DiagnosticTool() {
   }
 
   function next() {
-    if (step === 1 && selected.length === 0) {
-      toast.error('Select at least one issue so we know what to fix.');
-      return;
+    if (step === 1) {
+      if (selected.length === 0) {
+        toast.error('Select at least one issue so we know what to fix.');
+        return;
+      }
+      if (!standalone) {
+        router.push(`/diagnostic?issues=${encodeURIComponent(selected.join(','))}`);
+        return;
+      }
     }
     setStep((s) => (s < 3 ? ((s + 1) as Step) : s));
   }
 
   function back() {
+    if (standalone && step === 2) {
+      router.push(`/?issues=${encodeURIComponent(selected.join(','))}#diagnostic-form`);
+      return;
+    }
     setStep((s) => (s > 1 ? ((s - 1) as Step) : s));
   }
 
@@ -170,6 +191,10 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
   }
 
   function reset() {
+    if (standalone) {
+      router.push('/#diagnostic');
+      return;
+    }
     setStep(1);
     setSelected([]);
     setCompany('');
@@ -182,11 +207,23 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
 
   return (
     <section id="diagnostic" className="relative scroll-mt-20 bg-white pb-16 sm:pb-20 lg:pb-24">
-      <div className="relative isolate min-h-[620px] overflow-hidden bg-[#111015] sm:min-h-[650px] lg:min-h-[690px]">
-        <img src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=2200&q=90" alt="A professional team collaborating on digital work" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
-        <div className="absolute inset-0 -z-10 bg-[#111015]/75" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#111015]/95 via-[#111015]/75 to-[#111015]/45" />
-        <div className="relative mx-auto grid min-h-[620px] max-w-[1600px] gap-12 px-5 py-16 sm:min-h-[650px] sm:px-9 sm:py-20 lg:min-h-[690px] lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16 lg:px-16 xl:px-24">
+      {!standalone && (
+      <div className="relative isolate min-h-[620px] overflow-hidden bg-[#260D38] sm:min-h-[650px] lg:min-h-[690px]">
+        <video
+          className="absolute inset-0 z-0 h-full w-full object-cover object-center"
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          poster="https://images.pexels.com/videos/34719182/preview-0.jpg"
+          aria-hidden="true"
+        >
+          <source src="https://www.pexels.com/download/video/34719182/" type="video/mp4" />
+        </video>
+        <div className="absolute inset-0 z-10 bg-[#260D38]/85" />
+        <div className="absolute inset-0 z-10 bg-gradient-to-r from-[#260D38]/90 via-[#260D38]/86 to-[#260D38]/80" />
+        <div className="relative z-20 mx-auto grid min-h-[620px] max-w-[1600px] gap-12 px-5 py-16 sm:min-h-[650px] sm:px-9 sm:py-20 lg:min-h-[690px] lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16 lg:px-16 xl:px-24">
           <div className="max-w-3xl">
             <span className="inline-flex items-center gap-2 border-l-2 border-[#FFFFFF] pl-3 text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
               HostSuite by Vobels · Website management
@@ -227,7 +264,8 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
           </div>
         </div>
       </div>
-      <div id="diagnostic-form" className="mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-12 sm:px-8 lg:px-12 lg:pt-16">
+      )}
+      <div id="diagnostic-form" className={standalone ? "mx-auto max-w-[920px] px-5 py-8 sm:px-8 sm:py-12" : "mx-auto max-w-[1280px] scroll-mt-24 px-5 pt-12 sm:px-8 lg:px-12 lg:pt-16"}>
         {/* Stepper */}
         <div className="mx-auto flex max-w-md items-center justify-between">
           {[
@@ -270,7 +308,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
         <div className="mt-7 overflow-hidden rounded-2xl border border-[#E7E1D9] bg-white shadow-[0_18px_55px_rgba(35,25,15,0.08)]">
           <AnimatePresence mode="wait">
             {/* STEP 1 */}
-            {step === 1 && !done && (
+            {!standalone && step === 1 && !done && (
               <motion.div
                 key="step1"
                 initial={{ opacity: 0, x: 24 }}
