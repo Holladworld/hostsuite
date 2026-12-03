@@ -44,7 +44,7 @@ export default function HostingPage() {
             <h1 className="max-w-3xl font-display text-4xl font-semibold leading-[1.04] tracking-[-0.045em] text-[#321747] sm:text-5xl lg:text-6xl">Hosting that fits the website you actually need.</h1>
             <div className="max-w-xl">
               <p className="text-base leading-8 text-[#62536B]">Whether you are starting fresh, moving from another provider or choosing a better home for an existing website, we can help you understand the options and make a confident choice.</p>
-              <p className="mt-3 text-sm leading-6 text-[#62536B]">You can explore hosting independently. You do not need to complete a website-management diagnostic to ask about hosting.</p>
+              <p className="mt-3 text-sm leading-6 text-[#62536B]">You can request the hosting packages currently available and ask us to compare specifications and prices. Online hosting checkout is not available yet, so our team will confirm the options with you before you proceed.</p>
             </div>
           </div>
         </div>
