@@ -4,8 +4,13 @@ import { BRAND, FOOTER_LINKS, SOCIAL_LINKS, waLink } from '@/lib/constants';
 
 export function Footer() {
   return (
-    <footer className="relative mt-auto overflow-hidden bg-[#111015] text-white">\n      <div className="pointer-events-none absolute -right-24 top-0 h-96 w-96 rounded-full bg-[#5D2A86]/20 blur-[100px]" aria-hidden />
-      <div className="relative mx-auto max-w-7xl px-4 pb-12 pt-14 sm:px-6 lg:px-8">\n        <div className="mb-14 grid gap-6 rounded-2xl border border-white/10 bg-white/[0.055] p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:p-8">\n          <div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#B99AD0]">A better way to look after your website</p><h2 className="mt-2 max-w-xl text-2xl font-bold tracking-[-0.04em] text-white sm:text-3xl">Need a hand with your website?</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/65">Tell us what is happening. We will help you work out the right next step.</p></div>\n          <Link href="/#diagnostic" className="inline-flex min-h-12 items-center justify-center rounded-lg bg-[#5D2A86] px-6 text-sm font-bold text-white transition-colors hover:bg-[#482069]">Start a diagnostic</Link>\n        </div>
+    <footer className="relative mt-auto overflow-hidden bg-[#111015] text-white">
+      <div className="pointer-events-none absolute -right-24 top-0 h-96 w-96 rounded-full bg-[#5D2A86]/20 blur-[100px]" aria-hidden />
+      <div className="relative mx-auto max-w-7xl px-4 pb-12 pt-14 sm:px-6 lg:px-8">
+        <div className="mb-14 grid gap-6 rounded-md border border-white/10 bg-white/[0.055] p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:p-8">
+          <div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#B99AD0]">A better way to look after your website</p><h2 className="mt-2 max-w-xl text-2xl font-bold tracking-[-0.04em] text-white sm:text-3xl">Need a hand with your website?</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/65">Tell us what is happening. We will help you work out the right next step.</p></div>
+          <Link href="/#diagnostic" className="inline-flex min-h-12 items-center justify-center rounded-md bg-[#5D2A86] px-8 py-4 text-sm font-bold text-white transition-colors hover:bg-[#482069]">Get help</Link>
+        </div>
         <div className="grid gap-12 lg:grid-cols-4">
           <div className="lg:pr-8">
             <Link href="/" className="flex items-center gap-2.5">
