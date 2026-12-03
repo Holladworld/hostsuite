@@ -4,8 +4,8 @@ import { BRAND, FOOTER_LINKS, SOCIAL_LINKS, waLink } from '@/lib/constants';
 
 export function Footer() {
   return (
-    <footer className="relative mt-auto overflow-hidden bg-black text-white">
-      <div className="relative mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+    <footer className="relative mt-auto overflow-hidden bg-[#111015] text-white">\n      <div className="pointer-events-none absolute -right-24 top-0 h-96 w-96 rounded-full bg-[#5D2A86]/20 blur-[100px]" aria-hidden />
+      <div className="relative mx-auto max-w-7xl px-4 pb-12 pt-14 sm:px-6 lg:px-8">\n        <div className="mb-14 grid gap-6 rounded-2xl border border-white/10 bg-white/[0.055] p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:p-8">\n          <div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#B99AD0]">A better way to look after your website</p><h2 className="mt-2 max-w-xl text-2xl font-bold tracking-[-0.04em] text-white sm:text-3xl">Need a hand with your website?</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/65">Tell us what is happening. We will help you work out the right next step.</p></div>\n          <Link href="/#diagnostic" className="inline-flex min-h-12 items-center justify-center rounded-lg bg-[#5D2A86] px-6 text-sm font-bold text-white transition-colors hover:bg-[#482069]">Start a diagnostic</Link>\n        </div>
         <div className="grid gap-12 lg:grid-cols-4">
           <div className="lg:pr-8">
             <Link href="/" className="flex items-center gap-2.5">
@@ -31,7 +31,7 @@ export function Footer() {
             <div className="mt-4 space-y-4">
               <a href={waLink('Hello HostSuite, I need emergency infrastructure help.')} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl border border-[#5D2A86]/60 bg-[#5D2A86]/20 px-4 py-3 text-sm font-semibold text-white transition-all hover:bg-[#5D2A86]/35"><MessageCircle className="h-5 w-5 shrink-0 text-[#B99AD0]" /><div className="flex min-w-0 flex-col"><span>WhatsApp Emergency Desk</span><span className="text-xs font-normal text-white/50">{BRAND.whatsappDisplay}</span></div></a>
               <a href={`mailto:${BRAND.supportEmail}`} className="flex min-w-0 items-start gap-3 text-sm text-white/60 transition-colors hover:text-white"><Mail className="mt-0.5 h-4 w-4 shrink-0 text-white/40" /><span className="break-all">{BRAND.supportEmail}</span></a>
-              <div className="flex items-center gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-4 py-2.5"><span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#B99AD0]" /><div className="flex flex-col"><span className="text-xs font-semibold text-white/90">Lagos Node — Operational</span><span className="text-[11px] text-white/50">99.99% Uptime</span></div></div>
+              <p className="text-xs leading-5 text-white/45">For website issues, account questions and ongoing support, contact our team using the details above.</p>
             </div>
           </div>
         </div>
