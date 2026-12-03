@@ -53,8 +53,6 @@ export function Header() {
             </div>
             <nav className="mt-5 flex flex-col" aria-label="Mobile main navigation">
               {NAV_LINKS.map((link) => <Link key={link.href} href={link.href} scroll onClick={() => setMobileOpen(false)} className="border-b border-[#EEEEF0] py-4 text-base font-semibold text-[#222222] hover:text-[#5D2A86]">{link.label}</Link>)}
-              <Link href="/about" onClick={() => setMobileOpen(false)} className="border-b border-[#EEEEF0] py-4 text-base font-semibold text-[#222222] hover:text-[#5D2A86]">About</Link>
-              <Link href="/blog" onClick={() => setMobileOpen(false)} className="border-b border-[#EEEEF0] py-4 text-base font-semibold text-[#222222] hover:text-[#5D2A86]">Blog</Link>
               <Link href="/portal" onClick={() => setMobileOpen(false)} className="border-b border-[#EEEEF0] py-4 text-base font-semibold text-[#222222] hover:text-[#5D2A86]">Sign in / Client portal</Link>
             </nav>
             <div className="mt-auto space-y-3">
