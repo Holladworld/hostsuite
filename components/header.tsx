@@ -58,7 +58,7 @@ export function Header() {
               <Link href="/portal?mode=signup" onClick={() => setMobileOpen(false)} className="border-b border-[#EEEEF0] py-4 text-base font-semibold text-[#5D2A86]">Create an account</Link>
             </nav>
             <div className="mt-auto space-y-3">
-              <Link href="/#diagnostic" onClick={() => setMobileOpen(false)} className="flex min-h-14 items-center justify-center rounded-md bg-[#5D2A86] px-6 py-4 text-base font-bold text-white">Get website help <ArrowUpRight className="h-4 w-4" /></Link>
+              <Link href="/#diagnostic" onClick={() => setMobileOpen(false)} className="flex min-h-14 items-center justify-center rounded-md bg-[#5D2A86] px-6 py-4 text-base font-bold text-white">Get help</Link>
               <a href={waLink('Hello HostSuite, I need help with my existing website.')} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center gap-2 rounded-md border border-[#D9D9DE] px-5 py-3 text-sm font-semibold text-[#222222]"><MessageCircle className="h-4 w-4 text-[#5D2A86]" /> Talk to our team</a>
               <p className="pt-2 text-center text-[9px] uppercase tracking-[0.14em] text-[#77777D]">By {BRAND.parent}</p>
             </div>
