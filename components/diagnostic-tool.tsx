@@ -216,7 +216,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
           loop
           playsInline
           preload="metadata"
-          poster="https://images.pexels.com/videos/34719182/preview-0.jpg"
+          poster="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=2200&q=90"
           aria-hidden="true"
         >
           <source src="https://www.pexels.com/download/video/34719182/" type="video/mp4" />
