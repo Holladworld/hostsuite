@@ -6,9 +6,6 @@ import {
   Save,
   Loader2,
   Type,
-  Phone,
-  DollarSign,
-  CheckCircle2,
 } from 'lucide-react';
 import { useAdminSettings } from '@/hooks/use-admin';
 import { Input } from '@/components/ui/input';
@@ -16,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
+import { ManagedPlanPricingStagePanel } from '@/components/admin/managed-plan-pricing-stage-panel';
 
 export function AdminContentPanel() {
   const { settings, loading, saveSetting } = useAdminSettings();
@@ -25,12 +23,6 @@ export function AdminContentPanel() {
     subheadline: '',
     hotlineText: '',
     whatsappDisplay: '',
-  });
-  const [pricing, setPricing] = useState({
-    starter_ops_monthly: 5000,
-    starter_ops_annual: 50000,
-    managed_growth_monthly: 12000,
-    managed_growth_annual: 120000,
   });
   const [saving, setSaving] = useState<string | null>(null);
 
@@ -44,12 +36,6 @@ export function AdminContentPanel() {
         whatsappDisplay: settings.hero?.whatsappDisplay ?? prev.whatsappDisplay,
       }));
     }
-    if (settings.pricing) {
-      setPricing((prev) => ({
-        ...prev,
-        ...settings.pricing,
-      }));
-    }
   }, [settings]);
 
   async function handleSaveHero() {
@@ -57,14 +43,6 @@ export function AdminContentPanel() {
     const ok = await saveSetting('hero', hero);
     if (ok) toast.success('Homepage hero content saved.');
     else toast.error('Failed to save hero content.');
-    setSaving(null);
-  }
-
-  async function handleSavePricing() {
-    setSaving('pricing');
-    const ok = await saveSetting('pricing', pricing);
-    if (ok) toast.success('Pricing configuration saved.');
-    else toast.error('Failed to save pricing.');
     setSaving(null);
   }
 
@@ -146,71 +124,8 @@ export function AdminContentPanel() {
         </div>
       </div>
 
-      {/* Pricing Section */}
-      <div className="mt-6 rounded-2xl border border-border bg-card p-6">
-        <div className="flex items-center gap-2">
-          <DollarSign className="h-5 w-5 text-primary" />
-          <h3 className="font-display text-lg font-semibold text-foreground">Pricing Configuration (NGN)</h3>
-        </div>
+      <ManagedPlanPricingStagePanel />
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <Label htmlFor="starter-monthly">Starter Ops — Monthly</Label>
-            <Input
-              id="starter-monthly"
-              type="number"
-              value={pricing.starter_ops_monthly}
-              onChange={(e) => setPricing({ ...pricing, starter_ops_monthly: Number(e.target.value) })}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="starter-annual">Starter Ops — Annual</Label>
-            <Input
-              id="starter-annual"
-              type="number"
-              value={pricing.starter_ops_annual}
-              onChange={(e) => setPricing({ ...pricing, starter_ops_annual: Number(e.target.value) })}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="growth-monthly">Managed Growth — Monthly</Label>
-            <Input
-              id="growth-monthly"
-              type="number"
-              value={pricing.managed_growth_monthly}
-              onChange={(e) => setPricing({ ...pricing, managed_growth_monthly: Number(e.target.value) })}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="growth-annual">Managed Growth — Annual</Label>
-            <Input
-              id="growth-annual"
-              type="number"
-              value={pricing.managed_growth_annual}
-              onChange={(e) => setPricing({ ...pricing, managed_growth_annual: Number(e.target.value) })}
-              className="mt-1.5"
-            />
-          </div>
-        </div>
-        <Button onClick={handleSavePricing} disabled={saving === 'pricing'} className="mt-4 gap-2">
-          {saving === 'pricing' ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="h-4 w-4" />
-          )}
-          Save Pricing
-        </Button>
-      </div>
-
-      <div className="mt-6 flex items-center gap-2 rounded-xl border border-success/20 bg-success/5 p-4">
-        <CheckCircle2 className="h-5 w-5 text-success" />
-        <p className="text-sm text-foreground/80">
-          Changes save to the database and appear on the live site immediately after page refresh.
-        </p>
-      </div>
     </div>
   );
 }

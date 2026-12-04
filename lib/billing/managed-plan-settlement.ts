@@ -16,11 +16,12 @@ type ProviderSubscriptionDetails = {
   nextBillingAt?: string | null;
 };
 
-function addPeriod(start: Date, interval: 'monthly' | 'yearly') {
+function addPeriod(start: Date, interval: 'monthly' | 'quarterly' | 'yearly') {
   const next = new Date(start);
   const day = next.getUTCDate();
   next.setUTCDate(1);
   if (interval === 'monthly') next.setUTCMonth(next.getUTCMonth() + 1);
+  else if (interval === 'quarterly') next.setUTCMonth(next.getUTCMonth() + 3);
   else next.setUTCFullYear(next.getUTCFullYear() + 1);
   const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
   next.setUTCDate(Math.min(day, lastDay));
@@ -36,7 +37,7 @@ export async function activateManagedPlanSubscription(
 
   const productId = typeof order.metadata.product_id === 'string' ? order.metadata.product_id : null;
   const planName = typeof order.metadata.plan_name === 'string' ? order.metadata.plan_name : null;
-  const interval = order.metadata.interval === 'yearly' ? 'yearly' : order.metadata.interval === 'monthly' ? 'monthly' : null;
+  const interval = order.metadata.interval === 'yearly' ? 'yearly' : order.metadata.interval === 'quarterly' ? 'quarterly' : order.metadata.interval === 'monthly' ? 'monthly' : null;
   if (!productId || !planName || !interval) throw new Error('Managed plan order metadata is incomplete.');
 
   const metadata = order.metadata;
@@ -60,8 +61,6 @@ export async function activateManagedPlanSubscription(
     existingCredentials = data;
   }
 
-  const hasProviderMandate = Boolean(providerDetails.id ?? existingCredentials?.provider_subscription_id);
-  const renewalSetupStatus = !autoRenew ? 'not_required' : hasProviderMandate ? 'confirmed' : 'pending';
   const startsAt = order.paid_at ? new Date(order.paid_at) : new Date();
   const providerNextBillingAt = providerDetails.nextBillingAt ?? existingCredentials?.provider_next_billing_at ?? null;
   const parsedProviderNext = providerNextBillingAt ? new Date(providerNextBillingAt) : null;
@@ -82,7 +81,6 @@ export async function activateManagedPlanSubscription(
     current_period_start: startsAt.toISOString(),
     current_period_end: endsAt.toISOString(),
     auto_renew: autoRenew,
-    renewal_setup_status: renewalSetupStatus,
     provider: autoRenew ? provider : null,
     service_terms_accepted_at: typeof metadata.service_terms_accepted_at === 'string' ? metadata.service_terms_accepted_at : startsAt.toISOString(),
     service_terms_version: typeof metadata.service_terms_version === 'string' ? metadata.service_terms_version : null,

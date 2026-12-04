@@ -11,8 +11,9 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        display: ['var(--font-outfit)', 'Arial', 'sans-serif'],
-        body: ['var(--font-manrope)', 'Arial', 'sans-serif'],
+        sans: ['var(--font-dm-sans)', 'Arial', 'sans-serif'],
+        display: ['var(--font-dm-sans)', 'Arial', 'sans-serif'],
+        body: ['var(--font-dm-sans)', 'Arial', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       backgroundImage: {
@@ -34,9 +35,9 @@ const config: Config = {
         muted: { DEFAULT: 'hsl(var(--muted))', foreground: 'hsl(var(--muted-foreground))' },
         accent: { DEFAULT: 'hsl(var(--accent))', foreground: 'hsl(var(--accent-foreground))' },
         destructive: { DEFAULT: 'hsl(var(--destructive))', foreground: 'hsl(var(--destructive-foreground))' },
-        success: { DEFAULT: 'hsl(var(--success))', foreground: '0 0% 100%' },
-        warning: { DEFAULT: 'hsl(var(--warning))', foreground: '0 0% 100%' },
-        info: { DEFAULT: 'hsl(var(--info))', foreground: '0 0% 100%' },
+        success: { DEFAULT: 'hsl(var(--success))', foreground: 'hsl(var(--success-foreground))' },
+        warning: { DEFAULT: 'hsl(var(--warning))', foreground: 'hsl(var(--warning-foreground))' },
+        info: { DEFAULT: 'hsl(var(--info))', foreground: 'hsl(var(--info-foreground))' },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',

@@ -40,7 +40,7 @@ function PortalLoginInner() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const requestedNext = searchParams.get('next');
-  const nextPath = requestedNext && requestedNext.startsWith('/') && !requestedNext.startsWith('//') ? requestedNext : '/portal/dashboard';
+  const nextPath = requestedNext && requestedNext.startsWith('/portal/') && !requestedNext.startsWith('//') ? requestedNext : '/portal/dashboard';
 
   useEffect(() => {
     const errorParam = searchParams.get('error');

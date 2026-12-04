@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getVerifiedUser } from '@/lib/supabase-auth';
 import { z } from 'zod';
 import { extractJson, generatedSiteSchema, SITE_GENERATION_INSTRUCTIONS } from '@/lib/ai-site';
 import { getAIProvider } from '@/lib/ai/provider';
@@ -15,13 +15,8 @@ const requestSchema = z.object({
 });
 
 async function requireUser(request: NextRequest) {
-  const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!token || !url || !anonKey) return null;
-  const supabase = createClient(url, anonKey, { auth: { persistSession: false } });
-  const { data: { user } } = await supabase.auth.getUser(token);
-  return user;
+  const authenticated = await getVerifiedUser(request);
+  return authenticated?.user ?? null;
 }
 
 async function recordUsage(input: {
@@ -34,11 +29,7 @@ async function recordUsage(input: {
   totalTokens?: number;
   status: 'completed' | 'failed';
 }) {
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!serviceKey || !url) return;
-
-  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const admin = createAdminSupabaseClient();
   await admin.from('ai_usage_events').insert({
     user_id: input.userId,
     project_id: input.projectId || null,

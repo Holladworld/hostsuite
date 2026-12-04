@@ -3,6 +3,9 @@ export const BRAND = {
   parent: 'Vobels Limited',
   tagline: 'Simple technology support for growing businesses',
   supportEmail: 'vobels.co@gmail.com',
+  whatsappDisplay: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER
+    ? `+${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER.replace(/\\D/g, '')}`
+    : 'WhatsApp support',
 };
 
 // Keep the public support contact in the deployment environment, never in source.
@@ -14,15 +17,14 @@ export function waLink(message: string) {
   return `${baseUrl}?text=${encodeURIComponent(message)}`;
 }
 
+// Keep the main navigation focused on the core customer journeys.
+// The logo returns home; secondary company content remains available in the footer.
 export const NAV_LINKS = [
-  { label: 'Home', href: '/' },
   { label: 'Services', href: '/services' },
-  { label: 'About', href: '/about' },
-  { label: 'Knowledge', href: '/knowledge' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'Pricing', href: '/#pricing' },
   { label: 'Domains', href: '/domains' },
   { label: 'Hosting', href: '/hosting' },
+  { label: 'Knowledge', href: '/knowledge' },
+  { label: 'Pricing', href: '/#pricing' },
 ] as const;
 
 export const FOOTER_LINKS = {
@@ -261,7 +263,7 @@ export const TECH_STACK = [
   { name: 'DigitalOcean', category: 'VPS & Droplets', description: 'Predictable-cost droplets for managed application hosting and staging environments.' },
   { name: 'Supabase', category: 'Database & Auth', description: 'Postgres, authentication, and edge functions for custom application backends.' },
   { name: 'Cloudflare', category: 'CDN & Security', description: 'Edge caching, DDoS protection, and WAF rules fronting every public endpoint.' },
-  { name: 'Node.js', category: 'Runtime', description: 'API servers, webhooks, and background workers across our managed fleet.' },
+  { name: 'Node.js', category: 'Runtime', description: 'API servers, webhooks, and background functions across our managed fleet.' },
   { name: 'Next.js', category: 'Framework', description: 'Production React applications with server-side rendering and route handlers.' },
   { name: 'cPanel / DirectAdmin', category: 'Control Panel', description: 'Legacy and self-serve panel administration, migrations, and access recovery.' },
 ] as const;

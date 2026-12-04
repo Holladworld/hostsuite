@@ -4,19 +4,17 @@ import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { createRecurringPaymentPlan, getPaymentProvider } from '@/lib/payments/providers';
 import { getManagedPlan, type ManagedPlanInterval, type ManagedPlanKey } from '@/lib/billing/managed-plans';
-import { getCanonicalAppUrl } from '@/lib/billing/checkout-validation';
-import { initializeOrderPaymentSession } from '@/lib/billing/checkout-service';
 
 const planSchema = z.object({
   planKey: z.enum(['starter_ops', 'managed_growth']),
-  interval: z.enum(['monthly', 'yearly']),
+  interval: z.enum(['monthly', 'quarterly', 'yearly']),
 });
 
 const checkoutSchema = planSchema.extend({
   autoRenew: z.boolean(),
   termsAccepted: z.literal(true),
   recurringConsent: z.boolean(),
-  idempotencyKey: z.string().uuid().optional(),
+  idempotencyKey: z.string().uuid(),
 });
 
 export async function GET(request: Request) {
@@ -32,6 +30,7 @@ export async function GET(request: Request) {
       id: plan.id,
       name: plan.name,
       interval: plan.interval,
+      pricingStage: plan.pricingStage,
       amount: plan.amount,
       currency: plan.currency,
       provider: getPaymentProvider().name,
@@ -56,10 +55,10 @@ export async function POST(request: Request) {
 
     const plan = await getManagedPlan(parsed.data.planKey as ManagedPlanKey, parsed.data.interval as ManagedPlanInterval);
     if (!plan) return NextResponse.json({ error: 'This plan is not available for online checkout yet.' }, { status: 404 });
+    if (plan.pricingStage === 'launch' && parsed.data.autoRenew) return NextResponse.json({ error: 'Launch pricing is a one-time annual payment and cannot renew automatically.' }, { status: 400 });
     const provider = getPaymentProvider();
     if (!provider.isConfigured()) return NextResponse.json({ error: 'Online payment is temporarily unavailable. Please try again later.' }, { status: 503 });
 
-    const callbackUrl = getCanonicalAppUrl('/portal/managed-plan/complete');
     const admin = createAdminSupabaseClient();
     let recurringPlanId: string | null = null;
     if (parsed.data.autoRenew) {
@@ -85,6 +84,7 @@ export async function POST(request: Request) {
     }
 
     const reference = `HS-${provider.name.toUpperCase()}-${Date.now()}-${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
+    const invoiceNumber = `HS-${new Date().getUTCFullYear()}-${crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`;
     const consentAt = parsed.data.autoRenew ? new Date().toISOString() : null;
     const metadata = {
       source: 'managed_plan',
@@ -106,51 +106,56 @@ export async function POST(request: Request) {
 
     const { data: createdOrder, error: orderError } = await admin.rpc('create_managed_plan_checkout_order', {
       p_user_id: user.id,
-      p_provider: provider.name,
-      p_provider_reference: reference,
-      p_idempotency_key: parsed.data.idempotencyKey ?? crypto.randomUUID(),
       p_product_id: plan.id,
-      p_amount: plan.amount,
-      p_currency: plan.currency,
+      p_provider: provider.name,
+      p_reference: reference,
+      p_invoice_number: invoiceNumber,
+      p_idempotency_key: parsed.data.idempotencyKey,
       p_metadata: metadata,
-    });
+    }).single();
     if (orderError) throw orderError;
-    const order = Array.isArray(createdOrder) ? createdOrder[0] : createdOrder;
-    if (!order?.order_id || !order?.invoice_number) throw new Error('MANAGED_PLAN_ORDER_CREATION_FAILED');
-    const invoiceNumber = order.invoice_number;
-    if (order.reused) {
-      const { data: existingSession, error: sessionError } = await admin.from('billing_orders')
-        .select('payment_authorization_url').eq('id', order.order_id).eq('user_id', user.id).maybeSingle();
-      if (sessionError) throw sessionError;
-      if (!existingSession?.payment_authorization_url) return NextResponse.json({ error: 'This checkout is already being prepared. Please wait a moment and try again.' }, { status: 409 });
-      return NextResponse.json({ authorizationUrl: existingSession.payment_authorization_url, reference: order.provider_reference, orderId: order.order_id, invoiceNumber });
+    const checkoutOrder = createdOrder as { order_id: string; invoice_number: string } | null;
+    if (!checkoutOrder?.order_id || !checkoutOrder.invoice_number) throw new Error('Managed-plan checkout order was not returned.');
+    const orderId = checkoutOrder.order_id;
+    const savedInvoiceNumber = checkoutOrder.invoice_number;
+    const { data: order, error: orderLookupError } = await admin.from('billing_orders')
+      .select('id,status,provider_reference,payment_authorization_url')
+      .eq('id', orderId).eq('user_id', user.id).single();
+    if (orderLookupError) throw orderLookupError;
+    if (order.status !== 'pending') return NextResponse.json({ error: 'This checkout is no longer awaiting payment.' }, { status: 409 });
+    if (order.payment_authorization_url) {
+      return NextResponse.json({ authorizationUrl: order.payment_authorization_url, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
     }
 
+    const callbackUrl = new URL('/portal/managed-plan/complete', request.url).toString();
     try {
-      const authorizationUrl = await initializeOrderPaymentSession({
-        admin,
-        provider,
-        user: { id: user.id, email: user.email },
-        orderId: order.order_id,
-        reference: order.provider_reference,
+      const payment = await provider.initialize({
+        email: user.email,
         amount: plan.amount,
         currency: plan.currency,
+        reference: order.provider_reference,
         callbackUrl,
+        orderId: order.id,
+        userId: user.id,
         recurringPlanId: recurringPlanId ?? undefined,
       });
-      return NextResponse.json({ authorizationUrl, reference: order.provider_reference, orderId: order.order_id, invoiceNumber });
+      const { error: persistError } = await admin.from('billing_orders')
+        .update({ payment_authorization_url: payment.authorizationUrl, payment_initialized_at: new Date().toISOString() })
+        .eq('id', order.id).eq('status', 'pending');
+      if (persistError) throw persistError;
+      return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
     } catch (providerError) {
+      console.error('Managed-plan payment initialization failed', providerError);
       if (providerError instanceof Error && providerError.message === 'PAYMENT_PROVIDER_NOT_CONFIGURED') {
         return NextResponse.json({ error: 'Online payment is temporarily unavailable. Please try again later.' }, { status: 503 });
       }
       if (providerError instanceof Error && providerError.message === 'RECURRING_PLAN_CREATION_FAILED') {
         return NextResponse.json({ error: 'We could not prepare automatic renewal with the payment provider. No payment has been taken.' }, { status: 502 });
       }
-      return NextResponse.json({ error: 'We could not start your payment. Please try again.' }, { status: 502 });
+      return NextResponse.json({ error: 'We could not start your payment. Your order is saved; retrying will reuse it.' }, { status: 502 });
     }
   } catch (error) {
     console.error('Managed plan checkout failed', error);
-    if (error instanceof Error && error.message.startsWith('APP_BASE_URL')) return NextResponse.json({ error: 'Checkout is temporarily unavailable while the payment return address is configured.' }, { status: 503 });
     return NextResponse.json({ error: 'We could not start checkout. Please try again.' }, { status: 500 });
   }
 }

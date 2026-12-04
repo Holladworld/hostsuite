@@ -1,6 +1,7 @@
 'use client';
 
-import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import { createBrowserClient } from '@supabase/ssr';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState, useCallback } from 'react';
 
 let supabaseInstance: SupabaseClient | null = null;
@@ -9,28 +10,23 @@ function getSupabaseClient(): SupabaseClient {
   if (supabaseInstance) return supabaseInstance;
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  // Prefer Supabase's current publishable-key name; retain the legacy anon-key
+  // name as a backwards-compatible fallback for existing deployments.
+  const supabasePublishableKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!supabaseUrl || !supabaseAnonKey) {
+  if (!supabaseUrl || !supabasePublishableKey) {
     throw new Error(
-      'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.',
+      'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.',
     );
   }
 
-  supabaseInstance = createClient(supabaseUrl, supabaseAnonKey, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-    },
-  });
-
+  supabaseInstance = createBrowserClient(supabaseUrl, supabasePublishableKey);
   return supabaseInstance;
 }
 
-// Defer client creation until an actual browser-side operation needs it.
-// This keeps static prerendering independent of deployment secrets while still
-// failing clearly at runtime if the public Supabase configuration is missing.
+// Defer browser client creation until an actual browser-side operation needs it.
 export const supabase = new Proxy({} as SupabaseClient, {
   get(_target, property) {
     const client = getSupabaseClient();
@@ -51,27 +47,37 @@ export function useAuth() {
 
   useEffect(() => {
     let mounted = true;
-
     const client = getSupabaseClient();
 
-    client.auth.getSession().then(({ data }) => {
+    const { data: sub } = client.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;
-      setSession(data.session);
+      setSession(nextSession);
       setUser(
-        data.session?.user
-          ? { id: data.session.user.id, email: data.session.user.email ?? '' }
-          : null
+        nextSession?.user
+          ? { id: nextSession.user.id, email: nextSession.user.email ?? '' }
+          : null,
       );
       setLoading(false);
     });
 
-    const { data: sub } = client.auth.onAuthStateChange((_event, sess) => {
-      setSession(sess);
-      setUser(
-        sess?.user
-          ? { id: sess.user.id, email: sess.user.email ?? '' }
-          : null
-      );
+    client.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return;
+      if (error) {
+        setSession(null);
+        setUser(null);
+      } else {
+        setSession(data.session);
+        setUser(
+          data.session?.user
+            ? { id: data.session.user.id, email: data.session.user.email ?? '' }
+            : null,
+        );
+      }
+      setLoading(false);
+    }).catch(() => {
+      if (!mounted) return;
+      setSession(null);
+      setUser(null);
       setLoading(false);
     });
 
@@ -94,7 +100,8 @@ export function useAuth() {
   }, []);
 
   const signOut = useCallback(async () => {
-    await getSupabaseClient().auth.signOut();
+    const { error } = await getSupabaseClient().auth.signOut();
+    if (error) throw error;
     setSession(null);
     setUser(null);
   }, []);

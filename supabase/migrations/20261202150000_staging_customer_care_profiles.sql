@@ -1,3 +1,161 @@
+-- HostSuite staging feature reconciliation: customer care, quotes, and profiles.
+-- This is a new forward migration. Historical migrations already applied to production are untouched.
+
+
+-- Consolidated from supabase/migrations/20261108150000_harden_billing_entitlement_execution.sql
+
+-- Restrict SECURITY DEFINER billing entitlement mutation to trusted server code.
+-- Payment webhooks call this RPC only after independently verifying the provider transaction.
+REVOKE ALL ON FUNCTION public.grant_billing_order_value(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.grant_billing_order_value(uuid) FROM anon;
+REVOKE ALL ON FUNCTION public.grant_billing_order_value(uuid) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.grant_billing_order_value(uuid) TO service_role;
+
+-- These two helpers are intentionally callable by the public/authenticated roles:
+-- is_admin() is used by RLS policies; increment_kb_views() only increments the
+-- counter for an already-published knowledge-base article.
+REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.increment_kb_views(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.increment_kb_views(text) TO anon, authenticated, service_role;
+
+
+
+-- Consolidated from supabase/migrations/20261108160000_customer_care_ticket_lifecycle.sql
+
+-- HostSuite customer care lifecycle foundation.
+-- Extend the existing lead and ticket records; do not replace the diagnostic/WhatsApp flow.
+
+ALTER TABLE public.leads
+  ADD COLUMN IF NOT EXISTS linked_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS converted_at timestamptz;
+
+ALTER TABLE public.support_tickets
+  ADD COLUMN IF NOT EXISTS lead_id uuid REFERENCES public.leads(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS agreed_scope text,
+  ADD COLUMN IF NOT EXISTS quoted_amount numeric(14,2) CHECK (quoted_amount IS NULL OR quoted_amount >= 0),
+  ADD COLUMN IF NOT EXISTS quote_currency text NOT NULL DEFAULT 'NGN',
+  ADD COLUMN IF NOT EXISTS quote_status text NOT NULL DEFAULT 'not_quoted'
+    CHECK (quote_status IN ('not_quoted','awaiting_payment','paid','waived','declined')),
+  ADD COLUMN IF NOT EXISTS billing_order_id uuid REFERENCES public.billing_orders(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS admin_notes text;
+
+-- A diagnostic lead can become one customer ticket. A later diagnostic is a new lead
+-- and therefore creates a separate ticket, preserving the customer's full history.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_support_tickets_one_ticket_per_lead
+  ON public.support_tickets(lead_id)
+  WHERE lead_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_leads_linked_user
+  ON public.leads(linked_user_id, created_at DESC)
+  WHERE linked_user_id IS NOT NULL;
+
+-- Diagnostic submissions remain public, but lead records must never be publicly readable.
+DROP POLICY IF EXISTS "anon_select_leads" ON public.leads;
+DROP POLICY IF EXISTS "auth_update_leads" ON public.leads;
+DROP POLICY IF EXISTS "auth_delete_leads" ON public.leads;
+DROP POLICY IF EXISTS "admins_manage_all_leads" ON public.leads;
+CREATE POLICY "admins_manage_all_leads" ON public.leads
+  FOR ALL TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+-- Customers can create and read their own tickets. Staff can manage all tickets.
+-- Customers cannot edit status, staff notes, quotes, or delete the audit history.
+DROP POLICY IF EXISTS "update_own_tickets" ON public.support_tickets;
+DROP POLICY IF EXISTS "delete_own_tickets" ON public.support_tickets;
+DROP POLICY IF EXISTS "admins_manage_all_support_tickets" ON public.support_tickets;
+CREATE POLICY "admins_manage_all_support_tickets" ON public.support_tickets
+  FOR ALL TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+
+-- Convert a diagnostic and create its customer ticket atomically. The API resolves
+-- the customer identity first; only the server-side service role may call this function.
+CREATE OR REPLACE FUNCTION public.convert_diagnostic_lead_to_ticket(
+  p_lead_id uuid,
+  p_user_id uuid,
+  p_agreed_scope text,
+  p_quoted_amount numeric DEFAULT NULL,
+  p_quote_currency text DEFAULT 'NGN'
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  lead_row public.leads%ROWTYPE;
+  ticket_id uuid;
+  ticket_subject text;
+  ticket_details text;
+BEGIN
+  IF p_user_id IS NULL OR p_agreed_scope IS NULL OR length(trim(p_agreed_scope)) = 0 THEN
+    RAISE EXCEPTION 'INVALID_CONVERSION_INPUT';
+  END IF;
+  IF p_quoted_amount IS NOT NULL AND p_quoted_amount < 0 THEN
+    RAISE EXCEPTION 'INVALID_QUOTED_AMOUNT';
+  END IF;
+
+  SELECT * INTO lead_row
+  FROM public.leads
+  WHERE id = p_lead_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'LEAD_NOT_FOUND';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.support_tickets WHERE lead_id = p_lead_id) THEN
+    RAISE EXCEPTION 'LEAD_ALREADY_CONVERTED';
+  END IF;
+
+  ticket_subject := CASE
+    WHEN COALESCE(array_length(lead_row.pain_points, 1), 0) > 0
+      THEN 'Diagnostic: ' || array_to_string(lead_row.pain_points[1:2], ', ')
+    ELSE 'Diagnostic support request'
+  END;
+
+  ticket_details := concat_ws(E'\n\n',
+    CASE WHEN NULLIF(lead_row.description, '') IS NOT NULL
+      THEN 'Customer description:' || E'\n' || lead_row.description END,
+    CASE WHEN lead_row.estimated_cost_min IS NOT NULL AND lead_row.estimated_cost_max IS NOT NULL
+      THEN 'Initial estimate: ' || lead_row.estimated_cost_min::text || ' – ' || lead_row.estimated_cost_max::text || ' NGN' END,
+    'Agreed scope:' || E'\n' || trim(p_agreed_scope),
+    CASE WHEN NULLIF(lead_row.whatsapp, '') IS NOT NULL
+      THEN 'WhatsApp: ' || lead_row.whatsapp END
+  );
+
+  INSERT INTO public.support_tickets (
+    user_id, lead_id, domain, request_type, subject, details, priority, status,
+    agreed_scope, quoted_amount, quote_currency, quote_status
+  ) VALUES (
+    p_user_id, p_lead_id, lead_row.domain_url, 'other', ticket_subject, ticket_details,
+    'normal', 'open', trim(p_agreed_scope), p_quoted_amount,
+    COALESCE(NULLIF(p_quote_currency, ''), 'NGN'),
+    CASE WHEN p_quoted_amount IS NULL THEN 'not_quoted'
+         WHEN p_quoted_amount = 0 THEN 'waived'
+         ELSE 'awaiting_payment' END
+  )
+  RETURNING id INTO ticket_id;
+
+  UPDATE public.leads
+  SET linked_user_id = p_user_id, converted_at = now(), status = 'won'
+  WHERE id = p_lead_id;
+
+  RETURN ticket_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.convert_diagnostic_lead_to_ticket(uuid, uuid, text, numeric, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.convert_diagnostic_lead_to_ticket(uuid, uuid, text, numeric, text) TO service_role;
+
+
+
+-- Consolidated from supabase/migrations/20261108180000_ticket_quote_revisions_and_settlement.sql
+
 -- Immutable, revisioned quotes for one-off customer support work.
 -- No recurring subscription is created by this flow.
 
@@ -414,3 +572,100 @@ CREATE TRIGGER protect_public_lead_conversion_fields
   BEFORE INSERT ON public.leads
   FOR EACH ROW EXECUTE FUNCTION public.protect_public_lead_conversion_fields();
 
+
+
+
+-- Consolidated from supabase/migrations/20261109110000_customer_profiles.sql
+
+-- HS-013 customer profile foundation.
+-- This migration is committed for review only; it must not be applied without approval.
+
+CREATE TABLE IF NOT EXISTS public.customer_profiles (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  first_name text,
+  last_name text,
+  phone text,
+  company_name text,
+  marketing_opt_in boolean NOT NULL DEFAULT false,
+  marketing_opt_in_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.customer_profiles ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.customer_profiles FROM anon, PUBLIC;
+GRANT SELECT, UPDATE ON TABLE public.customer_profiles TO authenticated;
+GRANT ALL ON TABLE public.customer_profiles TO service_role;
+
+DROP POLICY IF EXISTS "customers_read_own_profile" ON public.customer_profiles;
+CREATE POLICY "customers_read_own_profile"
+  ON public.customer_profiles FOR SELECT TO authenticated
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "customers_update_own_profile" ON public.customer_profiles;
+CREATE POLICY "customers_update_own_profile"
+  ON public.customer_profiles FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE OR REPLACE FUNCTION public.handle_new_customer_profile()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  INSERT INTO public.customer_profiles (
+    user_id, first_name, last_name, phone, company_name,
+    marketing_opt_in, marketing_opt_in_at
+  )
+  VALUES (
+    NEW.id,
+    NULLIF(trim(NEW.raw_user_meta_data ->> 'first_name'), ''),
+    NULLIF(trim(NEW.raw_user_meta_data ->> 'last_name'), ''),
+    NULLIF(trim(NEW.raw_user_meta_data ->> 'phone'), ''),
+    NULLIF(trim(NEW.raw_user_meta_data ->> 'company_name'), ''),
+    (lower(COALESCE(NEW.raw_user_meta_data ->> 'marketing_opt_in', 'false')) IN ('true', '1', 'yes', 'on')),
+    CASE
+      WHEN (lower(COALESCE(NEW.raw_user_meta_data ->> 'marketing_opt_in', 'false')) IN ('true', '1', 'yes', 'on'))
+      THEN now()
+      ELSE NULL
+    END
+  )
+  ON CONFLICT (user_id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created_customer_profile ON auth.users;
+CREATE TRIGGER on_auth_user_created_customer_profile
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_customer_profile();
+
+-- Backfill accounts created before this migration. Metadata is optional.
+INSERT INTO public.customer_profiles (
+  user_id, first_name, last_name, phone, company_name,
+  marketing_opt_in, marketing_opt_in_at
+)
+SELECT
+  u.id,
+  NULLIF(trim(u.raw_user_meta_data ->> 'first_name'), ''),
+  NULLIF(trim(u.raw_user_meta_data ->> 'last_name'), ''),
+  NULLIF(trim(u.raw_user_meta_data ->> 'phone'), ''),
+  NULLIF(trim(u.raw_user_meta_data ->> 'company_name'), ''),
+  (lower(COALESCE(u.raw_user_meta_data ->> 'marketing_opt_in', 'false')) IN ('true', '1', 'yes', 'on')),
+  CASE
+    WHEN (lower(COALESCE(u.raw_user_meta_data ->> 'marketing_opt_in', 'false')) IN ('true', '1', 'yes', 'on'))
+    THEN u.created_at
+    ELSE NULL
+  END
+FROM auth.users u
+ON CONFLICT (user_id) DO NOTHING;
+
+CREATE INDEX IF NOT EXISTS idx_customer_profiles_company_name
+  ON public.customer_profiles (company_name)
+  WHERE company_name IS NOT NULL;
+
+-- The trigger runs this SECURITY DEFINER function; do not expose it as an RPC.
+REVOKE ALL ON FUNCTION public.handle_new_customer_profile() FROM PUBLIC, anon, authenticated;

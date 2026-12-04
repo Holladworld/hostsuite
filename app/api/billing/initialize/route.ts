@@ -1,5 +1,90 @@
-import { initializeStandardCheckout } from '@/lib/billing/checkout-service';
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { createServerSupabaseClient } from '@/lib/supabase-server';
+import { createAdminSupabaseClient } from '@/lib/supabase-admin';
+import { getPaymentProvider } from '@/lib/payments/providers';
+
+const bodySchema = z.object({
+  productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
+  quantities: z.record(z.string(), z.number().int().min(1).max(100)).optional(),
+  metadata: z.record(z.string(), z.record(z.unknown())).optional(),
+});
 
 export async function POST(request: Request) {
-  return initializeStandardCheckout(request);
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user?.email) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    const parsed = bodySchema.safeParse(await request.json());
+    if (!parsed.success) return NextResponse.json({ error: 'Invalid checkout request.' }, { status: 400 });
+
+    const idempotencyKey = request.headers.get('idempotency-key')?.trim() ?? '';
+    if (!z.string().uuid().safeParse(idempotencyKey).success) {
+      return NextResponse.json({ error: 'A valid checkout idempotency key is required.' }, { status: 400 });
+    }
+
+    const provider = getPaymentProvider();
+    if (!provider.isConfigured()) return NextResponse.json({ error: 'Payment is temporarily unavailable. HostSuite is restoring the payment connection.' }, { status: 503 });
+    const admin = createAdminSupabaseClient();
+    const { data: managedProducts, error: managedProductsError } = await admin.from('billing_products')
+      .select('id').in('id', parsed.data.productIds).eq('product_type', 'managed_service');
+    if (managedProductsError) throw managedProductsError;
+    if (managedProducts?.length) {
+      return NextResponse.json({ error: 'Managed-care plans must use the dedicated terms and renewal-consent checkout.' }, { status: 400 });
+    }
+    const items = parsed.data.productIds.map((productId) => ({
+      product_id: productId,
+      quantity: parsed.data.quantities?.[productId] ?? 1,
+      metadata: parsed.data.metadata?.[productId] ?? {},
+    }));
+    const reference = `HS-${provider.name.toUpperCase()}-${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`;
+    const invoiceNumber = `HS-${new Date().getUTCFullYear()}-${crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`;
+    const { data: created, error: createError } = await admin.rpc('create_billing_checkout_order', {
+      p_user_id: user.id,
+      p_provider: provider.name,
+      p_idempotency_key: idempotencyKey,
+      p_provider_reference: reference,
+      p_invoice_number: invoiceNumber,
+      p_items: items,
+    });
+    if (createError) {
+      if (createError.message.includes('PRODUCT_NOT_FOUND')) return NextResponse.json({ error: 'One or more selected services are unavailable.' }, { status: 400 });
+      if (createError.message.includes('IDEMPOTENCY_KEY_CONFLICT')) return NextResponse.json({ error: 'This checkout key was already used for a different order.' }, { status: 409 });
+      if (createError.message.includes('INVALID_') || createError.message.includes('UNSUPPORTED_CURRENCY')) return NextResponse.json({ error: 'The selected service configuration is invalid.' }, { status: 400 });
+      throw createError;
+    }
+
+    const orderId = Array.isArray(created) ? created[0]?.order_id : (created as { order_id?: string } | null)?.order_id;
+    if (!orderId) throw new Error('CHECKOUT_ORDER_NOT_CREATED');
+    const [{ data: order, error: orderError }, { data: invoice, error: invoiceError }] = await Promise.all([
+      admin.from('billing_orders').select('id,total,currency,provider_reference,status,payment_authorization_url').eq('id', orderId).eq('user_id', user.id).single(),
+      admin.from('billing_invoices').select('invoice_number').eq('order_id', orderId).single(),
+    ]);
+    if (orderError) throw orderError;
+    if (invoiceError) throw invoiceError;
+    if (order.status !== 'pending') return NextResponse.json({ error: 'This order is no longer awaiting payment. Refresh your billing page.' }, { status: 409 });
+    if (order.payment_authorization_url) return NextResponse.json({ authorizationUrl: order.payment_authorization_url, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
+
+    const callbackUrl = new URL('/portal/billing', process.env.NEXT_PUBLIC_SITE_URL || request.url).toString();
+    try {
+      const payment = await provider.initialize({
+        email: user.email,
+        amount: Number(order.total),
+        currency: order.currency,
+        reference: order.provider_reference,
+        callbackUrl,
+        orderId: order.id,
+        userId: user.id,
+      });
+      const { error: persistError } = await admin.from('billing_orders').update({ payment_authorization_url: payment.authorizationUrl, payment_initialized_at: new Date().toISOString() }).eq('id', order.id).eq('status', 'pending');
+      if (persistError) throw persistError;
+      return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number, provider: provider.name });
+    } catch (providerError) {
+      console.error('Payment provider initialization failed', providerError);
+      return NextResponse.json({ error: 'Unable to initialize payment. Your order is saved; retrying this checkout will reuse it.' }, { status: 502 });
+    }
+  } catch (error) {
+    console.error('Billing initialization failed', error);
+    return NextResponse.json({ error: 'Unable to start payment.' }, { status: 500 });
+  }
 }

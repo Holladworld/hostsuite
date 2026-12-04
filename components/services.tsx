@@ -2,13 +2,19 @@
 
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 const situations = [
-  { n: '01', label: 'ACCESS & RECOVERY', title: 'Your developer has gone quiet.', copy: 'We help you regain access, understand what you own and get your website back into capable hands.', action: 'Recover my access', href: '/?issue=developer-ghosted#diagnostic', tint: 'bg-[#F1E8F8]', accent: 'text-[#67339A]' },
-  { n: '02', label: 'BUSINESS EMAIL', title: 'Important messages aren’t arriving.', copy: 'Bounced mail, spam placement and mailbox problems deserve a proper diagnosis—not guesswork.', action: 'Fix my business email', href: '/services#email-deliverability', tint: 'bg-[#FCEDE6]', accent: 'text-[#A84F36]' },
-  { n: '03', label: 'ONGOING WEBSITE CARE', title: 'The small jobs keep piling up.', copy: 'Updates, backups, security, content changes and maintenance—handled carefully and explained in plain language.', action: 'Explore website care', href: '/services#managed-servers', tint: 'bg-[#EAF3EE]', accent: 'text-[#347451]' },
-  { n: '04', label: 'AI-BUILT WEBSITES', title: 'You built it. We’ll help it go further.', copy: 'Keep the freedom of building with AI. Bring in a real team for upkeep, improvements and the technical details.', action: 'Support my AI-built site', href: '/portal/website-builder', tint: 'bg-[#E9EFFB]', accent: 'text-[#3F5D9C]' },
+  { n: '01', label: 'RECOVERY', title: 'Get back into your website.', copy: 'Regain access, understand what you own and get your site back into capable hands.', action: 'Recover website access', href: '/?issue=developer-ghosted#diagnostic' },
+  { n: '02', label: 'BUSINESS EMAIL', title: 'Make sure your emails arrive.', copy: 'Resolve bounced messages, spam placement and mailbox problems.', action: 'Fix business email', href: '/services#email-deliverability' },
+  { n: '03', label: 'WEBSITE CARE', title: 'Keep your website in good shape.', copy: 'Updates, backups, security and content changes handled by a steady team.', action: 'Explore website care', href: '/services#managed-servers' },
+  { n: '04', label: 'AI-BUILT WEBSITES', title: 'Keep building. We’ll handle the technical side.', copy: 'Get support for the website you made with AI—without being pushed into a rebuild.', action: 'Get support for my site', href: '/portal/website-builder' },
+];
+
+const steps = [
+  { n: '01', title: 'Tell us what’s happening', copy: 'Share the issue and a little context.' },
+  { n: '02', title: 'Agree the next step', copy: 'We review it, explain the options and confirm the scope.' },
+  { n: '03', title: 'We take it from there', copy: 'We do the agreed work and keep you updated.' },
 ];
 
 export function Services() {
@@ -16,88 +22,82 @@ export function Services() {
 
   return (
     <>
-      <section id="services" className="scroll-mt-20 bg-white py-20 sm:py-24 lg:py-28">
+      <section id="services" className="scroll-mt-20 bg-[#FFFFFF] py-16 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-          <div className="mb-10 flex flex-col gap-5 sm:mb-12 lg:flex-row lg:items-end lg:justify-between">
+          <div className="mb-9 flex flex-col gap-3 sm:mb-11 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-[0.13em] text-[#75469B]">A little help goes a long way</p>
-              <h2 className="mt-4 max-w-[650px] font-display text-[clamp(2.8rem,5vw,5rem)] font-semibold leading-[1.02] tracking-[-0.055em] text-[#281936]">Whatever’s happening,<br className="hidden sm:block" /> we can help sort it.</h2>
+              <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5D2A86]">What we look after</p>
+              <h2 className="mt-3 max-w-[680px] font-display text-[clamp(2.5rem,4.8vw,4.6rem)] font-semibold leading-[1.02] tracking-[-0.055em] text-[#17121D]">Practical help for the website you already have.</h2>
             </div>
-            <p className="max-w-[430px] text-sm leading-7 text-[#6B6173] sm:text-base">You already have a business to run. We look after the website details that keep getting in the way—starting with the problem you need solved today.</p>
+            <p className="max-w-[360px] text-sm leading-6 text-[#52525B]">From one urgent fix to ongoing care, start with what your business needs.</p>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             {situations.map((item, index) => (
-              <motion.article
-                key={item.n}
-                initial={false}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.18 }}
-                transition={{ duration: 0.45, delay: reduceMotion ? 0 : index * 0.05 }}
-                className={`group relative flex min-h-[260px] flex-col justify-between overflow-hidden rounded-[22px] p-6 sm:min-h-[285px] sm:p-8 ${item.tint}`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className={`text-[10px] font-extrabold tracking-[0.14em] ${item.accent}`}>{item.label}</span>
-                  <span className="font-display text-3xl font-semibold tracking-[-0.06em] text-[#8D8198]/65">{item.n}</span>
+              <motion.article key={item.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.18 }} transition={{ duration: 0.4, delay: reduceMotion ? 0 : index * 0.04 }} className="group overflow-hidden rounded-[1.35rem] border border-[#E5E7EB] bg-white shadow-[0_8px_32px_rgba(30,24,18,0.045)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_44px_rgba(30,24,18,0.10)]">
+                <div className="relative h-44 overflow-hidden bg-[#F4F4F5] sm:h-56">
+                  <img
+                    src={[
+                      'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1000&q=85',
+                      'https://images.unsplash.com/photo-1557200134-90327ee9fafa?auto=format&fit=crop&w=1000&q=85',
+                      'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1000&q=85',
+                      'https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1000&q=85',
+                    ][index]}
+                    alt={[
+                      'Website development workspace',
+                      'Business email on a laptop',
+                      'A team collaborating on digital work',
+                      'A team working with technology',
+                    ][index]}
+                    className="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
+                    loading="lazy"
+                  />
+                  <span className="absolute left-4 top-4 rounded-md bg-white/95 px-3 py-1.5 text-[10px] font-extrabold tracking-[0.13em] text-[#5D2A86]">{item.label}</span>
                 </div>
-                <div className="relative z-10 mt-8 max-w-[500px]">
-                  <h3 className="font-display text-3xl font-semibold leading-[1.05] tracking-[-0.045em] text-[#2B2035] sm:text-[2.15rem]">{item.title}</h3>
-                  <p className="mt-3 max-w-[470px] text-sm leading-6 text-[#655A6D]">{item.copy}</p>
-                  <Link href={item.href} className={`mt-5 inline-flex items-center gap-2 text-xs font-extrabold ${item.accent}`}>{item.action}<ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-1 group-hover:-translate-y-1" /></Link>
+                <div className="flex min-h-[245px] flex-col justify-between p-5 sm:min-h-[260px] sm:p-7">
+                  <div className="flex items-center justify-end">
+                    <span className="font-display text-2xl font-semibold tracking-[-0.05em] text-[#5D2A86]">{item.n}</span>
+                  </div>
+                  <div className="mt-4">
+                  <h3 className="font-display text-2xl font-semibold leading-tight tracking-[-0.04em] text-[#17121D] sm:text-[1.8rem]">{item.title}</h3>
+                  <p className="mt-2 max-w-[470px] text-sm leading-6 text-[#52525B]">{item.copy}</p>
+                  <Button asChild className="mt-5 h-11 w-full rounded-md bg-[#5D2A86] px-7 py-3 text-sm font-bold text-white hover:bg-[#482069] sm:w-auto"><Link href={item.href}>{item.action}</Link></Button>
+                  </div>
                 </div>
-                <div className="pointer-events-none absolute -bottom-14 -right-10 h-40 w-40 rounded-full border-[22px] border-white/35 transition-transform duration-500 group-hover:scale-110" />
               </motion.article>
             ))}
           </div>
 
-          <div className="mt-8 flex flex-col gap-4 rounded-2xl border border-[#E9E1EF] bg-[#FBF9FD] p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-            <p className="max-w-2xl text-sm leading-6 text-[#655A6D]">Keep your current hosting if it works. A move or rebuild is only worth discussing when it genuinely helps.</p>
-            <Link href="/services#zero-downtime-migration" className="inline-flex shrink-0 items-center gap-2 text-xs font-extrabold text-[#5B2B7E]">Explore your options <ArrowUpRight className="h-4 w-4" /></Link>
+          <div className="mt-6 flex flex-col gap-3 border-t border-[#E5E7EB] pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="max-w-2xl text-sm leading-6 text-[#52525B]">If your current hosting works, you can keep it. We’ll only recommend a move when there’s a good reason.</p>
+            <Button asChild variant="outline" className="h-11 shrink-0 rounded-md border-[#5D2A86] px-7 py-3 text-sm font-bold text-[#5D2A86] hover:bg-[#F4F4F5]"><Link href="/services#zero-downtime-migration">Explore all services</Link></Button>
           </div>
         </div>
       </section>
 
-      <section id="how-it-works" className="scroll-mt-20 bg-[#321747] py-20 text-white sm:py-24">
+      <section id="how-it-works" className="scroll-mt-20 bg-[#F7F7F8] py-16 sm:py-20">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-12">
-          <div className="grid gap-6 lg:grid-cols-[1fr_0.7fr] lg:items-end">
+          <div className="flex flex-col gap-3 border-b border-[#E5E7EB] pb-7 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-[0.13em] text-[#D8B8EE]">Simple from the first conversation</p>
-              <h2 className="mt-4 max-w-[780px] font-display text-[clamp(2.8rem,5vw,4.8rem)] font-semibold leading-[1.02] tracking-[-0.055em]">A clear next step.<br /><span className="text-[#D9B8F0]">No technical maze.</span></h2>
+              <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#5D2A86]">How it works</p>
+              <h2 className="mt-3 font-display text-[clamp(2.2rem,4vw,3.5rem)] font-semibold leading-[1.02] tracking-[-0.05em] text-[#17121D]">Clear steps. No technical maze.</h2>
             </div>
-            <p className="max-w-[400px] text-sm leading-7 text-white/70 lg:justify-self-end">You stay in control. We explain what needs doing, agree the work and take responsibility for the parts you want us to handle.</p>
+            <p className="max-w-[340px] text-sm leading-6 text-[#52525B]">You stay in control. We explain the work before anything moves ahead.</p>
           </div>
-          <div className="mt-12 grid gap-4 md:grid-cols-3">
-            {[
-              { n: '01', title: 'Tell us what’s wrong', copy: 'Choose the issue and share what you know. No technical language needed.' },
-              { n: '02', title: 'Get a clear plan', copy: 'We review the situation, explain your options and agree the scope.' },
-              { n: '03', title: 'Get back to business', copy: 'We do the agreed work and keep you informed along the way.' },
-            ].map((step) => (
-              <motion.article key={step.n} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.25 }} transition={{ duration: 0.45 }} className="rounded-2xl border border-white/15 bg-white/[0.06] p-6 sm:p-7">
-                <span className="font-display text-4xl font-semibold text-[#D9B8F0]">{step.n}</span>
-                <h3 className="mt-5 font-display text-2xl font-semibold tracking-[-0.035em]">{step.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-white/65">{step.copy}</p>
-              </motion.article>
+          <div className="grid gap-6 pt-7 sm:grid-cols-3 sm:gap-8">
+            {steps.map((step) => (
+              <div key={step.n} className="flex gap-4">
+                <span className="font-display text-3xl font-semibold tracking-[-0.05em] text-[#5D2A86]">{step.n}</span>
+                <div>
+                  <h3 className="font-display text-lg font-semibold tracking-[-0.03em] text-[#17121D]">{step.title}</h3>
+                  <p className="mt-1 text-sm leading-6 text-[#52525B]">{step.copy}</p>
+                </div>
+              </div>
             ))}
           </div>
-        </div>
-      </section>
-
-      <section id="ai-websites" className="scroll-mt-20 overflow-hidden bg-[#F2EAF8] text-[#2B2035]">
-        <div className="mx-auto grid max-w-[1440px] lg:min-h-[430px] lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="flex flex-col justify-center px-5 py-16 sm:px-8 lg:px-12">
-            <p className="text-xs font-extrabold uppercase tracking-[0.13em] text-[#75469B]">For the AI-built generation</p>
-            <h2 className="mt-4 max-w-[680px] font-display text-[clamp(2.8rem,5vw,4.8rem)] font-semibold leading-[1.02] tracking-[-0.055em]">Built it with AI?<br /><span className="text-[#6D3AA0]">We’ll help you keep it great.</span></h2>
-            <p className="mt-5 max-w-[530px] text-sm leading-7 text-[#655A6D]">Keep the website you created. Bring in HostSuite when you need maintenance, improvements or a steady hand with the technical side. A rebuild is an option—not a condition of getting support.</p>
-            <Link href="/portal/website-builder" className="mt-7 inline-flex w-fit items-center gap-2 rounded-xl bg-[#4A1F6B] px-5 py-3.5 text-xs font-extrabold text-white transition-colors hover:bg-[#5D2A86]">Explore AI website creation <ArrowUpRight className="h-4 w-4" /></Link>
-          </div>
-          <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden bg-[#6B3A91] p-8 text-white lg:min-h-full">
-            <div className="absolute -right-12 -top-16 h-64 w-64 rounded-full border-[36px] border-white/10" />
-            <div className="absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-[#F3A98A]" />
-            <div className="relative max-w-[390px] rounded-2xl border border-white/25 bg-white/10 p-7 shadow-xl backdrop-blur-sm sm:p-9">
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/70">Your website. Your terms.</span>
-              <p className="mt-7 font-display text-4xl font-semibold leading-[1.02] tracking-[-0.05em] sm:text-5xl">Made by you.<br />Supported by us.</p>
-              <div className="mt-8 border-t border-white/25 pt-4 text-[10px] font-bold uppercase tracking-[0.13em] text-white/70">Build / Improve / Maintain</div>
-            </div>
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-6">
+            <p className="text-sm text-[#52525B]">Need ongoing support? See the available care plans.</p>
+            <Button asChild className="h-11 rounded-lg bg-[#5D2A86] px-5 text-sm font-bold text-white hover:bg-[#482069]"><Link href="/#pricing">View pricing</Link></Button>
           </div>
         </div>
       </section>

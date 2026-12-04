@@ -73,7 +73,7 @@ export async function createRecurringPaymentPlan(input: {
   name: string;
   amount: number;
   currency: string;
-  interval: 'monthly' | 'yearly';
+  interval: 'monthly' | 'quarterly' | 'yearly';
 }): Promise<string> {
   if (input.provider === 'paystack') {
     const secret = process.env.PAYSTACK_SECRET_KEY;
@@ -85,7 +85,7 @@ export async function createRecurringPaymentPlan(input: {
         name: `HostSuite ${input.name} (${input.interval})`,
         amount: Math.round(input.amount * 100),
         currency: input.currency,
-        interval: input.interval === 'yearly' ? 'annually' : 'monthly',
+        interval: input.interval === 'yearly' ? 'annually' : input.interval === 'quarterly' ? 'quarterly' : 'monthly',
         send_invoices: false,
         send_sms: false,
       }),
@@ -107,7 +107,7 @@ export async function createRecurringPaymentPlan(input: {
       name: `HostSuite ${input.name} (${input.interval})`,
       amount: input.amount,
       currency: input.currency,
-      interval: input.interval === 'yearly' ? 'yearly' : 'monthly',
+      interval: input.interval,
     }),
     cache: 'no-store',
   });

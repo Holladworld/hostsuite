@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getVerifiedAdmin } from '@/lib/supabase-server';
+import { getVerifiedAdmin } from '@/lib/supabase-auth';
 
 export const runtime = 'nodejs';
 

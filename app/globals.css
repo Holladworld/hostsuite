@@ -4,39 +4,50 @@
 
 @layer base {
   :root {
-    --background: 270 33% 99%;
-    --foreground: 266 35% 14%;
+    /* HostSuite brand: confident purple, black and white. */
+    --background: 0 0% 100%;
+    --foreground: 0 0% 7%;
     --card: 0 0% 100%;
-    --card-foreground: 266 35% 14%;
+    --card-foreground: 0 0% 7%;
     --popover: 0 0% 100%;
-    --popover-foreground: 266 35% 14%;
-    --primary: 273 54% 31%;
+    --popover-foreground: 0 0% 7%;
+    --primary: 277 52% 35%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 270 35% 94%;
-    --secondary-foreground: 270 42% 24%;
-    --muted: 270 24% 95%;
-    --muted-foreground: 265 12% 43%;
-    --accent: 274 52% 93%;
-    --accent-foreground: 274 52% 28%;
-    --destructive: 0 72% 51%;
+    --secondary: 0 0% 95%;
+    --secondary-foreground: 0 0% 10%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 38%;
+    --accent: 277 52% 35%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 82% 48%;
     --destructive-foreground: 0 0% 100%;
-    --success: 142 71% 35%;
-    --warning: 38 92% 45%;
-    --info: 199 89% 42%;
-    --border: 270 18% 89%;
-    --input: 270 18% 89%;
-    --ring: 273 54% 31%;
-    --chart-1: 273 54% 31%;
-    --chart-2: 286 44% 48%;
-    --chart-3: 142 71% 35%;
-    --chart-4: 38 92% 45%;
-    --chart-5: 199 89% 42%;
+    --success: 142 76% 30%;
+    --success-foreground: 0 0% 100%;
+    --warning: 46 100% 50%;
+    --warning-foreground: 0 0% 7%;
+    --info: 202 100% 42%;
+    --info-foreground: 0 0% 100%;
+    --border: 0 0% 86%;
+    --input: 0 0% 82%;
+    --ring: 277 52% 35%;
+    --chart-1: 277 52% 35%;
+    --chart-2: 0 0% 12%;
+    --chart-3: 142 76% 30%;
+    --chart-4: 46 100% 50%;
+    --chart-5: 202 100% 42%;
     --radius: 0.85rem;
   }
 }
 
 @layer base {
   * { @apply border-border; }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-dm-sans), Arial, sans-serif;
+    letter-spacing: -0.045em;
+  }
+  body, button, input, select, textarea {
+    font-family: var(--font-dm-sans), Arial, sans-serif;
+  }
   html, body { width: 100%; min-width: 0; }
   body {
     @apply bg-background text-foreground antialiased;
@@ -98,9 +109,8 @@
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: hsl(var(--muted)); }
-::-webkit-scrollbar-thumb { background: hsl(var(--primary) / 0.4); border-radius: 9999px; }
-::-webkit-scrollbar-thumb:hover { background: hsl(var(--primary) / 0.6); }
-
+::-webkit-scrollbar-thumb { background: hsl(var(--primary)); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: hsl(var(--primary) / 0.85); }
 
 /* Responsive safety rails shared by public, portal and admin screens. */
 @layer base {
@@ -123,15 +133,17 @@
   .font-mono-data { overflow-wrap: anywhere; }
 }
 
-
 @media (max-width: 639px) {
   main h1 {
     font-size: clamp(1.75rem, 7.5vw, 2.25rem) !important;
     line-height: 1.12 !important;
     letter-spacing: -0.04em;
   }
-  main h2 {
-    overflow-wrap: anywhere;
-  }
+  main h2 { overflow-wrap: anywhere; }
   main > div, main > section { min-width: 0; }
+}
+
+/* Keep headings at the same strong weight as the HostSuite wordmark. */
+@layer base {
+  h1, h2, h3, h4, h5, h6 { font-weight: 700 !important; }
 }

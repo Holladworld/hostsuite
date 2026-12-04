@@ -24,23 +24,23 @@ CREATE POLICY "public_read_hostsuite_assets" ON storage.objects
   TO anon, authenticated
   USING (bucket_id = 'hostsuite-assets');
 
--- Authenticated upload: any signed-in user can upload (admin gate is in the app)
+-- Uploads are restricted to authenticated HostSuite administrators.
 DROP POLICY IF EXISTS "auth_upload_hostsuite_assets" ON storage.objects;
 CREATE POLICY "auth_upload_hostsuite_assets" ON storage.objects
   FOR INSERT
   TO authenticated
-  WITH CHECK (bucket_id = 'hostsuite-assets');
+  WITH CHECK (bucket_id = 'hostsuite-assets' AND public.is_admin());
 
--- Authenticated update/delete
+-- Only administrators may replace or remove assets.
 DROP POLICY IF EXISTS "auth_update_hostsuite_assets" ON storage.objects;
 CREATE POLICY "auth_update_hostsuite_assets" ON storage.objects
   FOR UPDATE
   TO authenticated
-  USING (bucket_id = 'hostsuite-assets')
-  WITH CHECK (bucket_id = 'hostsuite-assets');
+  USING (bucket_id = 'hostsuite-assets' AND public.is_admin())
+  WITH CHECK (bucket_id = 'hostsuite-assets' AND public.is_admin());
 
 DROP POLICY IF EXISTS "auth_delete_hostsuite_assets" ON storage.objects;
 CREATE POLICY "auth_delete_hostsuite_assets" ON storage.objects
   FOR DELETE
   TO authenticated
-  USING (bucket_id = 'hostsuite-assets');
+  USING (bucket_id = 'hostsuite-assets' AND public.is_admin());

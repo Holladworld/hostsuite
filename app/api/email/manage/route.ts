@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getHostingProvider } from '@/lib/providers';
 
@@ -9,14 +9,8 @@ export const dynamic = 'force-dynamic';
 type Action = 'webmail' | 'create-mailbox';
 
 async function getAuthenticatedUser(request: Request) {
-  const authorization = request.headers.get('authorization');
-  const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!token || !url || !anonKey) return null;
-  const supabase = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-  const { data } = await supabase.auth.getUser(token);
-  return data.user ?? null;
+  const authenticated = await getVerifiedUser(request);
+  return authenticated?.user ?? null;
 }
 
 async function getEmailInstance(id: string, userId: string) {

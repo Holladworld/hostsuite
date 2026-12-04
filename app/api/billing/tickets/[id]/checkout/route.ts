@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getVerifiedUser } from '@/lib/supabase-server';
+import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getPaymentProvider } from '@/lib/payments/providers';
 
@@ -11,7 +11,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ticketId)) {
       return NextResponse.json({ error: 'Invalid ticket reference.' }, { status: 400 });
     }
-    const user = await getVerifiedUser(request);
+    const authenticated = await getVerifiedUser(request);
+    const user = authenticated?.user;
     if (!user?.email) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
     const admin = createAdminSupabaseClient();
@@ -33,7 +34,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
 
     const { data: existing, error: existingError } = await admin.from('billing_orders')
-      .select('id,status,currency,total,provider,provider_reference,metadata')
+      .select('id,status,currency,total,provider,provider_reference,payment_authorization_url,metadata')
       .eq('user_id', user.id)
       .contains('metadata', { source: 'ticket_quote', ticket_quote_revision_id: quote.id })
       .maybeSingle();
@@ -67,8 +68,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         throw createOrderError ?? new Error('Could not create the quote order.');
       }
       const { data: created, error: createdOrderFetchError } = await admin.from('billing_orders')
-        .select('id,status,currency,total,provider,provider_reference,metadata').eq('id', createdOrderId).single();
+        .select('id,status,currency,total,provider,provider_reference,payment_authorization_url,metadata').eq('id', createdOrderId).single();
       if (createdOrderFetchError) throw createdOrderFetchError;
+      if (!created) throw new Error('Created quote order could not be loaded.');
       order = created;
     }
     const { data: invoice } = await admin.from('billing_invoices')
@@ -78,7 +80,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (Number(order.total) !== Number(quote.amount) || order.currency !== quote.currency) {
       return NextResponse.json({ error: 'The saved payment order does not match the current approved quote. Contact HostSuite.' }, { status: 409 });
     }
-    const savedAuthorizationUrl = typeof order.metadata?.authorization_url === 'string' ? order.metadata.authorization_url : '';
+    const savedAuthorizationUrl = typeof order.payment_authorization_url === 'string' ? order.payment_authorization_url : '';
     if (savedAuthorizationUrl) {
       return NextResponse.json({ authorizationUrl: savedAuthorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber });
     }
@@ -97,7 +99,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return NextResponse.json({ error: 'This quote changed while checkout was starting. Refresh the ticket and use the latest amount.' }, { status: 409 });
     }
     const { error: metadataError } = await admin.from('billing_orders').update({
-      metadata: { ...((order.metadata ?? {}) as Record<string, unknown>), authorization_url: payment.authorizationUrl, checkout_initialized_at: new Date().toISOString() },
+      payment_authorization_url: payment.authorizationUrl, payment_initialized_at: new Date().toISOString(),
     }).eq('id', order.id).eq('status', 'pending');
     if (metadataError) throw metadataError;
     await admin.from('support_tickets').update({ billing_order_id: order.id }).eq('id', ticket.id).eq('current_quote_revision_id', quote.id);

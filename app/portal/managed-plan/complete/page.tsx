@@ -45,7 +45,7 @@ function ManagedPlanComplete() {
       setResult(data as PaymentStatus);
     } catch (err) { setError(err instanceof Error ? err.message : 'We could not check the payment yet.'); }
     finally { setChecking(false); }
-  }, [session?.access_token, reference]);
+  }, [session, reference]);
 
   useEffect(() => {
     if (!loading && !user) router.replace(`/portal?next=${encodeURIComponent('/portal/managed-plan/complete?reference=' + reference)}`);
@@ -60,7 +60,7 @@ function ManagedPlanComplete() {
       {paid ? <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" /> : failed ? <XCircle className="mx-auto h-12 w-12 text-red-600" /> : <Clock3 className="mx-auto h-12 w-12 text-[#93634D]" />}
       <p className="mt-5 font-mono-data text-[10px] uppercase tracking-[0.2em] text-[#93634D]">HostSuite payment update</p>
       <h1 className="mt-3 font-display text-3xl">{paid ? 'Your care plan is active.' : failed ? 'Payment was not completed.' : 'We are confirming your payment.'}</h1>
-      {paid && result && <><p className="mt-3 text-sm leading-7 text-[#71657B]">{result.planName} · {result.interval === 'yearly' ? 'Annual' : 'Monthly'} term · {formatNaira(result.amount)}</p><p className="mt-4 text-sm leading-6 text-[#71657B]">{result.subscription?.auto_renew ? 'Automatic renewal is active. Your selected payment method will be charged again at the end of each paid period until you cancel.' : 'Automatic renewal is off. This payment covers one service period only.'} You can manage renewal from your billing dashboard.</p>{paidThrough && <p className="mt-3 text-xs text-[#8A7E93]">Paid-through date: {new Date(paidThrough).toLocaleDateString()}</p>}</>}
+      {paid && result && <><p className="mt-3 text-sm leading-7 text-[#71657B]">{result.planName} · {result.interval === 'yearly' ? 'Annual' : result.interval === 'quarterly' ? 'Quarterly' : 'Monthly'} term · {formatNaira(result.amount)}</p><p className="mt-4 text-sm leading-6 text-[#71657B]">{result.subscription?.auto_renew ? 'Automatic renewal is active. Your selected payment method will be charged again at the end of each paid period until you cancel.' : 'Automatic renewal is off. This payment covers one service period only.'} You can manage renewal from your billing dashboard.</p>{paidThrough && <p className="mt-3 text-xs text-[#8A7E93]">Paid-through date: {new Date(paidThrough).toLocaleDateString()}</p>}</>}
       {!paid && !failed && <p className="mt-3 text-sm leading-7 text-[#71657B]">The payment provider has returned you to HostSuite. It can take a short time for the verified payment notification to arrive. Do not pay again while this check is pending.</p>}
       {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
       {!paid && !failed && <Button onClick={() => void checkStatus()} disabled={checking} variant="outline" className="mt-6">{checking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />} Check payment status</Button>}

@@ -69,16 +69,16 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     const contact = contactConfig(config);
     const ns1 = process.env.WHOGOHOST_DEFAULT_NS1?.trim();
     const ns2 = process.env.WHOGOHOST_DEFAULT_NS2?.trim();
-    if (!domain || !contact || (provider.name !== 'mock' && (!ns1 || !ns2))) {
+    if (!domain || !contact || !ns1 || !ns2) {
       return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Domain registration requires the requested domain, complete registrant details, and two configured provider nameservers.' };
     }
-    // Availability can change between checkout and fulfilment. Recheck at the registrar boundary.
+    // Recheck at fulfilment: a domain can become unavailable after checkout.
     const availability = await provider.searchDomain(domain);
     if (!availability.ok) return failure(availability);
     if (!availability.data.available) {
       return { ok: false, status: 'provisioning_failed', code: 'DOMAIN_NO_LONGER_AVAILABLE', message: 'The domain is no longer available. HostSuite must contact the customer about alternatives or a refund.' };
     }
-    const result = await provider.registerDomain({ domain, regperiod: 1, nameservers: [ns1 ?? 'ns1.example.invalid', ns2 ?? 'ns2.example.invalid'], contacts: { registrant: contact, admin: contact, tech: contact, billing: contact } });
+    const result = await provider.registerDomain({ domain, regperiod: 1, nameservers: [ns1, ns2], contacts: { registrant: contact, admin: contact, tech: contact, billing: contact } });
     if (!result.ok) return failure(result);
     return { ok: true, status: 'active', providerResourceId: result.data.externalId };
   }
@@ -124,12 +124,12 @@ export async function provisionServiceInstance(serviceInstanceId: string): Promi
     .maybeSingle();
   if (fetchError) throw fetchError;
   if (!instance) return { ok: false, status: 'provisioning_failed', code: 'NOT_FOUND', message: 'Service instance not found.' };
-  if (instance.status !== 'active' && instance.status !== 'paid' && instance.status !== 'provisioning_failed') return { ok: false, status: 'provisioning_failed', code: 'INVALID_STATE', message: `Service is ${instance.status} and cannot be provisioned.` };
 
-  // Defence in depth: never trust the service-instance status by itself.
-  // Reconfirm its immutable order and order-item relationship before contacting a supplier.
+  // Revalidate the immutable paid-order snapshot before contacting the registrar
+  // or hosting provider. The atomic begin_service_provisioning RPC below still
+  // owns the concurrency claim and attempt counter.
   const { data: order, error: orderError } = await admin.from('billing_orders')
-    .select('id,user_id,status,total,currency,provider,provider_reference')
+    .select('id,user_id,status,subtotal,total,discount_total,credit_total,tax_total,payment_fee_total')
     .eq('id', instance.order_id).maybeSingle();
   if (orderError) throw orderError;
   if (!order || order.status !== 'paid' || order.user_id !== instance.user_id) {
@@ -137,21 +137,27 @@ export async function provisionServiceInstance(serviceInstanceId: string): Promi
   }
 
   const { data: orderItem, error: itemError } = await admin.from('billing_order_items')
-    .select('id,order_id,product_id,product_name,quantity,unit_price,total')
+    .select('id,order_id,product_id,quantity,unit_price,total')
     .eq('id', instance.order_item_id).maybeSingle();
   if (itemError) throw itemError;
   if (!orderItem || orderItem.order_id !== order.id || orderItem.product_id !== instance.product_id
-    || Number(orderItem.quantity) !== 1
-    || Number(orderItem.total) !== Number(orderItem.unit_price)) {
-    return { ok: false, status: 'provisioning_failed', code: 'ORDER_ITEM_MISMATCH', message: 'The service does not match a valid single-quantity order item.' };
+    || Number(orderItem.quantity) <= 0
+    || Math.round(Number(orderItem.total) * 100) !== Math.round(Number(orderItem.unit_price) * Number(orderItem.quantity) * 100)) {
+    return { ok: false, status: 'provisioning_failed', code: 'ORDER_ITEM_MISMATCH', message: 'The service does not match a valid order-item snapshot.' };
   }
 
   const { data: orderItems, error: orderItemsError } = await admin.from('billing_order_items')
     .select('total').eq('order_id', order.id);
   if (orderItemsError) throw orderItemsError;
-  const itemTotal = (orderItems ?? []).reduce((sum, item) => sum + Number(item.total), 0);
-  if (Math.round(itemTotal * 100) !== Math.round(Number(order.total) * 100)) {
-    return { ok: false, status: 'provisioning_failed', code: 'ORDER_TOTAL_MISMATCH', message: 'The paid order total does not match its item snapshot.' };
+  const itemSubtotal = (orderItems ?? []).reduce((sum, item) => sum + Number(item.total), 0);
+  if (Math.round(itemSubtotal * 100) !== Math.round(Number(order.subtotal) * 100)) {
+    return { ok: false, status: 'provisioning_failed', code: 'ORDER_SUBTOTAL_MISMATCH', message: 'The paid order subtotal does not match its immutable item snapshots.' };
+  }
+
+  const expectedTotal = Number(order.subtotal) - Number(order.discount_total ?? 0)
+    - Number(order.credit_total ?? 0) + Number(order.tax_total ?? 0) + Number(order.payment_fee_total ?? 0);
+  if (Math.round(expectedTotal * 100) !== Math.round(Number(order.total) * 100)) {
+    return { ok: false, status: 'provisioning_failed', code: 'ORDER_TOTAL_MISMATCH', message: 'The paid order total does not match its recorded adjustments.' };
   }
 
   const { data: product, error: productError } = await admin.from('billing_products')
@@ -160,30 +166,71 @@ export async function provisionServiceInstance(serviceInstanceId: string): Promi
   if (!product || product.product_type !== instance.service_type) {
     return { ok: false, status: 'provisioning_failed', code: 'PRODUCT_TYPE_MISMATCH', message: 'The service type does not match its catalogue product.' };
   }
-  if (instance.status === 'active') {
-    return { ok: true, status: 'active', providerResourceId: instance.provider_resource_id ?? undefined };
-  }
+
+  if (instance.status === 'active') return { ok: true, status: 'active', providerResourceId: instance.provider_resource_id ?? undefined };
+  if (instance.status !== 'paid' && instance.status !== 'provisioning_failed') return { ok: false, status: 'provisioning_failed', code: 'INVALID_STATE', message: `Service is ${instance.status} and cannot be provisioned.` };
 
   const { data: attemptNo, error: beginError } = await admin.rpc('begin_service_provisioning', { p_service_instance_id: serviceInstanceId });
   if (beginError) throw beginError;
   if (attemptNo === null) return { ok: false, status: 'provisioning_failed', code: 'BUSY', message: 'Provisioning is already in progress or the service is not ready.' };
 
+  let providerCompleted = false;
   try {
     const outcome = await provisionOne(instance as ServiceInstance);
     const now = new Date().toISOString();
     if (!outcome.ok) {
-      await admin.from('service_instances').update({ status: 'provisioning_failed', last_error: `${outcome.code}: ${outcome.message}` }).eq('id', serviceInstanceId);
-      await admin.from('provisioning_attempts').update({ status: 'failed', error_code: outcome.code, error_message: outcome.message, finished_at: now }).eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+      const { error: instanceUpdateError } = await admin.from('service_instances')
+        .update({ status: 'provisioning_failed', last_error: `${outcome.code}: ${outcome.message}` })
+        .eq('id', serviceInstanceId);
+      if (instanceUpdateError) throw instanceUpdateError;
+      const { error: attemptUpdateError } = await admin.from('provisioning_attempts')
+        .update({ status: 'failed', error_code: outcome.code, error_message: outcome.message, finished_at: now })
+        .eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+      if (attemptUpdateError) throw attemptUpdateError;
       return outcome;
     }
-    await admin.from('service_instances').update({ status: 'active', provider_resource_id: outcome.providerResourceId ?? null, control_panel_url: outcome.controlPanelUrl ?? null, provider_status: 'active', last_error: null, provisioned_at: now }).eq('id', serviceInstanceId);
-    await admin.from('provisioning_attempts').update({ status: 'succeeded', finished_at: now }).eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+
+    providerCompleted = true;
+    const { error: instanceUpdateError } = await admin.from('service_instances')
+      .update({
+        status: 'active',
+        provider_resource_id: outcome.providerResourceId ?? null,
+        control_panel_url: outcome.controlPanelUrl ?? null,
+        provider_status: 'active',
+        last_error: null,
+        provisioned_at: now,
+      })
+      .eq('id', serviceInstanceId);
+    if (instanceUpdateError) {
+      console.error('Provider completed but HostSuite could not persist the service resource', instanceUpdateError);
+      return { ok: false, status: 'provisioning_failed', code: 'RECONCILIATION_REQUIRED', message: 'The provider may have completed this service, but HostSuite could not save its resource details. Manual reconciliation is required before retrying.' };
+    }
+
+    const { error: attemptUpdateError } = await admin.from('provisioning_attempts')
+      .update({ status: 'succeeded', finished_at: now })
+      .eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+    if (attemptUpdateError) {
+      console.error('Service is active but its provisioning attempt record could not be completed', attemptUpdateError);
+      return { ok: false, status: 'provisioning_failed', code: 'RECONCILIATION_REQUIRED', message: 'The provider service is active, but its attempt record needs reconciliation.' };
+    }
     return outcome;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unexpected provisioning error.';
-    const now = new Date().toISOString();
-    await admin.from('service_instances').update({ status: 'provisioning_failed', last_error: `PROVIDER_ERROR: ${message}` }).eq('id', serviceInstanceId);
-    await admin.from('provisioning_attempts').update({ status: 'failed', error_code: 'PROVIDER_ERROR', error_message: message, finished_at: now }).eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
-    return { ok: false, status: 'provisioning_failed', code: 'PROVIDER_ERROR', message };
+    if (providerCompleted) {
+      console.error('Provider succeeded but local fulfilment persistence needs reconciliation', error);
+      return { ok: false, status: 'provisioning_failed', code: 'RECONCILIATION_REQUIRED', message: 'The provider may have completed this service. HostSuite has paused automatic retries to prevent duplicate provisioning; manual reconciliation is required.' };
+    }
+
+    // A thrown network/provider error has an unknown external outcome. Keep the
+    // instance in "provisioning" so a retry cannot accidentally buy/register it twice.
+    const { error: stateError } = await admin.from('service_instances')
+      .update({ status: 'provisioning', last_error: `PROVIDER_OUTCOME_UNKNOWN: ${message}` })
+      .eq('id', serviceInstanceId);
+    if (stateError) console.error('Unable to record unknown provider outcome', stateError);
+    const { error: attemptError } = await admin.from('provisioning_attempts')
+      .update({ error_code: 'PROVIDER_OUTCOME_UNKNOWN', error_message: message, finished_at: null })
+      .eq('service_instance_id', serviceInstanceId).eq('attempt_no', attemptNo);
+    if (attemptError) console.error('Unable to record unknown provisioning attempt', attemptError);
+    return { ok: false, status: 'provisioning_failed', code: 'PROVIDER_OUTCOME_UNKNOWN', message: 'The provider response was inconclusive. Automatic retries are paused to prevent duplicate provisioning; manual reconciliation is required.' };
   }
 }
