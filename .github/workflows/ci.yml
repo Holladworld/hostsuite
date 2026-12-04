@@ -5,6 +5,7 @@ on:
     branches:
       - chore/next-cloudflare-upgrade
       - main
+      - staging
       - 'reconcile/**'
   pull_request:
     branches:
