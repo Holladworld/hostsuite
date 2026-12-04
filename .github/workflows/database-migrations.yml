@@ -9,6 +9,7 @@ on:
       - '.github/workflows/database-migrations.yml'
   push:
     branches:
+      - staging
       - 'reconcile/**'
     paths:
       - 'supabase/**'
