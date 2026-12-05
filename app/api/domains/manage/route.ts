@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getHostingProvider } from '@/lib/providers';
+import { getProviderByName } from '@/lib/providers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     if (!instance) return NextResponse.json({ error: 'Domain service not found.' }, { status: 404 });
     const configuration = (instance.configuration ?? {}) as Record<string, unknown>;
     const domain = typeof configuration.domain === 'string' && configuration.domain.trim() ? configuration.domain.trim().toLowerCase() : instance.service_name;
-    const provider = getHostingProvider();
+    const provider = getProviderByName(instance.provider);
     const result = action === 'nameservers'
       ? await provider.getDomainNameservers(domain)
       : action === 'epp'
