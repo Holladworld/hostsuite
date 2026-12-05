@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     if (!instance) return NextResponse.json({ error: 'Domain service not found.' }, { status: 404 });
     const configuration = (instance.configuration ?? {}) as Record<string, unknown>;
     const domain = typeof configuration.domain === 'string' && configuration.domain.trim() ? configuration.domain.trim().toLowerCase() : instance.service_name;
-    const provider = getHostingProvider();
+    const provider = getProviderByName(instance.provider);
     const result = body.action === 'nameservers'
       ? await provider.updateDomainNameservers(domain, Array.isArray(body.nameservers) ? body.nameservers.map((value) => value.trim()).filter(Boolean) : [])
       : await provider.updateDomainLock(domain, body.locked === true);
