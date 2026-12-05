@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { getHostingProvider } from '../providers';
-import { getHostingProviderStatus } from '../providers/registry';
+import { getProviderByName } from '../providers';
+import { getProviderStatus } from '../providers/registry';
 import type { ProviderCapability } from '../providers/types';
 
 const domainSchema = z.string().trim().toLowerCase().min(4).max(253).regex(
@@ -141,8 +141,21 @@ export function getCanonicalAppUrl(path: string): string {
 }
 
 /** Verify domain availability server-side before creating a payable order. */
-export async function verifyDomainAvailability(domain: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const provider = getHostingProvider();
+export function getProductProviderName(productType: string, rawMetadata: unknown): string {
+  const metadata = rawMetadata && typeof rawMetadata === 'object'
+    ? rawMetadata as Record<string, unknown>
+    : {};
+  const key = productType === 'domain' ? 'domainProvider'
+    : productType === 'hosting' ? 'hostingProvider'
+    : productType === 'email' ? 'emailProvider'
+    : null;
+  const selected = key && typeof metadata[key] === 'string' ? (metadata[key] as string).trim().toLowerCase() : '';
+  if (selected) return selected;
+  return productType === 'domain' ? 'whogohost' : 'unconfigured';
+}
+
+export async function verifyDomainAvailability(domain: string, providerName = 'whogohost'): Promise<{ ok: true } | { ok: false; error: string }> {
+  const provider = getProviderByName(providerName);
   const result = await provider.searchDomain(domain);
   if (!result.ok) return { ok: false, error: result.message };
   if (!result.data.available) return { ok: false, error: 'This domain is no longer available. Search for another domain before continuing.' };
@@ -150,7 +163,7 @@ export async function verifyDomainAvailability(domain: string): Promise<{ ok: tr
 }
 
 /** Return a customer-safe reason when the configured supplier cannot fulfil this product. */
-export function getCheckoutProviderBlock(productType: string): string | null {
+export function getCheckoutProviderBlock(productType: string, providerName = getProductProviderName(productType, null)): string | null {
   const requirements: Record<string, ProviderCapability[]> = {
     domain: ['domain.register', 'domain.search'],
     hosting: ['hosting.provision'],
@@ -160,15 +173,21 @@ export function getCheckoutProviderBlock(productType: string): string | null {
   const required = requirements[productType];
   if (!required) return 'This product does not yet have a verified online fulfilment workflow. Please contact HostSuite for assistance.';
 
-  const status = getHostingProviderStatus();
+  const status = getProviderStatus(providerName);
   if (status.mode === 'unconfigured') return 'This service is not available for online purchase yet. Please contact HostSuite for assistance.';
   if (status.mode === 'mock' && process.env.NODE_ENV === 'production') return 'This service is not available for online purchase yet.';
   if (required.some((capability) => !status.supportedCapabilities.includes(capability)
     || !status.configurationSatisfiedCapabilities.includes(capability))) {
     return 'The configured supplier cannot currently fulfil this service online. Please contact HostSuite for assistance.';
   }
-  if (productType === 'domain' && status.mode === 'live' && (!process.env.WHOGOHOST_DEFAULT_NS1?.trim() || !process.env.WHOGOHOST_DEFAULT_NS2?.trim())) {
-    return 'Domain registration is temporarily unavailable while supplier nameservers are configured.';
+  if (productType === 'domain' && status.mode === 'live') {
+    const prefix = providerName.toUpperCase().replace(/[^A-Z0-9]/g, '_');
+    const legacyWhoGoHost = providerName === 'whogohost' || providerName === 'go54';
+    const ns1 = process.env[`${prefix}_DEFAULT_NS1]?.trim()
+      || (legacyWhoGoHost ? process.env.WHOGOHOST_DEFAULT_NS1?.trim() : '');
+    const ns2 = process.env[`${prefix}_DEFAULT_NS2]?.trim()
+      || (legacyWhoGoHost ? process.env.WHOGOHOST_DEFAULT_NS2?.trim() : '');
+    if (!ns1 || !ns2) return 'Domain registration is temporarily unavailable while supplier nameservers are configured.';
   }
   return null;
 }
