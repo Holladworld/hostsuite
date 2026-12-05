@@ -10,8 +10,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const providerName = process.env.DOMAIN_PROVIDER?.trim() || 'whogohost';
-    const result = await getProviderByName(providerName).searchDomain(domain);
+    const result = await getProviderByName('whogohost').searchDomain(domain);
     if (!result.ok) return NextResponse.json({ error: result.message, code: result.code }, { status: result.code === 'NOT_CONFIGURED' ? 503 : 502 });
     return NextResponse.json({ domain, available: result.data.available });
   } catch (error) {
