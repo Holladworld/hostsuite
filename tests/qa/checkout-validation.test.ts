@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCheckoutProviderBlock, validateCheckoutItemConfiguration } from '../../lib/billing/checkout-validation';
+import { getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration } from '../../lib/billing/checkout-validation';
 
 describe('HostSuite checkout input validation', () => {
   it('rejects fractional and unbounded quantities', () => {
@@ -75,6 +75,13 @@ describe('HostSuite checkout input validation', () => {
       domain: 'example.com',
       emailAddresses: ['admin@example.com'],
     })).toMatchObject({ ok: true });
+  });
+
+  it('resolves providers independently from each product category', () => {
+    expect(getProductProviderName('domain', { domainProvider: 'whoGoHost' })).toBe('whogohost');
+    expect(getProductProviderName('hosting', { hostingProvider: 'truehost' })).toBe('truehost');
+    expect(getProductProviderName('email', null)).toBe('unconfigured');
+    expect(getCheckoutProviderBlock('hosting', 'truehost')).toContain('not available for online purchase');
   });
 
   it('blocks product categories without a verified online fulfilment workflow', () => {
