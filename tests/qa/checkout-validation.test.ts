@@ -81,6 +81,7 @@ describe('HostSuite checkout input validation', () => {
     expect(getProductProviderName('domain', { domainProvider: 'whoGoHost' })).toBe('whogohost');
     expect(getProductProviderName('hosting', { hostingProvider: 'truehost' })).toBe('truehost');
     expect(getProductProviderName('email', null)).toBe('unconfigured');
+    expect(getProductProviderName('hosting', { hostingProvider: 'unknown-vendor' })).toBe('unconfigured');
     expect(getCheckoutProviderBlock('hosting', 'truehost')).toContain('not available for online purchase');
   });
 
