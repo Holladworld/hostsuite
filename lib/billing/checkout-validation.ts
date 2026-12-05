@@ -187,9 +187,9 @@ export function getCheckoutProviderBlock(productType: string, providerName = get
   if (productType === 'domain' && status.mode === 'live') {
     const prefix = providerName.toUpperCase().replace(/[^A-Z0-9]/g, '_');
     const legacyWhoGoHost = providerName === 'whogohost' || providerName === 'go54';
-    const ns1 = process.env[`${prefix}_DEFAULT_NS1]?.trim()
+    const ns1 = process.env[`${prefix}_DEFAULT_NS1`]?.trim()
       || (legacyWhoGoHost ? process.env.WHOGOHOST_DEFAULT_NS1?.trim() : '');
-    const ns2 = process.env[`${prefix}_DEFAULT_NS2]?.trim()
+    const ns2 = process.env[`${prefix}_DEFAULT_NS2`]?.trim()
       || (legacyWhoGoHost ? process.env.WHOGOHOST_DEFAULT_NS2?.trim() : '');
     if (!ns1 || !ns2) return 'Domain registration is temporarily unavailable while supplier nameservers are configured.';
   }
