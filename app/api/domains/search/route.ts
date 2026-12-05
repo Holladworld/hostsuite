@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getHostingProvider } from '@/lib/providers';
+import { getProviderByName } from '@/lib/providers';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +10,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await getHostingProvider().searchDomain(domain);
+    const providerName = process.env.DOMAIN_PROVIDER?.trim() || 'whogohost';
+    const result = await getProviderByName(providerName).searchDomain(domain);
     if (!result.ok) return NextResponse.json({ error: result.message, code: result.code }, { status: result.code === 'NOT_CONFIGURED' ? 503 : 502 });
     return NextResponse.json({ domain, available: result.data.available });
   } catch (error) {
