@@ -1,5 +1,5 @@
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getHostingProvider } from '@/lib/providers';
+import { getProviderByName } from '@/lib/providers';
 import type { DomainContact, ProviderResult } from '@/lib/providers/types';
 
 type ServiceInstance = {
@@ -56,7 +56,7 @@ function contactConfig(config: Record<string, unknown>): DomainContact | null {
 }
 
 async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome> {
-  const provider = getHostingProvider();
+  const provider = getProviderByName(instance.provider);
   const config = instance.configuration ?? {};
   const admin = createAdminSupabaseClient();
   const { data: product, error: productError } = instance.product_id
