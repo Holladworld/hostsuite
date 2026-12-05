@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getCheckoutProviderBlock } from '@/lib/billing/checkout-validation';
+import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
 
 const serviceSchema = z.enum(['domain', 'hosting', 'email', 'website']);
 
@@ -9,23 +9,33 @@ export async function GET(request: Request) {
   const parsed = serviceSchema.safeParse(new URL(request.url).searchParams.get('service'));
   if (!parsed.success) return NextResponse.json({ error: 'Choose a valid service category.' }, { status: 400 });
 
-  const availabilityMessage = getCheckoutProviderBlock(parsed.data);
-  if (availabilityMessage) {
-    return NextResponse.json({ products: [], availabilityMessage }, {
-      headers: { 'Cache-Control': 'no-store' },
-    });
-  }
-
   try {
     const admin = createAdminSupabaseClient();
     const { data, error } = await admin.from('billing_products')
-      .select('id,name,description,product_type,billing_mode,currency,price,interval')
+      .select('id,name,description,product_type,billing_mode,currency,price,interval,metadata')
       .eq('active', true)
       .eq('product_type', parsed.data)
       .eq('billing_mode', 'one_time')
       .order('price', { ascending: true });
     if (error) throw error;
-    return NextResponse.json({ products: data ?? [], availabilityMessage: null }, {
+
+    const products = data ?? [];
+    const available = products.filter((product) => {
+      const providerName = getProductProviderName(parsed.data, product.metadata);
+      return getCheckoutProviderBlock(parsed.data, providerName) === null;
+    });
+    const blockedProduct = products.find((product) => {
+      const providerName = getProductProviderName(parsed.data, product.metadata);
+      return getCheckoutProviderBlock(parsed.data, providerName) !== null;
+    });
+    const availabilityMessage = available.length > 0 || !blockedProduct
+      ? null
+      : getCheckoutProviderBlock(parsed.data, getProductProviderName(parsed.data, blockedProduct.metadata));
+
+    return NextResponse.json({
+      products: available.map(({ metadata: _metadata, ...product }) => product),
+      availabilityMessage,
+    }, {
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch (error) {
