@@ -1,10 +1,12 @@
 import { mockProvider } from './mock';
+import { truehostProvider } from './truehost';
 import { unconfiguredProvider } from './unconfigured';
 import { whogohostProvider } from './whogohost';
 import type { HostingProvider } from './types';
 
 const providers: Record<string, HostingProvider> = {
   mock: mockProvider,
+  truehost: truehostProvider,
   whogohost: whogohostProvider,
   go54: whogohostProvider,
   unconfigured: unconfiguredProvider,
