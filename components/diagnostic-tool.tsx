@@ -67,7 +67,8 @@ export function DiagnosticTool({ standalone = false }: { standalone?: boolean })
 
   const [domain, setDomain] = useState('');
   const [description, setDescription] = useState('');
-  const [email, setEmail] = useState('');
+  const [businessEmail, setBusinessEmail] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
@@ -125,7 +126,7 @@ export function DiagnosticTool({ standalone = false }: { standalone?: boolean })
   }
 
   async function submit() {
-    if (!email && !whatsapp) {
+    if (!contactEmail && !businessEmail && !whatsapp) {
       toast.error('Add your email or WhatsApp so we can reach you.');
       return;
     }
@@ -139,7 +140,9 @@ export function DiagnosticTool({ standalone = false }: { standalone?: boolean })
       company_name: company,
       domain_url: domain,
       description,
-      email,
+      business_email: businessEmail,
+      contact_email: contactEmail,
+      email: contactEmail || businessEmail,
       whatsapp,
       estimated_tier: estimate.tier,
       estimated_cost_min: estimate.costMin,
@@ -177,7 +180,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
 *Est. Cost:* ${estimate.requiresAssessment ? "To be confirmed after review" : formatNairaRange(estimate.costMin, estimate.costMax)}
 *Est. Turnaround:* ${formatTurnaround(estimate.turnaround)}
 
-*Email:* ${email || '—'}
+*Business email:* ${businessEmail || '—'}\n*Contact email:* ${contactEmail || businessEmail || '—'}
 *WhatsApp:* ${whatsapp || '—'}`;
 
       window.open(waLink(waText), '_blank', 'noopener,noreferrer');
@@ -200,7 +203,8 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
     setCompany('');
     setDomain('');
     setDescription('');
-    setEmail('');
+    setBusinessEmail('');
+    setContactEmail('');
     setWhatsapp('');
     setDone(false);
   }
@@ -481,18 +485,20 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label htmlFor="diag-email">Corporate Email</Label>
+                    <Label htmlFor="diag-business-email">Business email</Label>
                     <div className="relative">
                       <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
-                      <Input
-                        id="diag-email"
-                        type="email"
-                        placeholder="you@company.com.ng"
-                        className="pl-9"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                      />
+                      <Input id="diag-business-email" type="email" placeholder="info@company.com.ng" className="pl-9" value={businessEmail} onChange={(e) => setBusinessEmail(e.target.value)} />
                     </div>
+                    <p className="text-xs text-[#71717A]">The email address associated with your website or business.</p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="diag-contact-email">Contact email</Label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
+                      <Input id="diag-contact-email" type="email" placeholder="you@example.com" className="pl-9" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
+                    </div>
+                    <p className="text-xs text-[#71717A]">Where we can reach you with feedback and service updates. This can be the same as your business email.</p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="diag-wa">WhatsApp Number</Label>
