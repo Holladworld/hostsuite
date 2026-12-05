@@ -150,7 +150,11 @@ export function getProductProviderName(productType: string, rawMetadata: unknown
     : productType === 'email' ? 'emailProvider'
     : null;
   const selected = key && typeof metadata[key] === 'string' ? (metadata[key] as string).trim().toLowerCase() : '';
-  if (selected) return selected;
+  if (selected) {
+    return ['whogohost', 'go54', 'truehost', 'mock', 'unconfigured'].includes(selected)
+      ? selected
+      : 'unconfigured';
+  }
   return productType === 'domain' ? 'whogohost' : 'unconfigured';
 }
 
