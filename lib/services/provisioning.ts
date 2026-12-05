@@ -37,8 +37,13 @@ function productPlanRef(metadata: unknown, providerName: string): string | null 
   const providerSpecific = providerPlans[providerName]
     ?? value[`${providerName}PlanRef`]
     ?? value[`${providerName}_plan_ref`];
-  const selected = providerSpecific ?? value.providerPlanRef ?? value.planRef ?? value.plan_id;
-  return typeof selected === 'string' && selected.trim() ? selected.trim() : null;
+  if (typeof providerSpecific === 'string' && providerSpecific.trim()) return providerSpecific.trim();
+
+  // Legacy generic plan references were configured for the original WhoGoHost
+  // integration. Never reuse one for a different supplier's package namespace.
+  if (providerName !== 'whogohost' && providerName !== 'mock') return null;
+  const legacy = value.providerPlanRef ?? value.planRef ?? value.plan_id;
+  return typeof legacy === 'string' && legacy.trim() ? legacy.trim() : null;
 }
 
 function providerSetting(providerName: string, suffix: string): string | null {
