@@ -17,7 +17,7 @@ export function getProviderByName(providerName: string | null | undefined): Host
   const provider = providerName?.trim().toLowerCase();
   if (!provider) return unconfiguredProvider;
   const adapter = providers[provider];
-  if (!adapter) throw new Error(`Unknown service provider: ${provider}`);
+  if (!adapter) throw new Error(`Unknown hosting provider: ${provider}`);
   return adapter;
 }
 
