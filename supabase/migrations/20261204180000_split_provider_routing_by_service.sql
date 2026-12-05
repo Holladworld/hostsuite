@@ -23,9 +23,26 @@ BEGIN
     product.product_type, item.product_name, 'paid',
     COALESCE(item.metadata, '{}'::jsonb),
     CASE product.product_type
-      WHEN 'domain' THEN COALESCE(NULLIF(product.metadata->>'domainProvider', ''), 'whogohost')
-      WHEN 'hosting' THEN COALESCE(NULLIF(product.metadata->>'hostingProvider', ''), 'unconfigured')
-      WHEN 'email' THEN COALESCE(NULLIF(product.metadata->>'emailProvider', ''), 'unconfigured')
+      WHEN 'domain' THEN
+        CASE lower(COALESCE(NULLIF(btrim(product.metadata->>'domainProvider'), ''), 'whogohost'))
+          WHEN 'whogohost' THEN 'whogohost'
+          WHEN 'go54' THEN 'go54'
+          WHEN 'truehost' THEN 'truehost'
+          WHEN 'mock' THEN 'mock'
+          ELSE 'unconfigured'
+        END
+      WHEN 'hosting' THEN
+        CASE lower(COALESCE(NULLIF(btrim(product.metadata->>'hostingProvider'), ''), 'unconfigured'))
+          WHEN 'truehost' THEN 'truehost'
+          WHEN 'mock' THEN 'mock'
+          ELSE 'unconfigured'
+        END
+      WHEN 'email' THEN
+        CASE lower(COALESCE(NULLIF(btrim(product.metadata->>'emailProvider'), ''), 'unconfigured'))
+          WHEN 'truehost' THEN 'truehost'
+          WHEN 'mock' THEN 'mock'
+          ELSE 'unconfigured'
+        END
       ELSE 'unconfigured'
     END,
     order_row.paid_at
@@ -44,3 +61,6 @@ $$;
 
 REVOKE ALL ON FUNCTION public.create_service_instances_for_order(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_service_instances_for_order(uuid) TO service_role;
+
+COMMENT ON FUNCTION public.create_service_instances_for_order(uuid) IS
+  'Creates paid service instances and snapshots a validated provider selected independently by product category. Existing service instances are never rerouted.';
