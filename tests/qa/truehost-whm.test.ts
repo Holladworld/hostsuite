@@ -11,7 +11,7 @@ describe('Truehost WHM read-only connection helpers', () => {
       TRUEHOST_WHM_HOST: 'server.example.test',
       TRUEHOST_WHM_USERNAME: 'reseller',
       TRUEHOST_WHM_API_TOKEN: 'token',
-    } as NodeJS.ProcessEnv)).toEqual({
+    } as unknown as NodeJS.ProcessEnv)).toEqual({
       host: 'server.example.test',
       username: 'reseller',
       token: 'token',
@@ -20,7 +20,7 @@ describe('Truehost WHM read-only connection helpers', () => {
     expect(getTruehostWhmConfig({
       TRUEHOST_WHM_HOST: 'server.example.test',
       TRUEHOST_WHM_USERNAME: 'reseller',
-    } as NodeJS.ProcessEnv)).toBeNull();
+    } as unknown as NodeJS.ProcessEnv)).toBeNull();
   });
 
   it('rejects URL paths, ports and schemes in the configured hostname', () => {
@@ -34,7 +34,7 @@ describe('Truehost WHM read-only connection helpers', () => {
         TRUEHOST_WHM_HOST: host,
         TRUEHOST_WHM_USERNAME: 'reseller',
         TRUEHOST_WHM_API_TOKEN: 'token',
-      } as NodeJS.ProcessEnv)).toBeNull();
+      } as unknown as NodeJS.ProcessEnv)).toBeNull();
     }
   });
 
