@@ -59,7 +59,7 @@ RETURNS SETOF public.service_instances
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 DECLARE
   order_row public.billing_orders%ROWTYPE;
 BEGIN
