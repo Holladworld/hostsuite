@@ -126,7 +126,7 @@ export function DiagnosticTool({ standalone = false }: { standalone?: boolean })
   }
 
   async function submit() {
-    if (!email && !whatsapp) {
+    if (!contactEmail && !businessEmail && !whatsapp) {
       toast.error('Add your email or WhatsApp so we can reach you.');
       return;
     }
@@ -180,7 +180,7 @@ ${painTitles.map((t) => `• ${t}`).join('\n')}
 *Est. Cost:* ${estimate.requiresAssessment ? "To be confirmed after review" : formatNairaRange(estimate.costMin, estimate.costMax)}
 *Est. Turnaround:* ${formatTurnaround(estimate.turnaround)}
 
-*Email:* ${email || '—'}
+*Business email:* ${businessEmail || '—'}\n*Contact email:* ${contactEmail || businessEmail || '—'}
 *WhatsApp:* ${whatsapp || '—'}`;
 
       window.open(waLink(waText), '_blank', 'noopener,noreferrer');
