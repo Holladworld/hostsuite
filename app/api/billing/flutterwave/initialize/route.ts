@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
+import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length, 'Duplicate products are not allowed.'),
@@ -26,11 +27,20 @@ export async function POST(request: Request) {
     if (!secret) return NextResponse.json({ error: 'Payment provider is not configured yet.' }, { status: 503 });
 
     const admin = createAdminSupabaseClient();
-    const { data: managedProducts, error: managedProductsError } = await admin.from('billing_products')
-      .select('id').in('id', parsed.data.productIds).eq('product_type', 'managed_service');
-    if (managedProductsError) throw managedProductsError;
-    if (managedProducts?.length) {
+    const { data: selectedProducts, error: selectedProductsError } = await admin.from('billing_products')
+      .select('id,product_type,metadata').in('id', parsed.data.productIds);
+    if (selectedProductsError) throw selectedProductsError;
+    if ((selectedProducts ?? []).length !== parsed.data.productIds.length) {
+      return NextResponse.json({ error: 'One or more selected services are unavailable.' }, { status: 400 });
+    }
+    if (selectedProducts?.some((product) => product.product_type === 'managed_service')) {
       return NextResponse.json({ error: 'Managed-care plans must use the dedicated terms and renewal-consent checkout.' }, { status: 400 });
+    }
+    for (const product of selectedProducts ?? []) {
+      if (!['domain', 'hosting', 'email', 'website'].includes(product.product_type)) continue;
+      const providerName = getProductProviderName(product.product_type, product.metadata);
+      const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
+      if (providerBlock) return NextResponse.json({ error: providerBlock }, { status: 409 });
     }
     const items = parsed.data.productIds.map((productId) => ({
       product_id: productId,

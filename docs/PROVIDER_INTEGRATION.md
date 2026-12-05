@@ -4,10 +4,9 @@
 HostSuite is the customer-facing control layer. Supplier/provider implementations stay behind adapters so changing a registrar, hosting provider, email provider, or deployment target does not require rewriting customer flows.
 
 ## Current state
-WhoGoHost/Go54 has **not** been hard-coded as a live provisioning integration because the reseller/API capabilities and credentials have not yet been verified. The adapter contract is implemented first; live provider operations remain unavailable until the provider's documented API and account capabilities are confirmed.
+WhoGoHost/Go54 has **not** been hard-coded as a live provisioning integration because the reseller/API capabilities and credentials have not yet been verified. The Truehost WHM adapter now has a first, read-only connection check; hosting provisioning remains disabled until package mapping and lifecycle operations are verified.
 
 ## Provider layers
-
 - `domain`: search, register, renew, transfer, DNS, nameservers, contacts, expiry
 - `hosting`: provision, suspend, unsuspend, usage, control-panel access
 - `email`: mailbox creation, password/reset, webmail, MX/SPF/DKIM/DMARC status
@@ -16,15 +15,26 @@ WhoGoHost/Go54 has **not** been hard-coded as a live provisioning integration be
 Each provider should implement only the capabilities it actually supports. Unsupported operations return a typed `NOT_SUPPORTED` result rather than pretending the action succeeded.
 
 ## Security
+Provider API credentials are server-only. Never put them in `NEXT_PUBLIC_*`, browser code, generated projects, or customer-visible responses. Store secrets in the deployment platform's encrypted secret store. HostSuite should persist provider account identifiers and non-secret metadata, not raw provider passwords/tokens.
 
-Provider API credentials are server-only. Never put them in `NEXT_PUBLIC_*`, browser code, generated projects, or customer-visible responses.
+The Truehost connection check is available only to an authenticated HostSuite administrator at `GET /api/admin/providers/truehost/connection`. It performs a read-only WHM `accountsummary` request over HTTPS on port 2087. TLS verification is not disabled, redirects are rejected, and the API token is sent only in the Authorization header.
 
-Store secrets in the deployment platform's encrypted environment/secret store. HostSuite should persist provider account identifiers and non-secret metadata, not raw provider passwords/tokens.
+## Truehost WHM configuration
+Configure these values on the **HostSuite Worker** in Cloudflare:
+
+| Name | Cloudflare setting | Value |
+| --- | --- | --- |
+| `TRUEHOST_WHM_API_TOKEN` | Secret | The WHM API token |
+| `TRUEHOST_WHM_HOST` | Variable | Truehost's SSL-valid WHM server hostname only; no scheme, port or path |
+| `TRUEHOST_WHM_USERNAME` | Variable | The reseller WHM username |
+
+The WHM server hostname must match a valid TLS certificate for port 2087. Do not use the HTTP-only IP URL Truehost initially supplied, and do not bypass certificate validation. If Truehost has not provided the secure hostname, ask support for the exact hostname to use for WHM API access over HTTPS on port 2087.
+
+## What the first check proves
+A successful response proves that HostSuite can authenticate to WHM and retrieve the reseller account summary. It does not yet prove that HostSuite can create, suspend, unsuspend, or manage customer cPanel accounts. Those operations remain disabled until they are implemented and tested separately.
 
 ## WhoGoHost / Go54 setup later
-
-When the reseller account is purchased, verify from official documentation/account support:
-
+Verify from official documentation/account support:
 1. reseller API availability and authentication method
 2. domain registration/renewal/transfer endpoints
 3. DNS management capabilities
@@ -37,17 +47,3 @@ When the reseller account is purchased, verify from official documentation/accou
 10. reseller terms and permitted automation
 
 Only after verification should a live provider adapter be enabled.
-
-## Configuration
-
-The adapter selection is environment/configuration driven. A development environment can use a mock provider. Production can enable the verified provider without changing customer-facing code.
-
-Suggested server variables (names may change after provider documentation is verified):
-
-- `HOSTING_PROVIDER`
-- `WHOGOHOST_API_BASE_URL`
-- `WHOGOHOST_API_KEY`
-- `WHOGOHOST_API_SECRET`
-- `WHOGOHOST_RESELLER_ID`
-
-Do not add real credentials to git.

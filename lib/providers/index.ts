@@ -1,19 +1,31 @@
 import { mockProvider } from './mock';
+import { truehostProvider } from './truehost';
 import { unconfiguredProvider } from './unconfigured';
 import { whogohostProvider } from './whogohost';
 import type { HostingProvider } from './types';
 
+const providers: Record<string, HostingProvider> = {
+  mock: mockProvider,
+  truehost: truehostProvider,
+  whogohost: whogohostProvider,
+  go54: whogohostProvider,
+  unconfigured: unconfiguredProvider,
+};
+
+/** Resolve the provider pinned to a service instance. */
+export function getProviderByName(providerName: string | null | undefined): HostingProvider {
+  const provider = providerName?.trim().toLowerCase();
+  if (!provider) return unconfiguredProvider;
+  const adapter = providers[provider];
+  if (!adapter) throw new Error(`Unknown hosting provider: ${provider}`);
+  return adapter;
+}
+
 /**
- * Select the server-side provider. Provider credentials are never exposed to
- * the browser. Mock mode is explicit; live WhoGoHost mode uses the verified
- * domain-reseller adapter and leaves unsupported hosting operations disabled.
+ * Legacy selector retained for older call sites. New service fulfilment should
+ * resolve the provider pinned on the service instance with getProviderByName.
  */
 export function getHostingProvider(): HostingProvider {
   const provider = (process.env.HOSTING_PROVIDER?.trim() || 'unconfigured').toLowerCase();
-
-  if (provider === 'mock') return mockProvider;
-  if (provider === 'whogohost' || provider === 'go54') return whogohostProvider;
-  if (provider === 'unconfigured') return unconfiguredProvider;
-
-  throw new Error(`Unknown hosting provider: ${provider}`);
+  return getProviderByName(provider);
 }

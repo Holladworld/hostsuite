@@ -1,5 +1,5 @@
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getHostingProvider } from '@/lib/providers';
+import { getProviderByName } from '@/lib/providers';
 import type { DomainContact, ProviderResult } from '@/lib/providers/types';
 
 type ServiceInstance = {
@@ -28,10 +28,34 @@ function stringConfig(config: Record<string, unknown>, key: string): string | nu
   const value = config[key];
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
-function productPlanRef(metadata: unknown): string | null {
+function productPlanRef(metadata: unknown, providerName: string): string | null {
   if (!metadata || typeof metadata !== 'object') return null;
-  const value = (metadata as Record<string, unknown>).providerPlanRef ?? (metadata as Record<string, unknown>).planRef ?? (metadata as Record<string, unknown>).plan_id;
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
+  const value = metadata as Record<string, unknown>;
+  const providerPlans = value.providerPlans && typeof value.providerPlans === 'object'
+    ? value.providerPlans as Record<string, unknown>
+    : {};
+  const providerSpecific = providerPlans[providerName]
+    ?? value[`${providerName}PlanRef`]
+    ?? value[`${providerName}_plan_ref`];
+  if (typeof providerSpecific === 'string' && providerSpecific.trim()) return providerSpecific.trim();
+
+  // Legacy generic plan references were configured for the original WhoGoHost
+  // integration. Never reuse one for a different supplier's package namespace.
+  if (providerName !== 'whogohost' && providerName !== 'mock') return null;
+  const legacy = value.providerPlanRef ?? value.planRef ?? value.plan_id;
+  return typeof legacy === 'string' && legacy.trim() ? legacy.trim() : null;
+}
+
+function providerSetting(providerName: string, suffix: string): string | null {
+  const key = `${providerName.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_${suffix}`;
+  const value = process.env[key]?.trim();
+  if (value) return value;
+  // Keep the existing WhoGoHost nameserver variables working for legacy domain products.
+  if (providerName === 'whogohost' || providerName === 'go54') {
+    const legacy = process.env[`WHOGOHOST_${suffix}`]?.trim();
+    if (legacy) return legacy;
+  }
+  return null;
 }
 function contactConfig(config: Record<string, unknown>): DomainContact | null {
   const raw = config.domainContact;
@@ -56,7 +80,7 @@ function contactConfig(config: Record<string, unknown>): DomainContact | null {
 }
 
 async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome> {
-  const provider = getHostingProvider();
+  const provider = getProviderByName(instance.provider);
   const config = instance.configuration ?? {};
   const admin = createAdminSupabaseClient();
   const { data: product, error: productError } = instance.product_id
@@ -67,8 +91,8 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
   if (instance.service_type === 'domain') {
     const domain = stringConfig(config, 'domain') || stringConfig(config, 'requestedDomain');
     const contact = contactConfig(config);
-    const ns1 = process.env.WHOGOHOST_DEFAULT_NS1?.trim();
-    const ns2 = process.env.WHOGOHOST_DEFAULT_NS2?.trim();
+    const ns1 = providerSetting(provider.name, 'DEFAULT_NS1');
+    const ns2 = providerSetting(provider.name, 'DEFAULT_NS2');
     if (!domain || !contact || !ns1 || !ns2) {
       return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Domain registration requires the requested domain, complete registrant details, and two configured provider nameservers.' };
     }
@@ -85,7 +109,7 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
 
   if (instance.service_type === 'hosting') {
     const domain = stringConfig(config, 'domain');
-    const planRef = productPlanRef(product?.metadata);
+    const planRef = productPlanRef(product?.metadata, provider.name);
     if (!domain || !planRef) return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Hosting requires a domain and a provider plan configured in the HostSuite product catalog.' };
 
     const result = await provider.provisionHosting({ customerId: instance.user_id, domain, planRef });
