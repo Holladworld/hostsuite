@@ -101,8 +101,8 @@ BEGIN
   SELECT count(*) INTO migration_count
   FROM supabase_migrations.schema_migrations;
 
-  IF migration_count <> 22 THEN
-    RAISE EXCEPTION 'Expected 22 migrations after full replay; found %', migration_count;
+  IF migration_count <> 23 THEN
+    RAISE EXCEPTION 'Expected 23 migrations after full replay; found %', migration_count;
   END IF;
 
   RAISE NOTICE 'HostSuite migration assertions passed: % migrations, required billing/customer-care schema, RLS and RPC permissions verified', migration_count;
