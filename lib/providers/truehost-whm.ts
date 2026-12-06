@@ -100,11 +100,17 @@ export async function fetchTruehostAccountSummary(
       Authorization: `whm ${config.username}:${config.token}`,
       Accept: 'application/json',
     },
-    redirect: 'error',
+    // Cloudflare Workers supports manual redirects without requiring the
+    // fetch_redirect_error compatibility flag. Never follow WHM redirects,
+    // because that could send the Authorization header to another host.
+    redirect: 'manual',
     cache: 'no-store',
     signal: AbortSignal.timeout(12_000),
   });
 
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error('WHM redirected the API request. Check the configured WHM hostname and HTTPS certificate.');
+  }
   if (response.status === 401 || response.status === 403) {
     throw new Error('WHM rejected the API token or the token lacks the account-summary privilege.');
   }
