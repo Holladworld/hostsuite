@@ -3,6 +3,7 @@ import {
   buildTruehostAccountSummaryUrl,
   getTruehostWhmConfig,
   parseTruehostAccountSummary,
+  fetchTruehostAccountSummary,
 } from '../../lib/providers/truehost-whm';
 
 describe('Truehost WHM read-only connection helpers', () => {
@@ -88,4 +89,20 @@ describe('Truehost WHM read-only connection helpers', () => {
       data: { acct: [] },
     })).toThrow('empty account summary');
   });
+
+  it('uses manual redirects and refuses WHM redirects without following them', async () => {
+    let requestRedirect: RequestRedirect | undefined;
+    const fetcher: typeof fetch = async (_input, init) => {
+      requestRedirect = init?.redirect;
+      return new Response('Moved', { status: 302, headers: { Location: 'https://other.example.test/' } });
+    };
+
+    await expect(fetchTruehostAccountSummary({
+      host: 'server.example.test',
+      username: 'reseller',
+      token: 'token',
+    }, fetcher)).rejects.toThrow('WHM redirected the API request');
+    expect(requestRedirect).toBe('manual');
+  });
+
 });
