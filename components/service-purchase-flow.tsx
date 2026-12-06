@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 type Product = { id: string; name: string; description: string | null; product_type: string; billing_mode: string; currency: string; price: number; interval?: string | null };
 type ServiceType = 'hosting' | 'domain' | 'email' | 'website';
 type ManagementMode = 'self' | 'hostsuite' | 'help';
-type Props = { service: ServiceType; managementMode?: ManagementMode };
+type Props = { service: ServiceType; managementMode?: ManagementMode; initialPlanId?: string; initialDomain?: string };
 
 type DomainContactState = {
   firstname: string; lastname: string; email: string; phonenumber: string;
@@ -29,13 +29,13 @@ const copy: Record<ServiceType, { title: string; subtitle: string; icon: typeof 
   website: { title: 'Start your website', subtitle: 'Choose how you want to build it, then connect a domain when you are ready.', icon: WandSparkles },
 };
 
-export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props) {
+export function ServicePurchaseFlow({ service, managementMode = 'self', initialPlanId, initialDomain = '' }: Props) {
   const { user, loading } = useAuth();
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [catalogMessage, setCatalogMessage] = useState('');
   const [selected, setSelected] = useState<Product | null>(null);
-  const [domain, setDomain] = useState('');
+  const [domain, setDomain] = useState(initialDomain);
   const [domainMode, setDomainMode] = useState<'existing' | 'new'>('existing');
   const [emailAddresses, setEmailAddresses] = useState<string[]>(['']);
   const [query, setQuery] = useState('');
@@ -50,7 +50,6 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
   const Icon = info.icon;
 
   useEffect(() => {
-    if (!user) return;
     void (async () => {
       try {
         const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
@@ -58,11 +57,12 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
         if (!response.ok) throw new Error(result.error ?? 'We could not load the available plans.');
         setProducts(result.products ?? []);
         setCatalogMessage(result.availabilityMessage ?? '');
+        if (initialPlanId) setSelected((result.products ?? []).find((product) => product.id === initialPlanId) ?? null);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'We could not load the available plans.');
       }
     })();
-  }, [user, service]);
+  }, [service, initialPlanId]);
 
   const suggestions = useMemo(() => {
     const raw = query.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
@@ -70,8 +70,6 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
     return [`${raw}hq.com`, `get${raw}.com`, `${raw}online.ng`];
   }, [query]);
 
-  if (loading) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
-  if (!user) { router.replace('/portal'); return null; }
 
   async function checkAvailability() {
     const value = query.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -89,6 +87,12 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
 
   async function checkout() {
     if (!selected) return;
+    if (!user) {
+      const params = new URLSearchParams({ plan: selected.id, domain: domain.trim(), management: managementMode });
+      const nextPath = `/hosting/checkout?${params.toString()}`;
+      router.push(`/portal?next=${encodeURIComponent(nextPath)}`);
+      return;
+    }
     setBusy(true);
     const cleanDomain = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
     const addresses = emailAddresses.map((v) => v.trim()).filter(Boolean);
@@ -138,7 +142,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
   const contactInput = (key: keyof DomainContactState, placeholder: string) => <Input value={contact[key]} onChange={(e) => setContact((current) => ({ ...current, [key]: e.target.value }))} placeholder={placeholder} />;
 
   return <main className="min-h-screen bg-background px-4 py-10 sm:px-6 lg:px-8"><div className="mx-auto max-w-4xl">
-    <Link href="/portal/services" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Back to service centre</Link>
+    <Link href={service === 'hosting' ? '/hosting' : '/portal/services'} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Back</Link>
     <div className="mt-8 flex items-start gap-4"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Icon className="h-6 w-6" /></div><div><p className="text-sm font-medium text-primary">HostSuite {info.title.toLowerCase()}</p><h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{info.title}</h1><p className="mt-2 max-w-2xl text-muted-foreground">{info.subtitle}</p><Badge variant="outline" className="mt-3">{managementLabel}</Badge></div></div>
     <div className="mt-8 flex items-center gap-2 text-xs font-medium text-muted-foreground"><Badge variant={step >= 1 ? 'default' : 'outline'}>1 Plan</Badge><span>→</span><Badge variant={step >= 2 ? 'default' : 'outline'}>2 Configure</Badge><span>→</span><Badge variant={step >= 3 ? 'default' : 'outline'}>3 Review & pay</Badge></div>
     {step === 1 && <section className="mt-6"><Card><CardHeader><CardTitle>Choose your plan</CardTitle><CardDescription>These prices come from the active HostSuite catalogue. Supplier plan references stay server-side.</CardDescription></CardHeader><CardContent><div className="grid gap-4 sm:grid-cols-2">{products.map((product) => <button key={product.id} type="button" onClick={() => setSelected(product)} className={`rounded-2xl border p-5 text-left transition ${selected?.id === product.id ? 'border-primary ring-2 ring-primary/20' : 'border-border hover:border-primary/40'}`}><div className="flex items-start justify-between gap-4"><div><p className="font-semibold">{product.name}</p><p className="mt-1 text-sm text-muted-foreground">{product.description}</p></div>{selected?.id === product.id && <Check className="h-5 w-5 text-primary" />}</div><p className="mt-5 text-2xl font-bold">{product.currency} {Number(product.price).toLocaleString()}<span className="text-sm font-normal text-muted-foreground">{product.billing_mode === 'subscription' ? ` / ${product.interval}` : ''}</span></p></button>)}</div>{products.length === 0 && <div className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">{catalogMessage || `No active ${service} products are configured yet. Add the product in the HostSuite billing catalogue before selling this service.`}</div>}<Button className="mt-6 gap-2" disabled={!selected} onClick={next}>Continue <ArrowRight className="h-4 w-4" /></Button></CardContent></Card></section>}
@@ -146,6 +150,6 @@ export function ServicePurchaseFlow({ service, managementMode = 'self' }: Props)
       {service === 'domain' && availability === true && <Card><CardHeader><CardTitle>Registrant details</CardTitle><CardDescription>WhoGoHost requires complete contact details for domain registration. These details are sent server-side to the reseller API after verified payment.</CardDescription></CardHeader><CardContent><div className="grid gap-3 sm:grid-cols-2">{contactInput('firstname', 'First name')}{contactInput('lastname', 'Last name')}{contactInput('email', 'Email address')}{contactInput('phonenumber', 'Phone number')}{contactInput('address1', 'Street address')}{contactInput('address2', 'Address line 2 (optional)')}{contactInput('city', 'City')}{contactInput('state', 'State')}{contactInput('zipcode', 'Postal code')}{contactInput('country', 'Country')}</div></CardContent></Card>}
       {service === 'email' && <Card><CardHeader><CardTitle>Which email addresses do you need?</CardTitle><CardDescription>For example, hello@yourbusiness.com or sales@yourbusiness.com.</CardDescription></CardHeader><CardContent><div className="space-y-2">{emailAddresses.map((address, index) => <Input key={index} value={address} onChange={(e) => setEmailAddresses((current) => current.map((item, i) => i === index ? e.target.value : item))} placeholder="hello@yourbusiness.com" />)}</div><Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEmailAddresses((current) => [...current, ''])}>Add another address</Button></CardContent></Card>}
       <div className="flex gap-3"><Button variant="outline" onClick={() => setStep(1)}>Back</Button><Button onClick={next} className="gap-2">Review <ArrowRight className="h-4 w-4" /></Button></div></section>}
-    {step === 3 && selected && <section className="mt-6"><Card><CardHeader><CardTitle>Review your order</CardTitle><CardDescription>Configuration becomes order-item metadata, then a verified payment creates the durable service instance.</CardDescription></CardHeader><CardContent><div className="space-y-3 rounded-xl border p-4"><div className="flex justify-between gap-4"><span className="text-muted-foreground">Service</span><strong>{selected.name}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Management</span><strong>{managementLabel}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Domain</span><strong>{domain || 'Not specified'}</strong></div>{service === 'domain' && <div><span className="text-muted-foreground">Availability</span><strong className="ml-2">Verified available</strong></div>}{service === 'email' && <div><span className="text-muted-foreground">Email addresses</span><div className="mt-2 flex flex-wrap gap-2">{emailAddresses.filter(Boolean).map((address) => <Badge key={address} variant="outline">{address}</Badge>)}</div></div>}<div className="flex justify-between gap-4 border-t pt-3"><span className="text-muted-foreground">Total</span><strong>{selected.currency} {Number(selected.price).toLocaleString()}{selected.billing_mode === 'subscription' ? ` / ${selected.interval}` : ''}</strong></div></div><div className="mt-4 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">Payment is handled by Paystack. The verified webhook marks the order paid, creates the service instance from its order-item metadata, and invokes provisioning. No successful payment is represented as a fake provider resource.</div><div className="mt-6 flex gap-3"><Button variant="outline" onClick={() => setStep(2)} disabled={busy}>Back</Button><Button onClick={() => void checkout()} disabled={busy} className="gap-2">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Pay with Paystack</Button></div></CardContent></Card></section>}
+    {step === 3 && selected && <section className="mt-6"><Card><CardHeader><CardTitle>Review your order</CardTitle><CardDescription>Configuration becomes order-item metadata, then a verified payment creates the durable service instance.</CardDescription></CardHeader><CardContent><div className="space-y-3 rounded-xl border p-4"><div className="flex justify-between gap-4"><span className="text-muted-foreground">Service</span><strong>{selected.name}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Management</span><strong>{managementLabel}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Domain</span><strong>{domain || 'Not specified'}</strong></div>{service === 'domain' && <div><span className="text-muted-foreground">Availability</span><strong className="ml-2">Verified available</strong></div>}{service === 'email' && <div><span className="text-muted-foreground">Email addresses</span><div className="mt-2 flex flex-wrap gap-2">{emailAddresses.filter(Boolean).map((address) => <Badge key={address} variant="outline">{address}</Badge>)}</div></div>}<div className="flex justify-between gap-4 border-t pt-3"><span className="text-muted-foreground">Total</span><strong>{selected.currency} {Number(selected.price).toLocaleString()}{selected.billing_mode === 'subscription' ? ` / ${selected.interval}` : ''}</strong></div></div><div className="mt-4 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">{user ? 'Payment is handled by Paystack.' : 'Sign in or create your HostSuite account to continue. Your selected plan and domain will be kept for checkout.'}  The verified webhook marks the order paid, creates the service instance from its order-item metadata, and invokes provisioning. No successful payment is represented as a fake provider resource.</div><div className="mt-6 flex gap-3"><Button variant="outline" onClick={() => setStep(2)} disabled={busy}>Back</Button><Button onClick={() => void checkout()} disabled={busy} className="gap-2">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{user ? 'Continue to payment' : 'Sign in to continue'}</Button></div></CardContent></Card></section>}
   </div></main>;
 }
