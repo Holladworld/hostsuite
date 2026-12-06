@@ -30,7 +30,7 @@ const copy: Record<ServiceType, { title: string; subtitle: string; icon: typeof 
 };
 
 export function ServicePurchaseFlow({ service, managementMode = 'self', initialPlanId, initialDomain = '' }: Props) {
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [catalogMessage, setCatalogMessage] = useState('');
