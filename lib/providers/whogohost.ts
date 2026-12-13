@@ -48,6 +48,7 @@ async function request<T>(
       return { ok: false, code: 'PROVIDER_ERROR', message: `WhoGoHost returned HTTP ${response.status}.` };
     }
     if (!validJson || data === null || data === undefined) {
+      if (mutation) throw new Error('WhoGoHost returned an empty or invalid response after a domain change request; the outcome is unknown and must be reconciled before retrying.');
       return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost returned an empty or invalid JSON response.' };
     }
 
@@ -58,7 +59,7 @@ async function request<T>(
       return { ok: false, code: 'PROVIDER_ERROR', message: providerError || (typeof value.message === 'string' ? value.message : 'WhoGoHost reported that the request failed.') };
     }
     if (mutation && value.success !== true && result !== 'success') {
-      return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost did not return a confirmed success response for the requested change.' };
+      throw new Error('WhoGoHost did not confirm the outcome of the requested change. Manual reconciliation is required before retrying.');
     }
     if (typeof data === 'string' && !data.trim()) {
       return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost returned an empty response.' };
