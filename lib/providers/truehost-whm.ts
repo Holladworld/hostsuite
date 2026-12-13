@@ -195,10 +195,10 @@ export async function createTruehostHostingAccount(
   input: { domain: string; planRef: string; email?: string },
   fetcher: typeof fetch = fetch,
 ): Promise<{ username: string }> {
-  const domainStem = input.domain.split('.')[0].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 7) || 'client';
+  const domainStem = input.domain.split('.')[0].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6) || 'client';
   const packages = await fetchTruehostPackages(config, fetcher);
   if (!packages.includes(input.planRef)) throw new Error('The selected hosting package is not present in the connected Truehost WHM account.');
-  const username = `${domainStem}${randomBytes(3).toString('hex')}`.slice(0, 16);
+  const username = `hs${domainStem}${randomBytes(2).toString('hex')}`.slice(0, 16);
   const password = randomBytes(24).toString('base64url');
   const params: Record<string, string> = { username, domain: input.domain, password, plan: input.planRef };
   if (input.email) params.contactemail = input.email;
