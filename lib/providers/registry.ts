@@ -1,4 +1,5 @@
 import { getHostingProvider, getProviderByName } from './index';
+import { getTruehostWhmConfig } from './truehost-whm';
 import type { ProviderCapability } from './types';
 
 export type ProviderMode = 'unconfigured' | 'mock' | 'live';
@@ -36,6 +37,17 @@ export function getProviderStatus(providerName: string): HostingProviderStatus {
       configured: true,
       supportedCapabilities: provider.capabilities,
       configurationSatisfiedCapabilities: provider.capabilities,
+    };
+  }
+
+  if (selected === 'truehost') {
+    const configured = Boolean(getTruehostWhmConfig());
+    return {
+      provider: provider.name,
+      mode: configured ? 'live' : 'unconfigured',
+      configured,
+      supportedCapabilities: provider.capabilities,
+      configurationSatisfiedCapabilities: configured ? provider.capabilities : [],
     };
   }
 
