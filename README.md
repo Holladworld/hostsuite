@@ -93,4 +93,4 @@ Customer profile data and customer-owned records must remain scoped to the authe
 5. Apply any pending Supabase migrations to the intended project and verify the resulting tables, policies, and functions.
 6. Check application behavior and logs after deployment.
 
-Do not treat skipped preview builds as production deployments, and do not assume that a successful compile means runtime configuration, database migrations, or external services are working.
+Do not treat skipped preview builds as production deployments, and do not assume that a successful compile means runtime configuration, database migrations, or external services are working...
