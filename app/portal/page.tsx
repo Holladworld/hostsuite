@@ -40,7 +40,8 @@ function PortalLoginInner() {
   const { user, loading, authError } = useAuth();
   const router = useRouter();
   const requestedNext = searchParams.get('next');
-  const nextPath = requestedNext && requestedNext.startsWith('/portal/') && !requestedNext.startsWith('//') ? requestedNext : '/portal/dashboard';
+  const allowedCheckout = requestedNext === '/hosting/checkout' || requestedNext?.startsWith('/hosting/checkout?') || requestedNext === '/domains/checkout' || requestedNext?.startsWith('/domains/checkout?');
+  const nextPath = requestedNext && !requestedNext.startsWith('//') && (requestedNext.startsWith('/portal/') || allowedCheckout) ? requestedNext : '/portal/dashboard';
 
   useEffect(() => {
     const errorParam = searchParams.get('error');
