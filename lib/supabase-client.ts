@@ -77,8 +77,8 @@ export function useAuth() {
     }
 
     const { data: sub } = client.auth.onAuthStateChange((_event, nextSession) => {
-      setAuthError(null);
       if (!mounted) return;
+      setAuthError(null);
       setSession(nextSession);
       setUser(
         nextSession?.user
