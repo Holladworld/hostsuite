@@ -36,7 +36,7 @@ export const truehostProvider: HostingProvider = {
     const config = getTruehostWhmConfig();
     if (!config) return notConfigured('hosting provisioning');
     try {
-      const account = await createTruehostHostingAccount(config, { domain: input.domain, planRef: input.planRef });
+      const account = await createTruehostHostingAccount(config, { domain: input.domain, planRef: input.planRef, email: input.email });
       return { ok: true, data: { externalId: account.username } };
     } catch (error) {
       return { ok: false, code: 'PROVIDER_ERROR', message: error instanceof Error ? error.message : 'Truehost account creation failed.' };
