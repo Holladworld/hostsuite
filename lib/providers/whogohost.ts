@@ -190,7 +190,7 @@ export const whogohostProvider: HostingProvider = {
     const result = await request<unknown>(domainPath(domain, '/lock'));
     if (!result.ok) return result;
     const value = nestedData(result.data);
-    const candidate = booleanValue(value.locked ?? value.lockstatus ?? value.lockStatus ?? value.status);
+    const candidate = booleanValue(typeof result.data === 'string' ? result.data : value.locked ?? value.lockstatus ?? value.lockStatus ?? value.status);
     if (candidate === null) return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost registrar-lock response could not be interpreted.' };
     return { ok: true, data: { locked: candidate } };
   },
