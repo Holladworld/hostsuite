@@ -90,9 +90,9 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     return {
       serviceType: service,
       managementMode,
-      mode: domainMode,
+      mode: service === 'domain' ? 'new' : domainMode,
       domain: cleanDomain || undefined,
-      domainSource: domainMode,
+      domainSource: service === 'domain' ? 'new' : domainMode,
       emailAddresses: addresses,
       searchQuery: service === 'domain' ? query.trim() : undefined,
       requestedDomain: service === 'domain' ? cleanDomain : undefined,
@@ -117,9 +117,14 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
   async function checkout() {
     if (!selected) return;
     if (!user) {
-      const params = new URLSearchParams({ plan: selected.id, domain: domain.trim(), management: managementMode });
-      const checkoutPath = service === 'domain' ? '/domains/checkout' : '/hosting/checkout';
-      router.push(`/portal?next=${encodeURIComponent(`${checkoutPath}?${params.toString()}`)}`);
+      try {
+        const current = JSON.parse(sessionStorage.getItem('hostsuite:commerce-cart') || '[]') as Array<{ productId: string }>;
+        const item = { productId: selected.id, service, metadata: buildCheckoutMetadata() };
+        sessionStorage.setItem('hostsuite:commerce-cart', JSON.stringify([...current.filter((entry) => entry?.productId !== selected.id), item]));
+        router.push(`/portal?next=${encodeURIComponent('/checkout')}`);
+      } catch {
+        toast.error('We could not preserve your checkout. Please try adding the service to your basket.');
+      }
       return;
     }
     setBusy(true);
