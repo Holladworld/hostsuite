@@ -4,6 +4,9 @@ import {
   getTruehostWhmConfig,
   parseTruehostAccountSummary,
   fetchTruehostAccountSummary,
+  fetchTruehostPackages,
+  createTruehostHostingAccount,
+  createTruehostCpanelSession,
 } from '../../lib/providers/truehost-whm';
 
 describe('Truehost WHM read-only connection helpers', () => {
@@ -104,5 +107,69 @@ describe('Truehost WHM read-only connection helpers', () => {
     }, fetcher)).rejects.toThrow('WHM redirected the API request');
     expect(requestRedirect).toBe('manual');
   });
+  it('lists only package names returned by the connected reseller WHM account', async () => {
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe('/json-api/listpkgs');
+      expect(url.searchParams.get('api.version')).toBe('1');
+      expect(new Headers(init?.headers).get('Authorization')).toBe('whm reseller:token');
+      expect(init?.redirect).toBe('manual');
+      return new Response(JSON.stringify({
+        metadata: { result: 1, reason: 'OK' },
+        data: { pkg: ['Starter_5GB', 'Business_10GB'] },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    await expect(fetchTruehostPackages({ host: 'server.example.test', username: 'reseller', token: 'token' }, fetcher))
+      .resolves.toEqual(['Starter_5GB', 'Business_10GB']);
+  });
+
+  it('validates the selected WHM package before creating a cPanel account', async () => {
+    const calls: string[] = [];
+    const fetcher: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.pathname);
+      if (url.pathname.endsWith('/listpkgs')) {
+        return new Response(JSON.stringify({ metadata: { result: 1 }, data: { pkg: ['Starter_5GB'] } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ metadata: { result: 1, reason: 'Account Creation Ok' }, data: { user: 'hsclient1234' } }), { status: 200 });
+    };
+    const result = await createTruehostHostingAccount(
+      { host: 'server.example.test', username: 'reseller', token: 'token' },
+      { domain: 'client.example', planRef: 'Starter_5GB', email: 'owner@example.test' },
+      fetcher,
+    );
+    expect(calls).toEqual(['/json-api/listpkgs', '/json-api/createacct']);
+    expect(result.username).toBe('hsclient1234');
+  });
+
+  it('refuses to create accounts against packages not present in WHM', async () => {
+    const fetcher: typeof fetch = async () => new Response(JSON.stringify({
+      metadata: { result: 1 }, data: { pkg: ['Starter_5GB'] },
+    }), { status: 200 });
+    await expect(createTruehostHostingAccount(
+      { host: 'server.example.test', username: 'reseller', token: 'token' },
+      { domain: 'client.example', planRef: 'Not_A_Real_Package' },
+      fetcher,
+    )).rejects.toThrow('not present in the connected Truehost WHM account');
+  });
+
+  it('returns only a validated HTTPS cPanel SSO destination on the WHM host', async () => {
+    const fetcher: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe('/json-api/create_user_session');
+      expect(url.searchParams.get('service')).toBe('cpaneld');
+      expect(url.searchParams.get('user')).toBe('clientuser');
+      return new Response(JSON.stringify({
+        metadata: { result: 1 },
+        data: { url: 'https://server.example.test:2083/cpsess123/login/?session=clientuser:session' },
+      }), { status: 200 });
+    };
+    await expect(createTruehostCpanelSession(
+      { host: 'server.example.test', username: 'reseller', token: 'token' },
+      'clientuser',
+      fetcher,
+    )).resolves.toContain('https://server.example.test:2083/');
+  });
+
 
 });
