@@ -90,7 +90,11 @@ Customer profile data and customer-owned records must remain scoped to the authe
 2. Review and test the proposed changes, including required database migrations.
 3. Merge approved changes into `main` when ready for production.
 4. Confirm that Cloudflare builds and deploys the intended `main` commit.
-5. Apply any pending Supabase migrations to the intended project and verify the resulting tables, policies, and functions.
+5. Apply any pending Supabase migrations to the intended Supabase project and verify the resulting tables, policies, and functions.
 6. Check application behavior and logs after deployment.
 
 Do not treat skipped preview builds as production deployments, and do not assume that a successful compile means runtime configuration, database migrations, or external services are working...
+
+## Deployment verification note
+
+A documentation-only commit to the production branch can be used to request a fresh Cloudflare build without changing application behavior. After the build, verify the deployed commit and test the portal authentication page.
