@@ -11,6 +11,8 @@ type LeadPayload = {
   domain_url?: string | null;
   description?: string | null;
   email?: string | null;
+  business_email?: string | null;
+  contact_email?: string | null;
   whatsapp?: string | null;
   estimated_tier?: string | null;
   estimated_cost_min?: number | null;
@@ -163,7 +165,9 @@ export async function POST(req: Request) {
       company_name: sanitizeString(raw.company_name),
       domain_url: raw.domain_url ? formatUrl(sanitizeString(raw.domain_url) ?? '') : null,
       description: sanitizeString(raw.description),
-      email: raw.email ? sanitizeString(raw.email) : null,
+      business_email: raw.business_email ? (sanitizeString(raw.business_email)?.toLowerCase() ?? null) : null,
+      contact_email: raw.contact_email ? (sanitizeString(raw.contact_email)?.toLowerCase() ?? null) : null,
+      email: raw.contact_email ? (sanitizeString(raw.contact_email)?.toLowerCase() ?? null) : raw.email ? (sanitizeString(raw.email)?.toLowerCase() ?? null) : raw.business_email ? (sanitizeString(raw.business_email)?.toLowerCase() ?? null) : null,
       whatsapp: raw.whatsapp ? sanitizeString(raw.whatsapp) : null,
       estimated_tier: sanitizeString(raw.estimated_tier),
       estimated_cost_min: typeof raw.estimated_cost_min === 'number' ? raw.estimated_cost_min : null,
@@ -181,7 +185,7 @@ export async function POST(req: Request) {
     }
 
     // --- Validate email format if provided ---
-    if (lead.email && !validateEmail(lead.email)) {
+    if ((lead.email && !validateEmail(lead.email)) || (lead.business_email && !validateEmail(lead.business_email)) || (lead.contact_email && !validateEmail(lead.contact_email))) {
       return NextResponse.json(
         { success: false, error: 'Invalid email format.' },
         { status: 422 }
@@ -202,6 +206,8 @@ export async function POST(req: Request) {
             domain_url: lead.domain_url,
             description: lead.description,
             email: lead.email,
+            business_email: lead.business_email,
+            contact_email: lead.contact_email || lead.email,
             whatsapp: lead.whatsapp,
             estimated_tier: lead.estimated_tier,
             estimated_cost_min: lead.estimated_cost_min,
