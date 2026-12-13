@@ -43,6 +43,9 @@ export async function POST(request: Request) {
       if (product.product_type === 'managed_service') {
         return NextResponse.json({ error: 'Managed-care plans must use the dedicated terms and renewal-consent checkout.' }, { status: 400 });
       }
+      if (!['domain', 'hosting', 'email', 'website'].includes(product.product_type)) {
+        return NextResponse.json({ error: 'This product does not yet have a verified online fulfilment workflow.' }, { status: 409 });
+      }
       if (product.billing_mode !== 'one_time') {
         return NextResponse.json({ error: 'This product requires a billing workflow that is not available in this checkout yet.' }, { status: 409 });
       }
