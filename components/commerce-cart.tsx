@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Loader2, Minus, ShoppingCart, Trash2 } from 'lucide-react';
+import { ArrowLeft, Loader2, ShoppingCart, Trash2 } from 'lucide-react';
 import { SiteShell } from '@/components/site-shell';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/supabase-client';
@@ -38,7 +38,7 @@ export function CommerceCart() {
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
   const [busy, setBusy] = useState(false);
-  const idempotencyKey = useRef<string | null>(null);
+  const idempotencyKey = useRef<{ fingerprint: string; key: string } | null>(null);
 
   useEffect(() => {
     const initial = readCart();
@@ -88,10 +88,12 @@ export function CommerceCart() {
         metadata: Object.fromEntries(entries.map((item) => [item.productId, item.metadata])),
       };
       const fingerprint = JSON.stringify(payload);
-      if (!idempotencyKey.current) idempotencyKey.current = crypto.randomUUID();
+      if (!idempotencyKey.current || idempotencyKey.current.fingerprint !== fingerprint) {
+        idempotencyKey.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const response = await fetch('/api/billing/initialize', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'idempotency-key': idempotencyKey.current },
+        headers: { 'Content-Type': 'application/json', 'idempotency-key': idempotencyKey.current.key },
         body: JSON.stringify(payload),
       });
       const result = await response.json() as { authorizationUrl?: string; error?: string };
