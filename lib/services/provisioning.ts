@@ -112,7 +112,9 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     const planRef = productPlanRef(product?.metadata, provider.name);
     if (!domain || !planRef) return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Hosting requires a domain and a provider plan configured in the HostSuite product catalog.' };
 
-    const result = await provider.provisionHosting({ customerId: instance.user_id, domain, planRef });
+    const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(instance.user_id);
+    if (authUserError) throw authUserError;
+    const result = await provider.provisionHosting({ customerId: instance.user_id, domain, planRef, email: authUser.user?.email ?? undefined });
     if (!result.ok) return failure(result);
     const panel = await provider.getControlPanelUrl(result.data.externalId);
     return { ok: true, status: 'active', providerResourceId: result.data.externalId, ...(panel.ok ? { controlPanelUrl: panel.data.url } : {}) };
