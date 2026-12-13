@@ -6,23 +6,35 @@ import { useEffect, useState, useCallback } from 'react';
 
 let supabaseInstance: SupabaseClient | null = null;
 
+export function resolveSupabaseBrowserConfig(
+  supabaseUrl: string | undefined,
+  publishableKey: string | undefined,
+  legacyAnonKey: string | undefined,
+) {
+  return {
+    url: supabaseUrl || null,
+    key: publishableKey || legacyAnonKey || null,
+  };
+}
+
 function getSupabaseClient(): SupabaseClient {
   if (supabaseInstance) return supabaseInstance;
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  // Prefer Supabase's current publishable-key name; retain the legacy anon-key
-  // name as a backwards-compatible fallback for existing deployments.
-  const supabasePublishableKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  // Keep these as direct process.env references so Next.js embeds the public
+  // values in the browser bundle at build time.
+  const config = resolveSupabaseBrowserConfig(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
 
-  if (!supabaseUrl || !supabasePublishableKey) {
+  if (!config.url || !config.key) {
     throw new Error(
-      'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.',
+      'Supabase browser configuration is missing. Check the Cloudflare build variables NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or the legacy NEXT_PUBLIC_SUPABASE_ANON_KEY). No secret key is required in the browser.',
     );
   }
 
-  supabaseInstance = createBrowserClient(supabaseUrl, supabasePublishableKey);
+  supabaseInstance = createBrowserClient(config.url, config.key);
   return supabaseInstance;
 }
 
@@ -44,12 +56,28 @@ export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    const client = getSupabaseClient();
+    let client: SupabaseClient;
+
+    try {
+      client = getSupabaseClient();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Supabase browser client could not be initialized.';
+      console.error('[HostSuite] Supabase browser client initialization failed:', error);
+      if (mounted) {
+        setAuthError(message);
+        setLoading(false);
+      }
+      return () => {
+        mounted = false;
+      };
+    }
 
     const { data: sub } = client.auth.onAuthStateChange((_event, nextSession) => {
+      setAuthError(null);
       if (!mounted) return;
       setSession(nextSession);
       setUser(
@@ -65,7 +93,9 @@ export function useAuth() {
       if (error) {
         setSession(null);
         setUser(null);
+        setAuthError(error.message);
       } else {
+        setAuthError(null);
         setSession(data.session);
         setUser(
           data.session?.user
@@ -78,6 +108,7 @@ export function useAuth() {
       if (!mounted) return;
       setSession(null);
       setUser(null);
+      setAuthError('Unable to restore your Supabase session. Check the browser connection and try again.');
       setLoading(false);
     });
 
@@ -106,5 +137,5 @@ export function useAuth() {
     setUser(null);
   }, []);
 
-  return { session, user, loading, signIn, signUp, signOut };
+  return { session, user, loading, authError, signIn, signUp, signOut };
 }
