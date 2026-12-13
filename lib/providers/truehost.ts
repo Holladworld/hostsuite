@@ -9,7 +9,7 @@ const notConfigured = <T>(operation: string): ProviderResult<T> => ({
 
 function megabytes(value: string | null): number | undefined {
   if (!value) return undefined;
-  const match = value.trim().match(/^([0-9]+(?:\\.[0-9]+)?)\\s*([BKMGTP])?$/i);
+  const match = value.trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*([BKMGTP])?$/i);
   if (!match) return undefined;
   const amount = Number(match[1]);
   const unit = (match[2] ?? 'M').toUpperCase();
