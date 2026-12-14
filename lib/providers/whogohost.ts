@@ -17,7 +17,7 @@ function token(): string {
   const dd = String(now.getUTCDate()).padStart(2, '0');
   const hh = String(now.getUTCHours()).padStart(2, '0');
   const hour = `${yy}-${mm}-${dd} ${hh}`;
-  return Buffer.from(createHmac('sha256', key).update(`${email}:${hour}`).digest('hex')).toString('base64');
+  return Buffer.from(createHmac('sha256', `${email}:${hour}`).update(key).digest('hex')).toString('base64');
 }
 
 function baseUrl(): string { return endpoint().replace(/\/$/, ''); }
