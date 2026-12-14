@@ -75,8 +75,8 @@ function PurchaseConfirmation() {
     const conversionLabel = process.env.NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_LABEL;
     if (!conversionId || !conversionLabel) return;
 
+    window.dataLayer = window.dataLayer ?? [];
     if (!window.gtag) {
-      window.dataLayer = window.dataLayer ?? [];
       window.gtag = (...args: unknown[]) => { window.dataLayer?.push(args); };
     }
     const key = `hostsuite:ads-purchase:${result.reference}`;
