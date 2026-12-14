@@ -209,3 +209,73 @@ export const whogohostProvider: HostingProvider = {
   async createMailbox() { return unsupported('WhoGoHost mailbox automation is not enabled by this adapter.'); },
   async getWebmailUrl() { return unsupported('WhoGoHost webmail automation is not enabled by this adapter.'); },
 };
+
+
+/**
+ * Read-only diagnostic for the reseller's documented/third-party-referenced
+ * availability lookup route. It deliberately does not alter the normal search
+ * adapter until the provider's response contract has been verified.
+ */
+export async function probeWhoGoHostAvailabilityLookup(
+  domain: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{
+  httpStatus: number;
+  redirected: boolean;
+  json: boolean;
+  responseKeys: string[];
+  availabilityValue: boolean | string | number | null;
+  successValue: boolean | string | number | null;
+  resultValue: string | null;
+  errorMessage: string | null;
+}> {
+  const email = env.WHOGOHOST_API_EMAIL?.trim();
+  const key = env.WHOGOHOST_API_KEY?.trim();
+  if (!email || !key) throw new Error('WhoGoHost API credentials are missing in the Worker runtime.');
+  const base = (env.WHOGOHOST_API_BASE_URL || 'https://www.whogohost.com/host/modules/addons/DomainsReseller/api/index.php').replace(/\\/$/, '');
+  const now = new Date();
+  const hour = `${String(now.getUTCFullYear()).slice(-2)}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')} ${String(now.getUTCHours()).padStart(2, '0')}`;
+  const token = Buffer.from(createHmac('sha256', key).update(`${email}:${hour}`).digest('hex')).toString('base64');
+  const [searchTerm, ...tldParts] = domain.split('.');
+  const params = new URLSearchParams();
+  params.set('searchTerm', searchTerm);
+  params.set('tldsToInclude[]', tldParts.join('.'));
+  const response = await fetch(`${base}/domains/lookup`, {
+    method: 'POST',
+    headers: {
+      username: email,
+      token,
+      'content-type': 'application/x-www-form-urlencoded',
+      accept: 'application/json',
+    },
+    body: params.toString(),
+    cache: 'no-store',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await response.text();
+  let parsed: unknown = null;
+  let json = false;
+  try { parsed = body ? JSON.parse(body) : null; json = parsed !== null; } catch { /* diagnostic reports only response type */ }
+  const value = parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {};
+  const data = value.data && typeof value.data === 'object' ? value.data as Record<string, unknown> : value;
+  const safeScalar = (candidate: unknown): boolean | string | number | null =>
+    typeof candidate === 'boolean' || typeof candidate === 'number' || typeof candidate === 'string'
+      ? candidate
+      : null;
+  const rawError = typeof value.error === 'string'
+    ? value.error
+    : typeof value.message === 'string' && (value.success === false || String(value.result).toLowerCase() === 'error')
+      ? value.message
+      : null;
+  return {
+    httpStatus: response.status,
+    redirected: response.status >= 300 && response.status < 400,
+    json,
+    responseKeys: Object.keys(value).slice(0, 30),
+    availabilityValue: safeScalar(data.available ?? data.isAvailable ?? data.availability),
+    successValue: safeScalar(value.success),
+    resultValue: typeof value.result === 'string' ? value.result.slice(0, 80) : null,
+    errorMessage: rawError ? rawError.slice(0, 240) : null,
+  };
+}
