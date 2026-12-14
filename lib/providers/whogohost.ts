@@ -17,7 +17,7 @@ function token(): string {
   const dd = String(now.getUTCDate()).padStart(2, '0');
   const hh = String(now.getUTCHours()).padStart(2, '0');
   const hour = `${yy}-${mm}-${dd} ${hh}`;
-  return Buffer.from(createHmac('sha256', key).update(`${email}:${hour}`).digest('hex')).toString('base64');
+  return Buffer.from(createHmac('sha256', `${email}:${hour}`).update(key).digest('hex')).toString('base64');
 }
 
 function baseUrl(): string { return endpoint().replace(/\/$/, ''); }
@@ -235,7 +235,7 @@ export async function probeWhoGoHostAvailabilityLookup(
   const base = (env.WHOGOHOST_API_BASE_URL || 'https://www.whogohost.com/host/modules/addons/DomainsReseller/api/index.php').replace(/\/$/, '');
   const now = new Date();
   const hour = `${String(now.getUTCFullYear()).slice(-2)}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')} ${String(now.getUTCHours()).padStart(2, '0')}`;
-  const token = Buffer.from(createHmac('sha256', key).update(`${email}:${hour}`).digest('hex')).toString('base64');
+  const token = Buffer.from(createHmac('sha256', `${email}:${hour}`).update(key).digest('hex')).toString('base64');
   const [searchTerm, ...tldParts] = domain.split('.');
   const params = new URLSearchParams();
   params.set('searchTerm', searchTerm);
