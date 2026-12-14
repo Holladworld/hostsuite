@@ -102,7 +102,7 @@ export async function POST(request: Request) {
     if (order.status !== 'pending') return NextResponse.json({ error: 'This order is no longer awaiting payment. Refresh your billing page.' }, { status: 409 });
     if (order.payment_authorization_url) return NextResponse.json({ authorizationUrl: order.payment_authorization_url, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
 
-    const redirectUrl = new URL('/portal/billing', process.env.NEXT_PUBLIC_SITE_URL || request.url).toString();
+    const redirectUrl = new URL('/checkout/success', process.env.NEXT_PUBLIC_SITE_URL || request.url).toString();
     const response = await fetch('https://api.flutterwave.com/v3/payments', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
