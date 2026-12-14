@@ -5,24 +5,17 @@ import { probeWhoGoHostAvailabilityLookup } from '@/lib/providers/whogohost';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: Request) {
+export async function GET(request: Request) {
   if (!(await verifyAdmin())) {
-    return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
+    return NextResponse.json({ error: 'Admin only. Sign in to HostSuite with the admin account first.' }, { status: 403 });
   }
 
-  let domain = '';
-  try {
-    const body = await request.json() as { domain?: unknown };
-    domain = typeof body.domain === 'string' ? body.domain.trim().toLowerCase() : '';
-  } catch {
-    return NextResponse.json({ error: 'Send a JSON body containing a domain.' }, { status: 400 });
-  }
-
+  const domain = new URL(request.url).searchParams.get('domain')?.trim().toLowerCase() ?? '';
   if (
     domain.length > 253 ||
     !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain)
   ) {
-    return NextResponse.json({ error: 'Enter a valid domain, for example example.com.' }, { status: 400 });
+    return NextResponse.json({ error: 'Enter a valid domain in the URL, for example ?domain=example.com.' }, { status: 400 });
   }
 
   try {
