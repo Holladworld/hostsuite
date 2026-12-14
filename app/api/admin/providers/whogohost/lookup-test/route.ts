@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const domain = new URL(request.url).searchParams.get('domain')?.trim().toLowerCase() ?? '';
   if (
     domain.length > 253 ||
-    !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain)
+    !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)
   ) {
     return NextResponse.json({ error: 'Enter a valid domain in the URL, for example ?domain=example.com.' }, { status: 400 });
   }
