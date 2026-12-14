@@ -1,21 +1,28 @@
+import { getTruehostWhmConfig, createTruehostHostingAccount, createTruehostCpanelSession, fetchTruehostAccountSummaryForUser } from './truehost-whm';
 import type { HostingProvider, ProviderCapability, ProviderResult } from './types';
 
-/**
- * Truehost is the selected hosting supplier, but live WHM/cPanel credentials,
- * package identifiers and API behavior have not yet been verified in an active
- * reseller account. Keep this adapter deliberately fail-closed until that work
- * is completed; never simulate successful provisioning.
- */
 const notConfigured = <T>(operation: string): ProviderResult<T> => ({
   ok: false,
   code: 'NOT_CONFIGURED',
-  message: `Truehost ${operation} is not configured. Verify reseller API access and package mapping before enabling live provisioning.`,
+  message: `Truehost ${operation} is not configured. Verify the reseller WHM connection and package mapping before enabling this service.`,
 });
+
+function megabytes(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const match = value.trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*([BKMGTP])?$/i);
+  if (!match) return undefined;
+  const amount = Number(match[1]);
+  const unit = (match[2] ?? 'M').toUpperCase();
+  const factors: Record<string, number> = { B: 1 / 1048576, K: 1 / 1024, M: 1, G: 1024, T: 1048576, P: 1073741824 };
+  return Number.isFinite(amount) ? Math.round(amount * factors[unit]) : undefined;
+}
+
+const capabilities: ProviderCapability[] = ['hosting.provision', 'hosting.controlPanel', 'hosting.usage'];
 
 export const truehostProvider: HostingProvider = {
   name: 'truehost',
-  capabilities: [] as ProviderCapability[],
-  async searchDomain() { return notConfigured('domain registration'); },
+  capabilities,
+  async searchDomain() { return notConfigured('domain search'); },
   async registerDomain() { return notConfigured('domain registration'); },
   async renewDomain() { return notConfigured('domain renewal'); },
   async transferDomain() { return notConfigured('domain transfer'); },
@@ -24,9 +31,36 @@ export const truehostProvider: HostingProvider = {
   async getDomainEppCode() { return notConfigured('EPP retrieval'); },
   async getDomainLock() { return notConfigured('registrar lock lookup'); },
   async updateDomainLock() { return notConfigured('registrar lock updates'); },
-  async provisionHosting() { return notConfigured('hosting provisioning'); },
-  async getHostingUsage() { return notConfigured('hosting usage'); },
-  async getControlPanelUrl() { return notConfigured('control-panel access'); },
-  async createMailbox() { return notConfigured('mailbox provisioning'); },
-  async getWebmailUrl() { return notConfigured('webmail access'); },
+
+  async provisionHosting(input) {
+    const config = getTruehostWhmConfig();
+    if (!config) return notConfigured('hosting provisioning');
+    const account = await createTruehostHostingAccount(config, { domain: input.domain, planRef: input.planRef, email: input.email });
+    return { ok: true, data: { externalId: account.username } };
+  },
+
+  async getHostingUsage(externalId) {
+    const config = getTruehostWhmConfig();
+    if (!config) return notConfigured('hosting usage');
+    try {
+      const account = await fetchTruehostAccountSummaryForUser(config, externalId);
+      return { ok: true, data: { storageMb: megabytes(account.diskUsed) } };
+    } catch (error) {
+      return { ok: false, code: 'PROVIDER_ERROR', message: error instanceof Error ? error.message : 'Truehost account usage lookup failed.' };
+    }
+  },
+
+  async getControlPanelUrl(externalId) {
+    const config = getTruehostWhmConfig();
+    if (!config) return notConfigured('cPanel single sign-on');
+    try {
+      const url = await createTruehostCpanelSession(config, externalId);
+      return { ok: true, data: { url } };
+    } catch (error) {
+      return { ok: false, code: 'PROVIDER_ERROR', message: error instanceof Error ? error.message : 'Truehost cPanel sign-on could not be created.' };
+    }
+  },
+
+  async createMailbox() { return { ok: false, code: 'NOT_SUPPORTED', message: 'Mailbox provisioning is not enabled by the Truehost WHM adapter yet.' }; },
+  async getWebmailUrl() { return { ok: false, code: 'NOT_SUPPORTED', message: 'Webmail single sign-on is not enabled by the Truehost adapter yet.' }; },
 };

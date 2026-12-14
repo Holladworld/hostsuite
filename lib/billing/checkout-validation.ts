@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getProviderByName } from '../providers';
 import { getProviderStatus } from '../providers/registry';
 import type { ProviderCapability } from '../providers/types';
+import { fetchTruehostPackages, getTruehostWhmConfig } from '../providers/truehost-whm';
 
 const domainSchema = z.string().trim().toLowerCase().min(4).max(253).regex(
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
@@ -164,6 +165,38 @@ export async function verifyDomainAvailability(domain: string, providerName = 'w
   if (!result.ok) return { ok: false, error: result.message };
   if (!result.data.available) return { ok: false, error: 'This domain is no longer available. Search for another domain before continuing.' };
   return { ok: true };
+}
+
+/** Confirm that a hosting product points to a package that exists on its live provider. */
+export async function verifyHostingProductPlan(providerName: string, rawMetadata: unknown): Promise<boolean> {
+  const metadata = rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata)
+    ? rawMetadata as Record<string, unknown>
+    : {};
+  const providerPlans = metadata.providerPlans && typeof metadata.providerPlans === 'object' && !Array.isArray(metadata.providerPlans)
+    ? metadata.providerPlans as Record<string, unknown>
+    : {};
+  const specific = providerPlans[providerName] ?? metadata[`${providerName}PlanRef`] ?? metadata[`${providerName}_plan_ref`];
+  let planRef = typeof specific === 'string' ? specific.trim() : '';
+  if (!planRef && (providerName === 'mock' || providerName === 'whogohost' || providerName === 'go54')) {
+    const legacy = metadata.providerPlanRef ?? metadata.planRef ?? metadata.plan_id;
+    planRef = typeof legacy === 'string' ? legacy.trim() : '';
+  }
+  if (!planRef) return false;
+
+  const status = getProviderStatus(providerName);
+  if (!status.supportedCapabilities.includes('hosting.provision')
+    || !status.configurationSatisfiedCapabilities.includes('hosting.provision')) return false;
+  if (providerName === 'truehost') {
+    const config = getTruehostWhmConfig();
+    if (!config) return false;
+    try {
+      return (await fetchTruehostPackages(config)).includes(planRef);
+    } catch (error) {
+      console.error('Truehost package verification failed:', error instanceof Error ? error.message : error);
+      return false;
+    }
+  }
+  return status.mode === 'mock' || status.mode === 'live';
 }
 
 /** Return a customer-safe reason when the configured supplier cannot fulfil this product. */

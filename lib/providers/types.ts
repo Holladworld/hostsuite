@@ -65,7 +65,7 @@ export interface HostingProvider {
   getDomainEppCode(domain: string): Promise<ProviderResult<{ eppcode: string }>>;
   getDomainLock(domain: string): Promise<ProviderResult<{ locked: boolean }>>;
   updateDomainLock(domain: string, locked: boolean): Promise<ProviderResult<{ locked: boolean }>>;
-  provisionHosting(input: { customerId: string; domain: string; planRef: string }): Promise<ProviderResult<{ externalId: string }>>;
+  provisionHosting(input: { customerId: string; domain: string; planRef: string; email?: string }): Promise<ProviderResult<{ externalId: string }>>;
   getHostingUsage(externalId: string): Promise<ProviderResult<{ storageMb?: number; bandwidthMb?: number }>>;
   getControlPanelUrl(externalId: string): Promise<ProviderResult<{ url: string }>>;
   createMailbox(input: { customerId: string; domain: string; mailbox: string }): Promise<ProviderResult<{ externalId: string }>>;

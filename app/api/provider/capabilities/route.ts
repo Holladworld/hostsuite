@@ -1,18 +1,23 @@
 import { NextResponse } from 'next/server';
-import { getHostingProviderStatus } from '@/lib/providers/registry';
+import { getHostingProviderStatus, getProviderStatus } from '@/lib/providers/registry';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const status = getHostingProviderStatus();
+    const selected = getHostingProviderStatus();
+    const truehost = getProviderStatus('truehost');
+    const effective = selected.configured ? selected : truehost.configured ? truehost : selected;
+    const readyStatuses = [selected, truehost].filter((status) => status.configured);
+    const capabilities = Array.from(new Set(readyStatuses.flatMap((status) => status.supportedCapabilities)));
+    const satisfied = Array.from(new Set(readyStatuses.flatMap((status) => status.configurationSatisfiedCapabilities)));
     return NextResponse.json({
-      provider: status.provider,
-      capabilities: status.supportedCapabilities,
+      provider: effective.provider,
+      capabilities,
       configuration: {
-        mode: status.mode,
-        configured: status.configured,
-        configurationSatisfiedCapabilities: status.configurationSatisfiedCapabilities,
+        mode: effective.mode,
+        configured: readyStatuses.length > 0,
+        configurationSatisfiedCapabilities: satisfied,
       },
     });
   } catch (error) {

@@ -68,7 +68,7 @@ export function DomainSearch() {
               <p className="mt-1 text-sm text-[#6B6071]">{result.available ? 'This domain is reported as available.' : 'This domain is not currently available.'}</p>
             </div>
           </div>
-          {result.available && <Button asChild className="shrink-0 bg-[#542477] text-white hover:bg-[#43205F]"><Link href="/portal?mode=signup">Create account to continue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>}
+          {result.available && <Button asChild className="shrink-0 bg-[#542477] text-white hover:bg-[#43205F]"><Link href={`/domains/checkout?domain=${encodeURIComponent(result.domain)}`}>Continue to registration <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>}
         </div>
       )}
       <p className="mt-3 text-xs leading-5 text-white/70">Availability can change until registration is completed. Searching does not reserve a domain.</p>
