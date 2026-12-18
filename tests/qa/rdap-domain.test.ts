@@ -6,12 +6,16 @@ describe('RDAP domain availability', () => {
     services: [
       [['com'], ['https://rdap.verisign.com/com/v1/']],
       [['ng'], ['https://rdap.nic.net.ng/']],
+      [['ke'], ['https://rdap.kenic.or.ke/']],
+      [['ca'], ['https://rdap.ca.fury.ca/']],
     ],
   };
 
-  it('resolves the authoritative endpoint for .com and Nigerian second-level domains', () => {
+  it('resolves international and Nigerian registry endpoints from IANA bootstrap data', () => {
     expect(resolveRdapBaseUrl('example.com', bootstrap)).toBe('https://rdap.verisign.com/com/v1/');
     expect(resolveRdapBaseUrl('mybusiness.com.ng', bootstrap)).toBe('https://rdap.nic.net.ng/');
+    expect(resolveRdapBaseUrl('example.ke', bootstrap)).toBe('https://rdap.kenic.or.ke/');
+    expect(resolveRdapBaseUrl('example.ca', bootstrap)).toBe('https://rdap.ca.fury.ca/');
     expect(resolveRdapBaseUrl('example.unknown', bootstrap)).toBeNull();
   });
 
@@ -23,6 +27,13 @@ describe('RDAP domain availability', () => {
       ],
     };
     expect(resolveRdapBaseUrl('example.com.ng', overlapping)).toBe('https://special.registry.test/rdap/');
+  });
+
+  it('prefers HTTPS but supports a registry that publishes only HTTP', () => {
+    const httpOnly = { services: [[['test'], ['http://rdap.registry.test/']]] } satisfies import('../../lib/domains/rdap').Bootstrap;
+    expect(resolveRdapBaseUrl('example.test', httpOnly)).toBe('http://rdap.registry.test/');
+    const both = { services: [[['test'], ['http://rdap.registry.test/', 'https://secure.registry.test/']]] } satisfies import('../../lib/domains/rdap').Bootstrap;
+    expect(resolveRdapBaseUrl('example.test', both)).toBe('https://secure.registry.test/');
   });
 
   it('treats an authoritative 404 as available', async () => {
@@ -43,7 +54,7 @@ describe('RDAP domain availability', () => {
       .resolves.toEqual({ status: 'registered', source: 'rdap' });
   });
 
-  it('never treats rate limits, server errors, or malformed responses as available', async () => {
+  it('never treats rate limits, redirects, server errors, or malformed responses as available', async () => {
     for (const status of [301, 400, 429, 500, 503]) {
       const fetcher: typeof fetch = async () => new Response('', { status });
       const result = await queryRdapDomain('example.com', 'https://rdap.verisign.com/com/v1/', fetcher);
@@ -53,10 +64,10 @@ describe('RDAP domain availability', () => {
     expect((await queryRdapDomain('example.com', 'https://rdap.verisign.com/com/v1/', malformed)).status).toBe('indeterminate');
   });
 
-  it('rejects invalid domain input and non-HTTPS registry endpoints', async () => {
+  it('rejects invalid domain input and unsupported endpoint protocols', async () => {
     const fetcher: typeof fetch = async () => { throw new Error('must not be called'); };
     expect((await queryRdapDomain('-bad.example', 'https://rdap.example/', fetcher)).status).toBe('indeterminate');
-    expect((await queryRdapDomain('good.example', 'http://rdap.example/', fetcher)).status).toBe('indeterminate');
+    expect((await queryRdapDomain('good.example', 'ftp://rdap.example/', fetcher)).status).toBe('indeterminate');
   });
 });
 
