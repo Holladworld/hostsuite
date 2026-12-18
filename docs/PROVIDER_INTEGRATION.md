@@ -31,7 +31,7 @@ Configure these values on the **HostSuite Worker** in Cloudflare:
 The WHM server hostname must match a valid TLS certificate for port 2087. Do not use the HTTP-only IP URL Truehost initially supplied, and do not bypass certificate validation. If Truehost has not provided the secure hostname, ask support for the exact hostname to use for WHM API access over HTTPS on port 2087.
 
 ## What the first check proves
-A successful response proves that HostSuite can authenticate to WHM and retrieve the reseller account summary. It does not yet prove that HostSuite can create, suspend, unsuspend, or manage customer cPanel accounts. Those operations remain disabled until they are implemented and tested separately.
+A successful response proves that HostSuite can authenticate to WHM and retrieve the reseller's configured package list. It does not prove that customer account creation, suspension, unsuspension, or ongoing account management will succeed against the live provider. Those operations must be verified separately; automated tests use mocked WHM responses and never create a live account.
 
 ## Deployment verification
 After a change is pushed to `main`, verify that Cloudflare records a new **Production** deployment for the matching commit and that the deployment completes successfully. A successful GitHub build alone does not confirm that the Cloudflare Worker was deployed.
