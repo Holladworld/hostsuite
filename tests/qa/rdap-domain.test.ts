@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { queryRdapDomain, resolveRdapBaseUrl } from '../../lib/domains/rdap';
+
+describe('RDAP domain availability', () => {
+  const bootstrap = {
+    services: [
+      [['com'], ['https://rdap.verisign.com/com/v1/']],
+      [['ng'], ['https://rdap.nic.net.ng/']],
+    ],
+  };
+
+  it('resolves the authoritative endpoint for .com and Nigerian second-level domains', () => {
+    expect(resolveRdapBaseUrl('example.com', bootstrap)).toBe('https://rdap.verisign.com/com/v1/');
+    expect(resolveRdapBaseUrl('mybusiness.com.ng', bootstrap)).toBe('https://rdap.nic.net.ng/');
+    expect(resolveRdapBaseUrl('example.unknown', bootstrap)).toBeNull();
+  });
+
+  it('uses the longest matching suffix when bootstrap entries overlap', () => {
+    const overlapping = {
+      services: [
+        [['ng'], ['https://rdap.nic.net.ng/']],
+        [['com.ng'], ['https://special.registry.test/rdap/']],
+      ],
+    };
+    expect(resolveRdapBaseUrl('example.com.ng', overlapping)).toBe('https://special.registry.test/rdap/');
+  });
+
+  it('treats an authoritative 404 as available', async () => {
+    const fetcher: typeof fetch = async (input) => {
+      expect(String(input)).toBe('https://rdap.nic.net.ng/domain/example.com.ng');
+      return new Response('', { status: 404 });
+    };
+    await expect(queryRdapDomain('example.com.ng', 'https://rdap.nic.net.ng/', fetcher))
+      .resolves.toEqual({ status: 'available', source: 'rdap' });
+  });
+
+  it('treats a valid domain object as registered', async () => {
+    const fetcher: typeof fetch = async () => new Response(JSON.stringify({
+      objectClassName: 'domain',
+      ldhName: 'EXAMPLE.COM',
+    }), { status: 200, headers: { 'content-type': 'application/rdap+json' } });
+    await expect(queryRdapDomain('example.com', 'https://rdap.verisign.com/com/v1/', fetcher))
+      .resolves.toEqual({ status: 'registered', source: 'rdap' });
+  });
+
+  it('never treats rate limits, server errors, or malformed responses as available', async () => {
+    for (const status of [301, 400, 429, 500, 503]) {
+      const fetcher: typeof fetch = async () => new Response('', { status });
+      const result = await queryRdapDomain('example.com', 'https://rdap.verisign.com/com/v1/', fetcher);
+      expect(result.status).toBe('indeterminate');
+    }
+    const malformed: typeof fetch = async () => new Response(JSON.stringify({ errorCode: 404 }), { status: 200 });
+    expect((await queryRdapDomain('example.com', 'https://rdap.verisign.com/com/v1/', malformed)).status).toBe('indeterminate');
+  });
+
+  it('rejects invalid domain input and non-HTTPS registry endpoints', async () => {
+    const fetcher: typeof fetch = async () => { throw new Error('must not be called'); };
+    expect((await queryRdapDomain('-bad.example', 'https://rdap.example/', fetcher)).status).toBe('indeterminate');
+    expect((await queryRdapDomain('good.example', 'http://rdap.example/', fetcher)).status).toBe('indeterminate');
+  });
+});
