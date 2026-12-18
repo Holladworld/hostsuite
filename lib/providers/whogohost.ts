@@ -96,7 +96,7 @@ function booleanValue(value: unknown): boolean | null {
   return null;
 }
 
-const capabilities: ProviderCapability[] = ['domain.search', 'domain.register', 'domain.renew', 'domain.transfer', 'domain.nameservers', 'domain.epp', 'domain.lock'];
+const capabilities: ProviderCapability[] = ['domain.register', 'domain.renew', 'domain.transfer', 'domain.nameservers', 'domain.epp', 'domain.lock'];
 
 export const whogohostProvider: HostingProvider = {
   name: 'whogohost',
