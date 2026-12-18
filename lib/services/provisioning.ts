@@ -1,7 +1,6 @@
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getProviderByName } from '@/lib/providers';
 import type { DomainContact, ProviderResult } from '@/lib/providers/types';
-import { lookupDomainAvailability } from '@/lib/domains/rdap';
 
 type ServiceInstance = {
   id: string;
