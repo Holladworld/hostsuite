@@ -2,7 +2,7 @@ import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { NextResponse } from 'next/server';
 import { verifyAdmin } from '@/lib/supabase-server';
 import {
-  fetchTruehostAccountSummary,
+  fetchTruehostPackages,
   getTruehostWhmConfig,
 } from '@/lib/providers/truehost-whm';
 
@@ -39,12 +39,17 @@ export async function GET() {
   }
 
   try {
-    const account = await fetchTruehostAccountSummary(config);
+    // A reseller connection should be verified with the WHM capability
+    // HostSuite actually needs first: reading the reseller's package list.
+    // accountsummary is for cPanel accounts and is not a reliable test of
+    // whether a reseller API token can manage hosting packages.
+    const packages = await fetchTruehostPackages(config);
     return NextResponse.json({
       connected: true,
       provider: 'truehost',
       checkedAt: new Date().toISOString(),
-      account,
+      packageCount: packages.length,
+      packages,
     }, {
       headers: { 'Cache-Control': 'no-store' },
     });

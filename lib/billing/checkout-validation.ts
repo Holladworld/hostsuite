@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getProviderByName } from '../providers';
+import { checkDomainAvailability } from '../domains/rdap';
 import { getProviderStatus } from '../providers/registry';
 import type { ProviderCapability } from '../providers/types';
 import { fetchTruehostPackages, getTruehostWhmConfig } from '../providers/truehost-whm';
@@ -141,7 +141,6 @@ export function getCanonicalAppUrl(path: string): string {
   return new URL(path, base).toString();
 }
 
-/** Verify domain availability server-side before creating a payable order. */
 export function getProductProviderName(productType: string, rawMetadata: unknown): string {
   const metadata = rawMetadata && typeof rawMetadata === 'object'
     ? rawMetadata as Record<string, unknown>
@@ -159,11 +158,11 @@ export function getProductProviderName(productType: string, rawMetadata: unknown
   return productType === 'domain' ? 'whogohost' : 'unconfigured';
 }
 
-export async function verifyDomainAvailability(domain: string, providerName = 'whogohost'): Promise<{ ok: true } | { ok: false; error: string }> {
-  const provider = getProviderByName(providerName);
-  const result = await provider.searchDomain(domain);
-  if (!result.ok) return { ok: false, error: result.message };
-  if (!result.data.available) return { ok: false, error: 'This domain is no longer available. Search for another domain before continuing.' };
+/** Verify domain availability independently of the registrar before creating a payable order. */
+export async function verifyDomainAvailability(domain: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const result = await checkDomainAvailability(domain);
+  if (result.status === 'inconclusive') return { ok: false, error: result.message };
+  if (!result.available) return { ok: false, error: 'This domain is already registered. Search for another domain.' };
   return { ok: true };
 }
 
@@ -202,7 +201,7 @@ export async function verifyHostingProductPlan(providerName: string, rawMetadata
 /** Return a customer-safe reason when the configured supplier cannot fulfil this product. */
 export function getCheckoutProviderBlock(productType: string, providerName = getProductProviderName(productType, null)): string | null {
   const requirements: Record<string, ProviderCapability[]> = {
-    domain: ['domain.register', 'domain.search'],
+    domain: ['domain.register'],
     hosting: ['hosting.provision'],
     email: ['email.mailbox'],
   };

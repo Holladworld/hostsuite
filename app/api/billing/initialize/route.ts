@@ -67,7 +67,7 @@ export async function POST(request: Request) {
           const requestedDomain = typeof configuration.metadata.requestedDomain === 'string'
             ? configuration.metadata.requestedDomain
             : typeof configuration.metadata.domain === 'string' ? configuration.metadata.domain : '';
-          const availability = await verifyDomainAvailability(requestedDomain, providerName);
+          const availability = await verifyDomainAvailability(requestedDomain);
           if (!availability.ok) return NextResponse.json({ error: availability.error }, { status: 409 });
         }
       }

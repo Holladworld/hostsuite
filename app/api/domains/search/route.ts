@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getProviderByName } from '@/lib/providers';
+import { checkDomainAvailability } from '@/lib/domains/rdap';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,12 +9,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Enter a valid domain name.' }, { status: 400 });
   }
 
-  try {
-    const result = await getProviderByName('whogohost').searchDomain(domain);
-    if (!result.ok) return NextResponse.json({ error: result.message, code: result.code }, { status: result.code === 'NOT_CONFIGURED' ? 503 : 502 });
-    return NextResponse.json({ domain, available: result.data.available });
-  } catch (error) {
-    console.error('Domain availability check failed:', error);
-    return NextResponse.json({ error: 'Domain availability check failed.' }, { status: 502 });
+  const result = await checkDomainAvailability(domain);
+  if (result.status === 'inconclusive') {
+    return NextResponse.json({ domain, available: null, status: result.status, source: result.source, error: result.message }, { status: 502 });
   }
+  return NextResponse.json({
+    domain,
+    available: result.available,
+    status: result.status,
+    source: result.source,
+    message: result.message,
+  });
 }
