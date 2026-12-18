@@ -56,10 +56,9 @@ export function getProviderStatus(providerName: string): HostingProviderStatus {
       process.env.WHOGOHOST_API_EMAIL?.trim() &&
       process.env.WHOGOHOST_API_KEY?.trim()
     );
-    const availabilityRoutePresent = Boolean(process.env.WHOGOHOST_DOMAIN_AVAILABILITY_PATH?.trim());
     const configurationSatisfiedCapabilities = credentialsPresent
       ? provider.capabilities.filter((capability) =>
-          capability !== 'domain.search' || availabilityRoutePresent
+          capability !== 'domain.search'
         )
       : [];
 
