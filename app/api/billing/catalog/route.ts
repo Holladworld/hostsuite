@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
+import { getCheckoutProviderBlock, getProductProviderName, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
 
 const serviceSchema = z.enum(['domain', 'hosting', 'email', 'website']);
 
@@ -20,17 +20,18 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const products = data ?? [];
-    const available = products.filter((product) => {
+    const checks = await Promise.all(products.map(async (product) => {
       const providerName = getProductProviderName(parsed.data, product.metadata);
-      return getCheckoutProviderBlock(parsed.data, providerName) === null;
-    });
-    const blockedProduct = products.find((product) => {
-      const providerName = getProductProviderName(parsed.data, product.metadata);
-      return getCheckoutProviderBlock(parsed.data, providerName) !== null;
-    });
-    const availabilityMessage = available.length > 0 || !blockedProduct
-      ? null
-      : getCheckoutProviderBlock(parsed.data, getProductProviderName(parsed.data, blockedProduct.metadata));
+      const providerBlock = getCheckoutProviderBlock(parsed.data, providerName);
+      if (providerBlock) return { available: false, message: providerBlock };
+      if (parsed.data === 'hosting' && !(await verifyHostingProductPlan(providerName, product.metadata))) {
+        return { available: false, message: 'This hosting package has not yet been verified against the connected provider account.' };
+      }
+      return { available: true, message: null };
+    }));
+    const available = products.filter((_, index) => checks[index].available);
+    const firstBlocked = checks.find((check) => !check.available);
+    const availabilityMessage = available.length > 0 || !firstBlocked ? null : firstBlocked.message;
 
     return NextResponse.json({
       products: available.map(({ metadata: _metadata, ...product }) => product),

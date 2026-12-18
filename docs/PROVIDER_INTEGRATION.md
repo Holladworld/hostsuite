@@ -33,6 +33,9 @@ The WHM server hostname must match a valid TLS certificate for port 2087. Do not
 ## What the first check proves
 A successful response proves that HostSuite can authenticate to WHM and retrieve the reseller account summary. It does not yet prove that HostSuite can create, suspend, unsuspend, or manage customer cPanel accounts. Those operations remain disabled until they are implemented and tested separately.
 
+## Deployment verification
+After a change is pushed to `main`, verify that Cloudflare records a new **Production** deployment for the matching commit and that the deployment completes successfully. A successful GitHub build alone does not confirm that the Cloudflare Worker was deployed.
+
 ## WhoGoHost / Go54 setup later
 Verify from official documentation/account support:
 1. reseller API availability and authentication method

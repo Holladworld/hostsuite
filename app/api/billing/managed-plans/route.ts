@@ -127,7 +127,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ authorizationUrl: order.payment_authorization_url, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
     }
 
-    const callbackUrl = new URL('/portal/managed-plan/complete', request.url).toString();
+    const callbackUrl = new URL('/checkout/success', process.env.NEXT_PUBLIC_SITE_URL || request.url).toString();
     try {
       const payment = await provider.initialize({
         email: user.email,

@@ -23,23 +23,53 @@ function token(): string {
 function baseUrl(): string { return endpoint().replace(/\/$/, ''); }
 function domainPath(domain: string, suffix: string): string { return `${baseUrl()}/domains/${encodeURIComponent(domain)}${suffix}`; }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<ProviderResult<T>> {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { mutation?: boolean } = {},
+): Promise<ProviderResult<T>> {
   if (!configured()) return { ok: false, code: 'NOT_CONFIGURED', message: 'WhoGoHost Domain Reseller API credentials are not configured.' };
+  const mutation = options.mutation ?? ['POST', 'PUT', 'PATCH', 'DELETE'].includes((init.method ?? 'GET').toUpperCase());
   try {
     const headers = new Headers(init.headers);
     headers.set('username', username()!);
     headers.set('token', token());
-    const response = await fetch(path, { ...init, headers, cache: 'no-store' });
+    const response = await fetch(path, { ...init, headers, cache: 'no-store', redirect: 'manual' });
     const text = await response.text();
     let data: unknown = null;
-    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-    if (!response.ok) return { ok: false, code: 'PROVIDER_ERROR', message: `WhoGoHost returned HTTP ${response.status}.` };
+    let validJson = false;
+    try { data = text ? JSON.parse(text) : null; validJson = true; } catch { /* handled below */ }
+
+    if (response.status >= 300 && response.status < 400) {
+      return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost redirected the API request. The redirect was not followed.' };
+    }
+    if (!response.ok) {
+      if (mutation && response.status >= 500) throw new Error(`WhoGoHost returned HTTP ${response.status} after a domain change request; the provider outcome is unknown and must be reconciled before retrying.`);
+      return { ok: false, code: 'PROVIDER_ERROR', message: `WhoGoHost returned HTTP ${response.status}.` };
+    }
+    if (!validJson || data === null || data === undefined) {
+      if (mutation) throw new Error('WhoGoHost returned an empty or invalid response after a domain change request; the outcome is unknown and must be reconciled before retrying.');
+      return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost returned an empty or invalid JSON response.' };
+    }
+
+    const value = record(data);
+    const providerError = typeof value.error === 'string' ? value.error.trim() : '';
+    const result = typeof value.result === 'string' ? value.result.trim().toLowerCase() : '';
+    if (providerError || result === 'error' || value.success === false) {
+      return { ok: false, code: 'PROVIDER_ERROR', message: providerError || (typeof value.message === 'string' ? value.message : 'WhoGoHost reported that the request failed.') };
+    }
+    if (mutation && value.success !== true && result !== 'success') {
+      throw new Error('WhoGoHost did not confirm the outcome of the requested change. Manual reconciliation is required before retrying.');
+    }
+    if (typeof data === 'string' && !data.trim()) {
+      return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost returned an empty response.' };
+    }
     return { ok: true, data: data as T };
   } catch (error) {
+    if (mutation) throw error;
     return { ok: false, code: 'PROVIDER_ERROR', message: error instanceof Error ? error.message : 'WhoGoHost request failed.' };
   }
 }
-
 function record(data: unknown): Record<string, unknown> {
   return data && typeof data === 'object' ? data as Record<string, unknown> : {};
 }
@@ -90,14 +120,27 @@ export const whogohostProvider: HostingProvider = {
     params.set('regperiod', String(input.regperiod));
     input.nameservers.forEach((ns, index) => params.set(`nameservers[ns${index + 1}]`, ns));
     for (const [role, contact] of Object.entries(input.contacts)) for (const [key, value] of Object.entries(contact)) params.set(`contacts[${role}][${key}]`, value);
-    const result = await request<unknown>(`${baseUrl()}/order/domains/register`, { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+    const result = await request<unknown>(`${baseUrl()}/order/domains/register`, { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } }, { mutation: true });
     if (!result.ok) return result;
+
+    // The registrar may accept an order before the domain is visible in the reseller account.
+    // Never mark it active until the provider's domain-sync endpoint confirms ownership.
+    const syncParams = new URLSearchParams({ domain: input.domain });
+    const sync = await request<unknown>(domainPath(input.domain, '/sync'), {
+      method: 'POST',
+      body: syncParams.toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    }, { mutation: false });
+    if (!sync.ok) throw new Error(`WhoGoHost accepted the registration request but domain sync could not confirm it: ${sync.message}`);
+    const syncState = nestedData(sync.data);
+    const active = booleanValue(syncState.active ?? syncState.status);
+    if (active !== true) throw new Error('WhoGoHost accepted the registration request but has not confirmed the domain as active. Manual reconciliation is required before retrying.');
     return { ok: true, data: { externalId: resultExternalId(result.data, input.domain) } };
   },
 
   async renewDomain(domain, regperiod) {
     const params = new URLSearchParams({ domain, regperiod: String(regperiod) });
-    const result = await request<unknown>(`${baseUrl()}/order/domains/renew`, { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+    const result = await request<unknown>(`${baseUrl()}/order/domains/renew`, { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } }, { mutation: true });
     if (!result.ok) return result;
     return { ok: true, data: { externalId: resultExternalId(result.data, domain) } };
   },
@@ -105,7 +148,7 @@ export const whogohostProvider: HostingProvider = {
   async transferDomain(input) {
     const params = new URLSearchParams({ domain: input.domain, eppcode: input.eppcode, regperiod: String(input.regperiod) });
     input.nameservers.forEach((ns, index) => params.set(`nameservers[${index}]`, ns));
-    const result = await request<unknown>(`${baseUrl()}/order/domains/transfer`, { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+    const result = await request<unknown>(`${baseUrl()}/order/domains/transfer`, { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } }, { mutation: true });
     if (!result.ok) return result;
     return { ok: true, data: { externalId: resultExternalId(result.data, input.domain) } };
   },
@@ -130,7 +173,7 @@ export const whogohostProvider: HostingProvider = {
     if (nameservers.length < 2 || nameservers.length > 5) return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost requires at least two nameservers and supports up to five.' };
     const params = new URLSearchParams({ domain });
     nameservers.forEach((ns, index) => params.set(`nameservers[${index}]`, ns));
-    const result = await request<unknown>(domainPath(domain, '/nameservers'), { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+    const result = await request<unknown>(domainPath(domain, '/nameservers'), { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } }, { mutation: true });
     if (!result.ok) return result;
     return { ok: true, data: { nameservers } };
   },
@@ -148,14 +191,14 @@ export const whogohostProvider: HostingProvider = {
     const result = await request<unknown>(domainPath(domain, '/lock'));
     if (!result.ok) return result;
     const value = nestedData(result.data);
-    const candidate = booleanValue(value.locked ?? value.lockstatus ?? value.lockStatus ?? value.status);
+    const candidate = booleanValue(typeof result.data === 'string' ? result.data : value.locked ?? value.lockstatus ?? value.lockStatus ?? value.status);
     if (candidate === null) return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost registrar-lock response could not be interpreted.' };
     return { ok: true, data: { locked: candidate } };
   },
 
   async updateDomainLock(domain, locked) {
     const params = new URLSearchParams({ domain, lockstatus: String(locked) });
-    const result = await request<unknown>(domainPath(domain, '/lock'), { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+    const result = await request<unknown>(domainPath(domain, '/lock'), { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } }, { mutation: true });
     if (!result.ok) return result;
     return { ok: true, data: { locked } };
   },
@@ -166,3 +209,73 @@ export const whogohostProvider: HostingProvider = {
   async createMailbox() { return unsupported('WhoGoHost mailbox automation is not enabled by this adapter.'); },
   async getWebmailUrl() { return unsupported('WhoGoHost webmail automation is not enabled by this adapter.'); },
 };
+
+
+/**
+ * Read-only diagnostic for the reseller's documented/third-party-referenced
+ * availability lookup route. It deliberately does not alter the normal search
+ * adapter until the provider's response contract has been verified.
+ */
+export async function probeWhoGoHostAvailabilityLookup(
+  domain: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{
+  httpStatus: number;
+  redirected: boolean;
+  json: boolean;
+  responseKeys: string[];
+  availabilityValue: boolean | string | number | null;
+  successValue: boolean | string | number | null;
+  resultValue: string | null;
+  errorMessage: string | null;
+}> {
+  const email = env.WHOGOHOST_API_EMAIL?.trim();
+  const key = env.WHOGOHOST_API_KEY?.trim();
+  if (!email || !key) throw new Error('WhoGoHost API credentials are missing in the Worker runtime.');
+  const base = (env.WHOGOHOST_API_BASE_URL || 'https://www.whogohost.com/host/modules/addons/DomainsReseller/api/index.php').replace(/\/$/, '');
+  const now = new Date();
+  const hour = `${String(now.getUTCFullYear()).slice(-2)}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')} ${String(now.getUTCHours()).padStart(2, '0')}`;
+  const token = Buffer.from(createHmac('sha256', `${email}:${hour}`).update(key).digest('hex')).toString('base64');
+  const [searchTerm, ...tldParts] = domain.split('.');
+  const params = new URLSearchParams();
+  params.set('searchTerm', searchTerm);
+  params.set('tldsToInclude[]', tldParts.join('.'));
+  const response = await fetch(`${base}/domains/lookup`, {
+    method: 'POST',
+    headers: {
+      username: email,
+      token,
+      'content-type': 'application/x-www-form-urlencoded',
+      accept: 'application/json',
+    },
+    body: params.toString(),
+    cache: 'no-store',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await response.text();
+  let parsed: unknown = null;
+  let json = false;
+  try { parsed = body ? JSON.parse(body) : null; json = parsed !== null; } catch { /* diagnostic reports only response type */ }
+  const value = parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {};
+  const data = value.data && typeof value.data === 'object' ? value.data as Record<string, unknown> : value;
+  const safeScalar = (candidate: unknown): boolean | string | number | null =>
+    typeof candidate === 'boolean' || typeof candidate === 'number' || typeof candidate === 'string'
+      ? candidate
+      : null;
+  const rawError = typeof value.error === 'string'
+    ? value.error
+    : typeof value.message === 'string' && (value.success === false || String(value.result).toLowerCase() === 'error')
+      ? value.message
+      : null;
+  return {
+    httpStatus: response.status,
+    redirected: response.status >= 300 && response.status < 400,
+    json,
+    responseKeys: Object.keys(value).slice(0, 30),
+    availabilityValue: safeScalar(data.available ?? data.isAvailable ?? data.availability),
+    successValue: safeScalar(value.success),
+    resultValue: typeof value.result === 'string' ? value.result.slice(0, 80) : null,
+    errorMessage: rawError ? rawError.slice(0, 240) : null,
+  };
+}

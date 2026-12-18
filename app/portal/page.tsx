@@ -37,10 +37,11 @@ function PortalLoginInner() {
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [authenticating, setAuthenticating] = useState(false);
-  const { user, loading } = useAuth();
+  const { user, loading, authError } = useAuth();
   const router = useRouter();
   const requestedNext = searchParams.get('next');
-  const nextPath = requestedNext && requestedNext.startsWith('/portal/') && !requestedNext.startsWith('//') ? requestedNext : '/portal/dashboard';
+  const allowedCheckout = requestedNext === '/hosting/checkout' || requestedNext?.startsWith('/hosting/checkout?') || requestedNext === '/domains/checkout' || requestedNext?.startsWith('/domains/checkout?') || requestedNext === '/checkout';
+  const nextPath = requestedNext && !requestedNext.startsWith('//') && (requestedNext.startsWith('/portal/') || allowedCheckout) ? requestedNext : '/portal/dashboard';
 
   useEffect(() => {
     const errorParam = searchParams.get('error');
@@ -170,6 +171,14 @@ function PortalLoginInner() {
                 ? 'Access your domains, websites, email and support.'
                 : 'One account for your services, purchases and support.'}
             </p>
+
+            {authError && (
+              <div role="alert" className="mt-5 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                <p className="font-semibold">Portal authentication could not initialize.</p>
+                <p className="mt-1 break-words">{authError}</p>
+                <p className="mt-2 text-xs text-muted-foreground">Please share this message with HostSuite support. Do not share your password or authentication tokens.</p>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               {mode === 'signup' && (

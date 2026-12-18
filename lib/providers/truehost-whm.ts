@@ -1,3 +1,6 @@
+import { randomBytes } from 'node:crypto';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+
 export type TruehostWhmConfig = {
   host: string;
   username: string;
@@ -35,7 +38,16 @@ function asBoolean(value: unknown): boolean {
   return value === true || value === 1 || value === '1' || value === 'yes';
 }
 
-export function getTruehostWhmConfig(env: NodeJS.ProcessEnv = process.env): TruehostWhmConfig | null {
+function runtimeEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  try {
+    const runtime = getCloudflareContext().env as unknown as Record<string, string | undefined>;
+    for (const [key, value] of Object.entries(runtime)) if (typeof value === 'string') env[key] = value;
+  } catch { /* Local Node execution falls back to process.env. */ }
+  return env;
+}
+
+export function getTruehostWhmConfig(env: NodeJS.ProcessEnv = runtimeEnvironment()): TruehostWhmConfig | null {
   const host = env.TRUEHOST_WHM_HOST?.trim().toLowerCase();
   const username = env.TRUEHOST_WHM_USERNAME?.trim();
   const token = env.TRUEHOST_WHM_API_TOKEN?.trim();
@@ -100,11 +112,17 @@ export async function fetchTruehostAccountSummary(
       Authorization: `whm ${config.username}:${config.token}`,
       Accept: 'application/json',
     },
-    redirect: 'error',
+    // Cloudflare Workers supports manual redirects without requiring the
+    // fetch_redirect_error compatibility flag. Never follow WHM redirects,
+    // because that could send the Authorization header to another host.
+    redirect: 'manual',
     cache: 'no-store',
     signal: AbortSignal.timeout(12_000),
   });
 
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error('WHM redirected the API request. Check the configured WHM hostname and HTTPS certificate.');
+  }
   if (response.status === 401 || response.status === 403) {
     throw new Error('WHM rejected the API token or the token lacks the account-summary privilege.');
   }
@@ -118,5 +136,114 @@ export async function fetchTruehostAccountSummary(
   } catch {
     throw new Error('WHM returned an invalid JSON response.');
   }
+  return parseTruehostAccountSummary(payload);
+}
+
+
+type WhmPayload = JsonRecord & { data?: unknown; metadata?: unknown };
+
+async function callWhmApi(
+  config: TruehostWhmConfig,
+  functionName: string,
+  parameters: Record<string, string> = {},
+  fetcher: typeof fetch = fetch,
+): Promise<WhmPayload> {
+  if (!/^[a-z][a-z0-9_]*$/i.test(functionName)) throw new Error('Invalid WHM API function.');
+  const url = new URL(`https://${config.host}:2087/json-api/${functionName}`);
+  url.searchParams.set('api.version', '1');
+  for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
+  const response = await fetcher(url.toString(), {
+    method: 'GET',
+    headers: { Authorization: `whm ${config.username}:${config.token}`, Accept: 'application/json' },
+    redirect: 'manual',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (response.status >= 300 && response.status < 400) throw new Error('WHM redirected the API request. Check the configured WHM hostname and HTTPS certificate.');
+  if (response.status === 401 || response.status === 403) throw new Error('WHM rejected the API token or the token lacks the required privilege.');
+  if (!response.ok) throw new Error(`WHM returned HTTP ${response.status}.`);
+  let payload: unknown;
+  try { payload = await response.json(); } catch { throw new Error('WHM returned invalid JSON.'); }
+  const root = asRecord(payload);
+  const metadata = asRecord(root.metadata);
+  if (Number(metadata.result) !== 1) throw new Error(asText(metadata.reason) ?? 'WHM did not confirm the requested operation.');
+  return root as WhmPayload;
+}
+
+function packageNames(payload: WhmPayload): string[] {
+  const data = asRecord(payload.data);
+  const raw = data.pkg ?? data.pkgs ?? data.packages;
+  if (Array.isArray(raw)) {
+    return Array.from(new Set(raw.flatMap((item) => {
+      if (typeof item === 'string') return [item.trim()];
+      const record = asRecord(item);
+      const name = asText(record.name ?? record.pkg ?? record.package);
+      return name ? [name] : [];
+    }).filter(Boolean)));
+  }
+  return Object.keys(asRecord(raw)).filter(Boolean);
+}
+
+/** Read package names configured in this reseller's WHM account. */
+export async function fetchTruehostPackages(config: TruehostWhmConfig, fetcher: typeof fetch = fetch): Promise<string[]> {
+  return packageNames(await callWhmApi(config, 'listpkgs', {}, fetcher));
+}
+
+/** Create a cPanel account using an existing WHM package. */
+export async function createTruehostHostingAccount(
+  config: TruehostWhmConfig,
+  input: { domain: string; planRef: string; email?: string },
+  fetcher: typeof fetch = fetch,
+): Promise<{ username: string }> {
+  const domainStem = input.domain.split('.')[0].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6) || 'client';
+  const packages = await fetchTruehostPackages(config, fetcher);
+  if (!packages.includes(input.planRef)) throw new Error('The selected hosting package is not present in the connected Truehost WHM account.');
+  const username = `hs${domainStem}${randomBytes(2).toString('hex')}`.slice(0, 16);
+  const password = randomBytes(24).toString('base64url');
+  const params: Record<string, string> = { username, domain: input.domain, password, plan: input.planRef };
+  if (input.email) params.contactemail = input.email;
+  const payload = await callWhmApi(config, 'createacct', params, fetcher);
+  const data = asRecord(payload.data);
+  return { username: asText(data.user ?? data.username) ?? username };
+}
+
+/** Generate a short-lived cPanel SSO URL; no customer password is stored in HostSuite. */
+export async function createTruehostCpanelSession(
+  config: TruehostWhmConfig,
+  username: string,
+  fetcher: typeof fetch = fetch,
+): Promise<string> {
+  const payload = await callWhmApi(config, 'create_user_session', { user: username, service: 'cpaneld', preferred_domain: config.host }, fetcher);
+  const data = asRecord(payload.data);
+  const rawUrl = asText(data.url);
+  if (!rawUrl) throw new Error('WHM did not return a cPanel single-sign-on URL.');
+  const sessionUrl = new URL(rawUrl);
+  if (sessionUrl.protocol !== 'https:' || sessionUrl.hostname !== config.host || sessionUrl.port !== '2083') {
+    throw new Error('WHM returned an unexpected cPanel login destination.');
+  }
+  return sessionUrl.toString();
+}
+
+/** Read a customer account through the reseller's WHM account-summary privilege. */
+export async function fetchTruehostAccountSummaryForUser(
+  config: TruehostWhmConfig,
+  username: string,
+  fetcher: typeof fetch = fetch,
+): Promise<TruehostAccountSummary> {
+  const url = new URL(`https://${config.host}:2087/json-api/accountsummary`);
+  url.searchParams.set('api.version', '1');
+  url.searchParams.set('user', username);
+  const response = await fetcher(url.toString(), {
+    method: 'GET',
+    headers: { Authorization: `whm ${config.username}:${config.token}`, Accept: 'application/json' },
+    redirect: 'manual',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (response.status >= 300 && response.status < 400) throw new Error('WHM redirected the account-summary request.');
+  if (response.status === 401 || response.status === 403) throw new Error('WHM rejected the API token or account-summary privilege.');
+  if (!response.ok) throw new Error(`WHM returned HTTP ${response.status}.`);
+  let payload: unknown;
+  try { payload = await response.json(); } catch { throw new Error('WHM returned invalid account-summary JSON.'); }
   return parseTruehostAccountSummary(payload);
 }

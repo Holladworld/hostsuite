@@ -142,16 +142,26 @@ export async function POST(request: Request) {
     if (fulfillmentClaim) {
       const { data: instances, error: instancesError } = await admin
         .from('service_instances')
-        .select('id,status')
+        .select('id,status,service_type')
         .eq('order_id', order.id);
       if (instancesError) throw instancesError;
-      for (const instance of instances ?? []) {
+
+      // Attempt every independent line item before releasing the parent job.
+      // Domain items are attempted first, followed by hosting, then other services.
+      const priority = (serviceType: string) => serviceType === 'domain' ? 0 : serviceType === 'hosting' ? 1 : 2;
+      const orderedInstances = [...(instances ?? [])].sort((a, b) => priority(a.service_type) - priority(b.service_type));
+      const fulfillmentFailures: string[] = [];
+      for (const instance of orderedInstances) {
         if (instance.status === 'provisioning') {
-          throw new Error('SERVICE_INSTANCE_REQUIRES_MANUAL_RECONCILIATION');
+          fulfillmentFailures.push(`${instance.id}:MANUAL_RECONCILIATION_REQUIRED`);
+          continue;
         }
         if (instance.status !== 'paid' && instance.status !== 'provisioning_failed') continue;
         const outcome = await provisionServiceInstance(instance.id);
-        if (!outcome.ok) throw new Error(`FULFILLMENT_FAILED:${outcome.code}:${outcome.message}`);
+        if (!outcome.ok) fulfillmentFailures.push(`${instance.id}:${outcome.code}:${outcome.message}`);
+      }
+      if (fulfillmentFailures.length) {
+        throw new Error(`FULFILLMENT_FAILED:${fulfillmentFailures.join(' | ')}`);
       }
       const { error: jobFinishError } = await admin.rpc('finish_billing_fulfillment_job', { p_order_id: order.id, p_success: true, p_error: null });
       if (jobFinishError) throw jobFinishError;
