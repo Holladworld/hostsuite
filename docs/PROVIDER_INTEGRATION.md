@@ -17,7 +17,7 @@ Each provider should implement only the capabilities it actually supports. Unsup
 ## Security
 Provider API credentials are server-only. Never put them in `NEXT_PUBLIC_*`, browser code, generated projects, or customer-visible responses. Store secrets in the deployment platform's encrypted secret store. HostSuite should persist provider account identifiers and non-secret metadata, not raw provider passwords/tokens.
 
-The Truehost connection check is available only to an authenticated HostSuite administrator at `GET /api/admin/providers/truehost/connection`. It reads the reseller package list over HTTPS on port 2087. The package mapping workspace is available under Admin → Operations Center → Hosting setup. It reads the actual WHM package names and saves the selected name to the hosting product's `metadata.providerPlans.truehost` field while setting `metadata.hostingProvider` to `truehost`. The API token is sent only in the Authorization header; TLS verification is not disabled and redirects are rejected.
+The Truehost connection check is available only to an authenticated HostSuite administrator at `GET /api/admin/providers/truehost/connection`. It reads the reseller's configured WHM package list over HTTPS on port 2087. The package mapping workspace is available under Admin → Operations Center → Hosting setup. It reads the actual WHM package names and saves the selected name to the hosting product's `metadata.providerPlans.truehost` field while setting `metadata.hostingProvider` to `truehost`. The API token is sent only in the Authorization header; TLS verification is not disabled and redirects are rejected.
 
 ## Truehost WHM configuration
 Configure these values on the **HostSuite Worker** in Cloudflare:
