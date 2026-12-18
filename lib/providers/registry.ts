@@ -56,11 +56,7 @@ export function getProviderStatus(providerName: string): HostingProviderStatus {
       process.env.WHOGOHOST_API_EMAIL?.trim() &&
       process.env.WHOGOHOST_API_KEY?.trim()
     );
-    const configurationSatisfiedCapabilities = credentialsPresent
-      ? provider.capabilities.filter((capability) =>
-          capability !== 'domain.search'
-        )
-      : [];
+    const configurationSatisfiedCapabilities = credentialsPresent ? provider.capabilities : [];
 
     return {
       provider: provider.name,
