@@ -96,14 +96,9 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     if (!domain || !contact || !ns1 || !ns2) {
       return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Domain registration requires the requested domain, complete registrant details, and two configured provider nameservers.' };
     }
-    // Recheck at fulfilment: a domain can become unavailable after checkout.
-    const availability = await lookupDomainAvailability(domain);
-    if (availability.status === 'indeterminate') {
-      return { ok: false, status: 'provisioning_failed', code: 'DOMAIN_LOOKUP_INDETERMINATE', message: availability.message };
-    }
-    if (availability.status === 'registered') {
-      return { ok: false, status: 'provisioning_failed', code: 'DOMAIN_NO_LONGER_AVAILABLE', message: 'The domain is no longer available. HostSuite must contact the customer about alternatives or a refund.' };
-    }
+    // RDAP availability is checked before payment. The registrar's registration
+    // endpoint is the final authority during fulfilment because availability can
+    // change between checkout and registration.
     const result = await provider.registerDomain({ domain, regperiod: 1, nameservers: [ns1, ns2], contacts: { registrant: contact, admin: contact, tech: contact, billing: contact } });
     if (!result.ok) return failure(result);
     return { ok: true, status: 'active', providerResourceId: result.data.externalId };
