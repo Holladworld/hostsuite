@@ -3,6 +3,7 @@ import { getProviderByName } from '../providers';
 import { getProviderStatus } from '../providers/registry';
 import type { ProviderCapability } from '../providers/types';
 import { fetchTruehostPackages, getTruehostWhmConfig } from '../providers/truehost-whm';
+import { lookupDomainAvailability } from '../domains/rdap';
 
 const domainSchema = z.string().trim().toLowerCase().min(4).max(253).regex(
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
