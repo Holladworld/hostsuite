@@ -1,4 +1,7 @@
-const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/i;
+const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+const RDAP_SUPPORTED_TLDS = new Set([
+  'com', 'net', 'org', 'info', 'biz', 'co', 'io', 'xyz', 'online', 'site', 'store',
+]);
 
 export type DomainAvailabilityResult =
   | { status: 'available'; available: true; source: 'rdap'; message: string }
@@ -6,24 +9,35 @@ export type DomainAvailabilityResult =
   | { status: 'inconclusive'; available: null; source: 'rdap'; message: string };
 
 /**
- * Read-only registry lookup. .ng and its second-level namespaces (including
- * .com.ng) are served by NiRA's registry RDAP endpoint. Other TLDs use the
- * RDAP bootstrap aggregator, which routes to the relevant registry.
+ * Read-only registry lookup. NiRA publishes RDAP for .ng, which also covers
+ * second-level names such as .com.ng. The RDAP.org bootstrap service routes
+ * the supported generic TLDs below to their registry RDAP service.
  *
- * A 404 means no RDAP domain object was found; it is an availability signal,
- * not a guarantee that the registrar will accept registration (reserved,
- * premium, and policy-restricted names may still be rejected).
+ * A 404 means no RDAP domain object was found; it is not a guarantee that the
+ * registrar will accept registration (reserved, premium, and policy-restricted
+ * names may still be rejected).
  */
 export async function checkDomainAvailability(
   input: string,
   fetcher: typeof fetch = fetch,
 ): Promise<DomainAvailabilityResult> {
-  const domain = input.trim().toLowerCase().replace(/\\.$/, '');
+  const domain = input.trim().toLowerCase().replace(/\.$/, '');
   if (!DOMAIN_PATTERN.test(domain)) {
     return { status: 'inconclusive', available: null, source: 'rdap', message: 'Enter a valid domain name.' };
   }
 
-  const base = domain.endsWith('.ng')
+  const tld = domain.split('.').at(-1) ?? '';
+  const isNgDomain = tld === 'ng';
+  if (!isNgDomain && !RDAP_SUPPORTED_TLDS.has(tld)) {
+    return {
+      status: 'inconclusive',
+      available: null,
+      source: 'rdap',
+      message: 'Availability lookup is not yet supported for this domain extension.',
+    };
+  }
+
+  const base = isNgDomain
     ? 'https://rdap.nic.net.ng/domain/'
     : 'https://rdap.org/domain/';
 
