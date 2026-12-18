@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { queryRdapDomain, resolveRdapBaseUrl } from '../../lib/domains/rdap';
 
 describe('RDAP domain availability', () => {
-  const bootstrap = {
+  const bootstrap: import('../../lib/domains/rdap').Bootstrap = {
     services: [
       [['com'], ['https://rdap.verisign.com/com/v1/']],
       [['ng'], ['https://rdap.nic.net.ng/']],
@@ -16,7 +16,7 @@ describe('RDAP domain availability', () => {
   });
 
   it('uses the longest matching suffix when bootstrap entries overlap', () => {
-    const overlapping = {
+    const overlapping: import('../../lib/domains/rdap').Bootstrap = {
       services: [
         [['ng'], ['https://rdap.nic.net.ng/']],
         [['com.ng'], ['https://special.registry.test/rdap/']],
