@@ -26,7 +26,8 @@ export async function checkDomainAvailability(
     return { status: 'inconclusive', available: null, source: 'rdap', message: 'Enter a valid domain name.' };
   }
 
-  const tld = domain.split('.').at(-1) ?? '';
+  const labels = domain.split('.');
+  const tld = labels[labels.length - 1] ?? '';
   const isNgDomain = tld === 'ng';
   if (!isNgDomain && !RDAP_SUPPORTED_TLDS.has(tld)) {
     return {
