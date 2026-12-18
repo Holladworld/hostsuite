@@ -36,7 +36,7 @@ describe('hosting provider registry', () => {
     expect(status.configurationSatisfiedCapabilities).toEqual(status.supportedCapabilities);
   });
 
-  it('keeps domain search unavailable until its documented route is configured', () => {
+  it('keeps registrar registration ready without the unsupported WhoGoHost availability route', () => {
     vi.stubEnv('HOSTING_PROVIDER', 'whogohost');
     vi.stubEnv('WHOGOHOST_API_EMAIL', 'reseller@example.test');
     vi.stubEnv('WHOGOHOST_API_KEY', 'test-key');
@@ -46,15 +46,17 @@ describe('hosting provider registry', () => {
 
     expect(status.mode).toBe('live');
     expect(status.configured).toBe(true);
+    expect(status.supportedCapabilities).toContain('domain.register');
+    expect(status.configurationSatisfiedCapabilities).toContain('domain.register');
+    expect(status.supportedCapabilities).not.toContain('domain.search');
     expect(status.configurationSatisfiedCapabilities).not.toContain('domain.search');
-    expect(status.supportedCapabilities).toContain('domain.search');
   });
 
-  it('reports live capabilities ready only when required credentials and search route exist', () => {
+  it('reports every supported registrar capability ready when credentials exist', () => {
     vi.stubEnv('HOSTING_PROVIDER', 'whogohost');
     vi.stubEnv('WHOGOHOST_API_EMAIL', 'reseller@example.test');
     vi.stubEnv('WHOGOHOST_API_KEY', 'test-key');
-    vi.stubEnv('WHOGOHOST_DOMAIN_AVAILABILITY_PATH', '/domains/{domain}/availability');
+    vi.stubEnv('WHOGOHOST_DOMAIN_AVAILABILITY_PATH', '');
 
     const status = getHostingProviderStatus();
 
