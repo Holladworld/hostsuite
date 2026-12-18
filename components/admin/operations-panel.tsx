@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
+import { TruehostHostingSettings } from '@/components/admin/truehost-hosting-settings';
 
 type Client = { id: string; company_name: string | null; corporate_email: string | null; subscription_tier: string; created_at: string };
 type Service = { id: string; order_id: string; user_id: string; service_type: string; service_name: string; status: string; provider: string | null; provider_resource_id: string | null; last_error: string | null; created_at: string; updated_at: string };
@@ -29,7 +30,7 @@ type Invoice = { id: string; user_id: string; invoice_number: string; status: st
 type Attempt = { id: string; service_instance_id: string; provider: string; status: string; error_code: string | null; error_message: string | null; created_at: string; finished_at: string | null };
 type Webhook = { id: string; provider: string; event_id: string; event_type: string; signature_valid: boolean; processed: boolean; received_at: string; processed_at: string | null };
 
-type Section = 'overview' | 'customers' | 'orders' | 'services' | 'domains' | 'billing' | 'reconciliation' | 'provider';
+type Section = 'overview' | 'customers' | 'orders' | 'services' | 'domains' | 'billing' | 'reconciliation' | 'provider' | 'hosting';
 
 const sections: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -40,6 +41,7 @@ const sections: { id: Section; label: string }[] = [
   { id: 'billing', label: 'Billing' },
   { id: 'reconciliation', label: 'Payment review' },
   { id: 'provider', label: 'Provider & Webhooks' },
+  { id: 'hosting', label: 'Hosting setup' },
 ];
 
 const tone = (status: string) => {
@@ -124,6 +126,7 @@ export function AdminOperationsPanel() {
       {section === 'billing' && <Billing orders={orders} invoices={invoices} money={money} />}
       {section === 'reconciliation' && <PaymentReconciliation orders={orders} services={services} customerName={customerName} money={money} onReload={() => void load()} />}
       {section === 'provider' && <Provider services={services} webhooks={webhooks} />}
+      {section === 'hosting' && <TruehostHostingSettings />}
     </div>
   );
 }

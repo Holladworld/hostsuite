@@ -3,6 +3,7 @@ import { getProviderByName } from '../providers';
 import { getProviderStatus } from '../providers/registry';
 import type { ProviderCapability } from '../providers/types';
 import { fetchTruehostPackages, getTruehostWhmConfig } from '../providers/truehost-whm';
+import { lookupDomainAvailability } from '../domains/rdap';
 
 const domainSchema = z.string().trim().toLowerCase().min(4).max(253).regex(
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
@@ -159,11 +160,10 @@ export function getProductProviderName(productType: string, rawMetadata: unknown
   return productType === 'domain' ? 'whogohost' : 'unconfigured';
 }
 
-export async function verifyDomainAvailability(domain: string, providerName = 'whogohost'): Promise<{ ok: true } | { ok: false; error: string }> {
-  const provider = getProviderByName(providerName);
-  const result = await provider.searchDomain(domain);
-  if (!result.ok) return { ok: false, error: result.message };
-  if (!result.data.available) return { ok: false, error: 'This domain is no longer available. Search for another domain before continuing.' };
+export async function verifyDomainAvailability(domain: string, _providerName?: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const result = await lookupDomainAvailability(domain);
+  if (result.status === 'indeterminate') return { ok: false, error: result.message };
+  if (result.status === 'registered') return { ok: false, error: 'This domain is no longer available. Search for another domain before continuing.' };
   return { ok: true };
 }
 
@@ -202,7 +202,7 @@ export async function verifyHostingProductPlan(providerName: string, rawMetadata
 /** Return a customer-safe reason when the configured supplier cannot fulfil this product. */
 export function getCheckoutProviderBlock(productType: string, providerName = getProductProviderName(productType, null)): string | null {
   const requirements: Record<string, ProviderCapability[]> = {
-    domain: ['domain.register', 'domain.search'],
+    domain: ['domain.register'],
     hosting: ['hosting.provision'],
     email: ['email.mailbox'],
   };

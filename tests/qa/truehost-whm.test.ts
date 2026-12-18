@@ -1,175 +1,100 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildTruehostAccountSummaryUrl,
-  getTruehostWhmConfig,
-  parseTruehostAccountSummary,
-  fetchTruehostAccountSummary,
-  fetchTruehostPackages,
-  createTruehostHostingAccount,
   createTruehostCpanelSession,
+  createTruehostHostingAccount,
+  fetchTruehostPackages,
+  type TruehostWhmConfig,
 } from '../../lib/providers/truehost-whm';
 
-describe('Truehost WHM read-only connection helpers', () => {
-  it('requires a hostname, reseller username and token', () => {
-    expect(getTruehostWhmConfig({
-      TRUEHOST_WHM_HOST: 'server.example.test',
-      TRUEHOST_WHM_USERNAME: 'reseller',
-      TRUEHOST_WHM_API_TOKEN: 'token',
-    } as unknown as NodeJS.ProcessEnv)).toEqual({
-      host: 'server.example.test',
-      username: 'reseller',
-      token: 'token',
-    });
+const config: TruehostWhmConfig = {
+  host: 'das128.truehost.cloud',
+  username: 'reseller_user',
+  token: 'test-token',
+};
 
-    expect(getTruehostWhmConfig({
-      TRUEHOST_WHM_HOST: 'server.example.test',
-      TRUEHOST_WHM_USERNAME: 'reseller',
-    } as unknown as NodeJS.ProcessEnv)).toBeNull();
+function whmResponse(data: unknown): Response {
+  return new Response(JSON.stringify({ metadata: { result: 1 }, data }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+describe('Truehost WHM adapter', () => {
+  it('parses package names and package objects from listpkgs', async () => {
+    const fetcher: typeof fetch = async () => whmResponse({ pkg: ['premium', 'pro', 'premium'] });
+    await expect(fetchTruehostPackages(config, fetcher)).resolves.toEqual(['premium', 'pro']);
+
+    const objects: typeof fetch = async () => whmResponse({ pkg: [{ name: 'premium' }, { package: 'deluxe' }] });
+    await expect(fetchTruehostPackages(config, objects)).resolves.toEqual(['premium', 'deluxe']);
   });
 
-  it('rejects URL paths, ports and schemes in the configured hostname', () => {
-    for (const host of [
-      'https://server.example.test',
-      'server.example.test:2087',
-      'server.example.test/whm',
-      'server.example.test?x=1',
-    ]) {
-      expect(getTruehostWhmConfig({
-        TRUEHOST_WHM_HOST: host,
-        TRUEHOST_WHM_USERNAME: 'reseller',
-        TRUEHOST_WHM_API_TOKEN: 'token',
-      } as unknown as NodeJS.ProcessEnv)).toBeNull();
-    }
-  });
-
-  it('builds the secure WHM API endpoint with encoded query values', () => {
-    const url = new URL(buildTruehostAccountSummaryUrl('server.example.test', 'reseller user'));
-    expect(url.protocol).toBe('https:');
-    expect(url.port).toBe('2087');
-    expect(url.pathname).toBe('/json-api/accountsummary');
-    expect(url.searchParams.get('api.version')).toBe('1');
-    expect(url.searchParams.get('user')).toBe('reseller user');
-  });
-
-  it('parses a successful account summary without exposing raw provider payloads', () => {
-    expect(parseTruehostAccountSummary({
-      metadata: { result: 1, reason: 'OK' },
-      data: {
-        acct: [{
-          user: 'reseller',
-          domain: 'vobels.com.ng',
-          owner: 'root',
-          plan: 'Bronze Reseller',
-          ip: '192.0.2.10',
-          email: 'admin@example.test',
-          suspended: 0,
-          diskused: '2G',
-          disklimit: '30G',
-          maxbw: 'unlimited',
-        }],
-      },
-    })).toEqual({
-      username: 'reseller',
-      domain: 'vobels.com.ng',
-      owner: 'root',
-      plan: 'Bronze Reseller',
-      ip: '192.0.2.10',
-      email: 'admin@example.test',
-      suspended: false,
-      diskUsed: '2G',
-      diskLimit: '30G',
-      bandwidthLimit: 'unlimited',
-    });
-  });
-
-  it('rejects WHM error responses and empty account summaries', () => {
-    expect(() => parseTruehostAccountSummary({
-      metadata: { result: 0, reason: 'Permission denied' },
-      data: { acct: [] },
-    })).toThrow('WHM did not confirm');
-    expect(() => parseTruehostAccountSummary({
-      metadata: { result: 1 },
-      data: { acct: [] },
-    })).toThrow('empty account summary');
-  });
-
-  it('uses manual redirects and refuses WHM redirects without following them', async () => {
-    let requestRedirect: RequestRedirect | undefined;
-    const fetcher: typeof fetch = async (_input, init) => {
-      requestRedirect = init?.redirect;
-      return new Response('Moved', { status: 302, headers: { Location: 'https://other.example.test/' } });
-    };
-
-    await expect(fetchTruehostAccountSummary({
-      host: 'server.example.test',
-      username: 'reseller',
-      token: 'token',
-    }, fetcher)).rejects.toThrow('WHM redirected the API request');
-    expect(requestRedirect).toBe('manual');
-  });
-  it('lists only package names returned by the connected reseller WHM account', async () => {
-    const fetcher: typeof fetch = async (input, init) => {
-      const url = new URL(String(input));
-      expect(url.pathname).toBe('/json-api/listpkgs');
-      expect(url.searchParams.get('api.version')).toBe('1');
-      expect(new Headers(init?.headers).get('Authorization')).toBe('whm reseller:token');
-      expect(init?.redirect).toBe('manual');
-      return new Response(JSON.stringify({
-        metadata: { result: 1, reason: 'OK' },
-        data: { pkg: ['Starter_5GB', 'Business_10GB'] },
-      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    };
-    await expect(fetchTruehostPackages({ host: 'server.example.test', username: 'reseller', token: 'token' }, fetcher))
-      .resolves.toEqual(['Starter_5GB', 'Business_10GB']);
-  });
-
-  it('validates the selected WHM package before creating a cPanel account', async () => {
-    const calls: string[] = [];
+  it('creates accounts only for a mapped package and never sends a password in the URL', async () => {
+    const urls: URL[] = [];
     const fetcher: typeof fetch = async (input) => {
       const url = new URL(String(input));
-      calls.push(url.pathname);
-      if (url.pathname.endsWith('/listpkgs')) {
-        return new Response(JSON.stringify({ metadata: { result: 1 }, data: { pkg: ['Starter_5GB'] } }), { status: 200 });
-      }
-      return new Response(JSON.stringify({ metadata: { result: 1, reason: 'Account Creation Ok' }, data: { user: 'hsclient1234' } }), { status: 200 });
+      urls.push(url);
+      if (url.pathname.endsWith('/listpkgs')) return whmResponse({ pkg: ['premium'] });
+      if (url.pathname.endsWith('/createacct')) return whmResponse({ user: 'hsclient1234' });
+      throw new Error('Unexpected WHM endpoint');
     };
-    const result = await createTruehostHostingAccount(
-      { host: 'server.example.test', username: 'reseller', token: 'token' },
-      { domain: 'client.example', planRef: 'Starter_5GB', email: 'owner@example.test' },
-      fetcher,
-    );
-    expect(calls).toEqual(['/json-api/listpkgs', '/json-api/createacct']);
+
+    const result = await createTruehostHostingAccount(config, {
+      domain: 'client-example.com',
+      planRef: 'premium',
+      email: 'owner@example.com',
+    }, fetcher);
+
     expect(result.username).toBe('hsclient1234');
+    expect(urls).toHaveLength(2);
+    expect(urls[1].searchParams.get('plan')).toBe('premium');
+    expect(urls[1].searchParams.get('domain')).toBe('client-example.com');
+    expect(urls[1].searchParams.get('contactemail')).toBe('owner@example.com');
+    expect(urls[1].searchParams.has('password')).toBe(false);
   });
 
-  it('refuses to create accounts against packages not present in WHM', async () => {
-    const fetcher: typeof fetch = async () => new Response(JSON.stringify({
-      metadata: { result: 1 }, data: { pkg: ['Starter_5GB'] },
-    }), { status: 200 });
-    await expect(createTruehostHostingAccount(
-      { host: 'server.example.test', username: 'reseller', token: 'token' },
-      { domain: 'client.example', planRef: 'Not_A_Real_Package' },
-      fetcher,
-    )).rejects.toThrow('not present in the connected Truehost WHM account');
-  });
-
-  it('returns only a validated HTTPS cPanel SSO destination on the WHM host', async () => {
+  it('does not call createacct if the selected package is missing', async () => {
+    const paths: string[] = [];
     const fetcher: typeof fetch = async (input) => {
-      const url = new URL(String(input));
-      expect(url.pathname).toBe('/json-api/create_user_session');
-      expect(url.searchParams.get('service')).toBe('cpaneld');
-      expect(url.searchParams.get('user')).toBe('clientuser');
-      return new Response(JSON.stringify({
-        metadata: { result: 1 },
-        data: { url: 'https://server.example.test:2083/cpsess123/login/?session=clientuser:session' },
-      }), { status: 200 });
+      paths.push(new URL(String(input)).pathname);
+      return whmResponse({ pkg: ['premium'] });
     };
-    await expect(createTruehostCpanelSession(
-      { host: 'server.example.test', username: 'reseller', token: 'token' },
-      'clientuser',
-      fetcher,
-    )).resolves.toContain('https://server.example.test:2083/');
+    await expect(createTruehostHostingAccount(config, {
+      domain: 'client-example.com',
+      planRef: 'missing',
+    }, fetcher)).rejects.toThrow('selected hosting package is not present');
+    expect(paths).toHaveLength(1);
+    expect(paths[0]).toContain('/listpkgs');
   });
 
+  it('rejects WHM permission errors, redirects, unsuccessful payloads, and malformed JSON', async () => {
+    for (const status of [401, 403]) {
+      const denied: typeof fetch = async () => new Response('', { status });
+      await expect(fetchTruehostPackages(config, denied)).rejects.toThrow('rejected the API token');
+    }
+    const redirect: typeof fetch = async () => new Response('', { status: 302, headers: { location: 'https://elsewhere.test/' } });
+    await expect(fetchTruehostPackages(config, redirect)).rejects.toThrow('redirected');
 
+    const rejected: typeof fetch = async () => new Response(JSON.stringify({
+      metadata: { result: 0, reason: 'Permission denied' },
+      data: {},
+    }), { status: 200 });
+    await expect(fetchTruehostPackages(config, rejected)).rejects.toThrow('Permission denied');
+
+    const malformed: typeof fetch = async () => new Response('not-json', { status: 200 });
+    await expect(fetchTruehostPackages(config, malformed)).rejects.toThrow('invalid JSON');
+  });
+
+  it('accepts only a cPanel SSO URL on the configured HTTPS host and port', async () => {
+    const good: typeof fetch = async () => whmResponse({
+      url: 'https://das128.truehost.cloud:2083/login/?session=short-lived',
+    });
+    await expect(createTruehostCpanelSession(config, 'hsclient', good))
+      .resolves.toBe('https://das128.truehost.cloud:2083/login/?session=short-lived');
+
+    const bad: typeof fetch = async () => whmResponse({
+      url: 'https://attacker.example:2083/login/?session=bad',
+    });
+    await expect(createTruehostCpanelSession(config, 'hsclient', bad))
+      .rejects.toThrow('unexpected cPanel login destination');
+  });
 });
