@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { queryRdapDomain, resolveRdapBaseUrl } from '../../lib/domains/rdap';
 
 describe('RDAP domain availability', () => {
@@ -57,5 +57,47 @@ describe('RDAP domain availability', () => {
     const fetcher: typeof fetch = async () => { throw new Error('must not be called'); };
     expect((await queryRdapDomain('-bad.example', 'https://rdap.example/', fetcher)).status).toBe('indeterminate');
     expect((await queryRdapDomain('good.example', 'http://rdap.example/', fetcher)).status).toBe('indeterminate');
+  });
+});
+
+describe('RDAP lookup integration', () => {
+  it('loads IANA bootstrap data and then queries the selected registry', async () => {
+    vi.resetModules();
+    const { lookupDomainAvailability } = await import('../../lib/domains/rdap');
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === 'https://data.iana.org/rdap/dns.json') {
+        return new Response(JSON.stringify({
+          services: [[['com'], ['https://rdap.verisign.com/com/v1/']]],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      expect(url).toBe('https://rdap.verisign.com/com/v1/domain/example.com');
+      return new Response('', { status: 404 });
+    };
+    await expect(lookupDomainAvailability('example.com', fetcher))
+      .resolves.toEqual({ status: 'available', source: 'rdap' });
+  });
+
+  it('uses the Nigerian registry fallback when a successful bootstrap omits .ng', async () => {
+    vi.resetModules();
+    const { lookupDomainAvailability } = await import('../../lib/domains/rdap');
+    const fetcher: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === 'https://data.iana.org/rdap/dns.json') {
+        return new Response(JSON.stringify({ services: [] }), { status: 200 });
+      }
+      expect(url).toBe('https://rdap.nic.net.ng/domain/example.com.ng');
+      return new Response(JSON.stringify({ objectClassName: 'domain', ldhName: 'EXAMPLE.COM.NG' }), { status: 200 });
+    };
+    await expect(lookupDomainAvailability('example.com.ng', fetcher))
+      .resolves.toEqual({ status: 'registered', source: 'rdap' });
+  });
+
+  it('fails closed when IANA bootstrap retrieval fails', async () => {
+    vi.resetModules();
+    const { lookupDomainAvailability } = await import('../../lib/domains/rdap');
+    const fetcher: typeof fetch = async () => new Response('', { status: 503 });
+    const result = await lookupDomainAvailability('example.com', fetcher);
+    expect(result.status).toBe('indeterminate');
   });
 });
