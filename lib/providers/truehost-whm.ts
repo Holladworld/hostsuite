@@ -199,8 +199,9 @@ export async function createTruehostHostingAccount(
   const packages = await fetchTruehostPackages(config, fetcher);
   if (!packages.includes(input.planRef)) throw new Error('The selected hosting package is not present in the connected Truehost WHM account.');
   const username = `hs${domainStem}${randomBytes(2).toString('hex')}`.slice(0, 16);
-  const password = randomBytes(24).toString('base64url');
-  const params: Record<string, string> = { username, domain: input.domain, password, plan: input.planRef };
+  // WHM generates a secure account password when createacct is not given one.
+  // Do not put a generated password in query parameters (URLs may be logged).
+  const params: Record<string, string> = { username, domain: input.domain, plan: input.planRef };
   if (input.email) params.contactemail = input.email;
   const payload = await callWhmApi(config, 'createacct', params, fetcher);
   const data = asRecord(payload.data);
