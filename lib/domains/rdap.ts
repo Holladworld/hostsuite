@@ -3,7 +3,7 @@ export type DomainAvailability =
   | { status: 'registered'; source: 'rdap' }
   | { status: 'indeterminate'; source: 'rdap'; message: string };
 
-type Bootstrap = {
+export type Bootstrap = {
   services?: Array<[string[], string[]]>;
 };
 
