@@ -4,7 +4,7 @@
 HostSuite is the customer-facing control layer. Supplier/provider implementations stay behind adapters so changing a registrar, hosting provider, email provider, or deployment target does not require rewriting customer flows.
 
 ## Current state
-WhoGoHost/Go54 has **not** been hard-coded as a live provisioning integration because the reseller/API capabilities and credentials have not yet been verified. The Truehost WHM adapter now has a first, read-only connection check; hosting provisioning remains disabled until package mapping and lifecycle operations are verified.
+WhoGoHost remains the domain registrar adapter; its external availability-check endpoint is not required. Domain availability is checked independently through registry RDAP. The Truehost WHM adapter supports package discovery, cPanel account creation, account summaries, and short-lived cPanel SSO. A HostSuite hosting product is eligible for checkout only after it is explicitly mapped to a package returned by the connected WHM account.
 
 ## Provider layers
 - `domain`: search, register, renew, transfer, DNS, nameservers, contacts, expiry
@@ -17,7 +17,7 @@ Each provider should implement only the capabilities it actually supports. Unsup
 ## Security
 Provider API credentials are server-only. Never put them in `NEXT_PUBLIC_*`, browser code, generated projects, or customer-visible responses. Store secrets in the deployment platform's encrypted secret store. HostSuite should persist provider account identifiers and non-secret metadata, not raw provider passwords/tokens.
 
-The Truehost connection check is available only to an authenticated HostSuite administrator at `GET /api/admin/providers/truehost/connection`. It performs a read-only WHM `accountsummary` request over HTTPS on port 2087. TLS verification is not disabled, redirects are rejected, and the API token is sent only in the Authorization header.
+The Truehost connection check is available only to an authenticated HostSuite administrator at `GET /api/admin/providers/truehost/connection`. It reads the reseller package list over HTTPS on port 2087. The package mapping workspace is available under Admin → Operations Center → Hosting setup. It reads the actual WHM package names and saves the selected name to the hosting product's `metadata.providerPlans.truehost` field while setting `metadata.hostingProvider` to `truehost`. The API token is sent only in the Authorization header; TLS verification is not disabled and redirects are rejected.
 
 ## Truehost WHM configuration
 Configure these values on the **HostSuite Worker** in Cloudflare:
@@ -50,3 +50,12 @@ Verify from official documentation/account support:
 10. reseller terms and permitted automation
 
 Only after verification should a live provider adapter be enabled.
+
+
+## Domain availability lookup
+
+The public domain search and domain checkout use RDAP rather than WhoGoHost's unsupported reseller availability endpoint. HostSuite reads the IANA RDAP DNS bootstrap registry (`https://data.iana.org/rdap/dns.json`) and selects the authoritative registry endpoint by longest matching suffix. The `.ng` registry endpoint (`https://rdap.nic.net.ng/`) is used for Nigerian domains, including `.com.ng`, `.org.ng`, and `.net.ng`, when required.
+
+Only an authoritative RDAP `404` is interpreted as available and a valid domain object response (`200`) as registered. Rate limits, redirects, malformed responses, unsupported extensions, and registry/network errors are inconclusive and must never be shown as available. The same RDAP check is repeated before registrar fulfilment. RDAP checks availability only; WhoGoHost remains responsible for registration and may reject a domain if its status changes between lookup and registration.
+
+RDAP bootstrap data is cached in the Worker isolate for six hours. The current implementation does not use DNS as a registration-status authority and does not depend on a WHOIS TCP lookup.
