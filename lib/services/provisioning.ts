@@ -1,6 +1,7 @@
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getProviderByName } from '@/lib/providers';
 import type { DomainContact, ProviderResult } from '@/lib/providers/types';
+import { lookupDomainAvailability } from '@/lib/domains/rdap';
 
 type ServiceInstance = {
   id: string;
@@ -97,9 +98,11 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
       return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Domain registration requires the requested domain, complete registrant details, and two configured provider nameservers.' };
     }
     // Recheck at fulfilment: a domain can become unavailable after checkout.
-    const availability = await provider.searchDomain(domain);
-    if (!availability.ok) return failure(availability);
-    if (!availability.data.available) {
+    const availability = await lookupDomainAvailability(domain);
+    if (availability.status === 'indeterminate') {
+      return { ok: false, status: 'provisioning_failed', code: 'DOMAIN_LOOKUP_INDETERMINATE', message: availability.message };
+    }
+    if (availability.status === 'registered') {
       return { ok: false, status: 'provisioning_failed', code: 'DOMAIN_NO_LONGER_AVAILABLE', message: 'The domain is no longer available. HostSuite must contact the customer about alternatives or a refund.' };
     }
     const result = await provider.registerDomain({ domain, regperiod: 1, nameservers: [ns1, ns2], contacts: { registrant: contact, admin: contact, tech: contact, billing: contact } });
