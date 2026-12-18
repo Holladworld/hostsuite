@@ -141,7 +141,6 @@ export function getCanonicalAppUrl(path: string): string {
   return new URL(path, base).toString();
 }
 
-/** Verify domain availability independently of the registrar before creating a payable order. */
 export function getProductProviderName(productType: string, rawMetadata: unknown): string {
   const metadata = rawMetadata && typeof rawMetadata === 'object'
     ? rawMetadata as Record<string, unknown>
@@ -159,6 +158,7 @@ export function getProductProviderName(productType: string, rawMetadata: unknown
   return productType === 'domain' ? 'whogohost' : 'unconfigured';
 }
 
+/** Verify domain availability independently of the registrar before creating a payable order. */
 export async function verifyDomainAvailability(domain: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const result = await checkDomainAvailability(domain);
   if (result.status === 'inconclusive') return { ok: false, error: result.message };
