@@ -1,6 +1,16 @@
 import { getHostingProvider, getProviderByName } from './index';
 import { getTruehostWhmConfig } from './truehost-whm';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { ProviderCapability } from './types';
+
+function runtimeEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  try {
+    const runtime = getCloudflareContext().env as unknown as Record<string, string | undefined>;
+    for (const [key, value] of Object.entries(runtime)) if (typeof value === 'string') env[key] = value;
+  } catch { /* Local Node execution falls back to process.env. */ }
+  return env;
+}
 
 export type ProviderMode = 'unconfigured' | 'mock' | 'live';
 
@@ -52,10 +62,8 @@ export function getProviderStatus(providerName: string): HostingProviderStatus {
   }
 
   if (selected === 'whogohost' || selected === 'go54') {
-    const credentialsPresent = Boolean(
-      process.env.WHOGOHOST_API_EMAIL?.trim() &&
-      process.env.WHOGOHOST_API_KEY?.trim()
-    );
+    const env = runtimeEnvironment();
+    const credentialsPresent = Boolean(env.WHOGOHOST_API_EMAIL?.trim() && env.WHOGOHOST_API_KEY?.trim());
     const configurationSatisfiedCapabilities = credentialsPresent ? provider.capabilities : [];
 
     return {
@@ -81,7 +89,7 @@ export function getProviderStatus(providerName: string): HostingProviderStatus {
 
 /** Backward-compatible status for legacy callers using HOSTING_PROVIDER. */
 export function getHostingProviderStatus(): HostingProviderStatus {
-  const selected = process.env.HOSTING_PROVIDER?.trim() || 'unconfigured';
+  const selected = runtimeEnvironment().HOSTING_PROVIDER?.trim() || 'unconfigured';
   return getProviderStatus(selected);
 }
 
