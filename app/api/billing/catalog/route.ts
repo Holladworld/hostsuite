@@ -19,8 +19,10 @@ function getResourceLimits(metadata: unknown) {
   return {
     diskGb: number('diskGb'),
     bandwidthGb: number('bandwidthGb'),
+    ftpAccounts: number('ftpAccounts'),
     emailAccounts: number('emailAccounts'),
     databases: number('databases'),
+    subdomains: number('subdomains'),
     addonDomains: number('addonDomains'),
   };
 }
