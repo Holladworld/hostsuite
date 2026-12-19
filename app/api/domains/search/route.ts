@@ -21,18 +21,26 @@ function validLabel(value: string): boolean {
     && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(value);
 }
 
-/** Build suggestions only from active, priced catalogue extensions. */
+// Broad RDAP discovery list. These extensions can be checked against registry
+// records even before their reseller pricing/checkout products are configured.
+const COMMON_RDAP_TLDS = [
+  '.com', '.net', '.org', '.biz', '.info', '.co', '.io', '.ai', '.app', '.dev',
+  '.me', '.tv', '.xyz', '.online', '.site', '.store', '.tech', '.africa',
+  '.uk', '.co.uk', '.ca', '.us', '.africa', '.com.ng', '.ng',
+].map((tld) => tld.replace(' ', ''));
+
+/** Exact domains are checked through RDAP independently of catalogue pricing. */
 export function domainCandidates(query: string, supportedTlds: string[]): string[] | null {
-  if (query.length > 253 || !query || supportedTlds.length === 0) return null;
-  const suffix = supportedTlds.find((tld) => query.endsWith(tld));
-  if (suffix) {
-    const name = query.slice(0, -suffix.length);
-    if (!validLabel(name)) return null;
-    return [query, ...supportedTlds.filter((tld) => tld !== suffix).map((tld) => name + tld)];
+  if (query.length > 253 || !query) return null;
+  if (query.includes('.')) {
+    const parts = query.split('.');
+    if (parts.length < 2 || parts.some((part) => !validLabel(part))) return null;
+    return [query];
   }
-  if (query.includes('.')) return null;
   if (!validLabel(query)) return null;
-  return supportedTlds.map((tld) => query + tld);
+  const tlds = Array.from(new Set([...supportedTlds, ...COMMON_RDAP_TLDS]))
+    .sort((a, b) => b.length - a.length);
+  return tlds.map((tld) => query + tld);
 }
 
 export async function GET(request: Request) {
@@ -65,10 +73,9 @@ export async function GET(request: Request) {
     const results = await Promise.all(candidates.map(async (domain) => {
       const tld = supportedTlds.find((suffix) => domain.endsWith(suffix));
       const product = tld ? productByTld.get(tld) : undefined;
-      if (!product) return null;
       const [lookup, liveQuote] = await Promise.all([
         lookupDomainAvailability(domain),
-        getWhoGoHostDomainPricing(domain, 'register'),
+        product ? getWhoGoHostDomainPricing(domain, 'register') : Promise.resolve(null),
       ]);
       const isExactMatch = domain === query;
       // Preserve the exact requested domain and its truthful status. Only confirmed
@@ -77,7 +84,7 @@ export async function GET(request: Request) {
       const metadata = (product.metadata ?? {}) as Record<string, unknown>;
       const markupPct = Number(metadata.markup_pct);
       const hasMarkup = Number.isFinite(markupPct) && markupPct >= 0;
-      const liveRetail = liveQuote.ok && hasMarkup
+      const liveRetail = liveQuote?.ok && hasMarkup
         ? Math.ceil((liveQuote.data.amount * (1 + markupPct / 100)) / 100) * 100
         : null;
       return {
@@ -86,23 +93,23 @@ export async function GET(request: Request) {
         status: lookup.status,
         available: lookup.status === 'available',
         isExactMatch,
-        price: Number(product.price),
-        currency: product.currency,
-        productId: product.id,
-        pricingSource: liveRetail !== null && liveRetail === Number(product.price)
+        price: product ? Number(product.price) : null,
+        currency: product?.currency ?? 'NGN',
+        productId: product?.id ?? null,
+        pricingSource: !product ? 'unconfigured' : liveRetail !== null && liveRetail === Number(product.price)
           ? 'whogohost_live_quote'
           : 'catalogue_price',
-        supplierPrice: liveQuote.ok ? liveQuote.data.amount : null,
+        supplierPrice: liveQuote?.ok ? liveQuote.data.amount : null,
         liveRetailPrice: liveRetail,
-        message: isExactMatch && lookup.status === 'indeterminate' ? lookup.message : null,
-        pricingMessage: liveQuote.ok ? null : liveQuote.message,
+        message: lookup.status === 'indeterminate' ? lookup.message : null,
+        pricingMessage: liveQuote && !liveQuote.ok ? liveQuote.message : null,
       };
     }));
 
     return NextResponse.json({
       query,
       results: results.filter((result): result is NonNullable<typeof result> =>
-        result !== null && (result.status === 'available' || (result.isExactMatch && result.status === 'registered'))),
+        result !== null && (result.status === 'available' || result.isExactMatch)),
 
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
