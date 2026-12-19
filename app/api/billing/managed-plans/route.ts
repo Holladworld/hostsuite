@@ -4,6 +4,7 @@ import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { createRecurringPaymentPlan, getPaymentProvider } from '@/lib/payments/providers';
 import { getManagedPlan, type ManagedPlanInterval, type ManagedPlanKey } from '@/lib/billing/managed-plans';
+import { calculateCheckoutFee } from '@/lib/billing/checkout-fee';
 
 const planSchema = z.object({
   planKey: z.enum(['starter_ops', 'managed_growth']),
@@ -26,14 +27,27 @@ export async function GET(request: Request) {
   try {
     const plan = await getManagedPlan(parsed.data.planKey as ManagedPlanKey, parsed.data.interval as ManagedPlanInterval);
     if (!plan) return NextResponse.json({ error: 'This plan is not available for online checkout yet.' }, { status: 404 });
+    const provider = getPaymentProvider();
+    const admin = createAdminSupabaseClient();
+    const now = new Date().toISOString();
+    const { data: feeRule, error: feeError } = await admin.from('billing_payment_fee_rules')
+      .select('percentage_fee,fixed_fee,fee_cap,pass_to_customer')
+      .eq('provider', provider.name).eq('currency', 'NGN').eq('active', true)
+      .lte('starts_at', now).or(`ends_at.is.null,ends_at.gt.${now}`)
+      .order('starts_at', { ascending: false }).limit(1).maybeSingle();
+    if (feeError) throw feeError;
+    const fee = feeRule?.pass_to_customer ? calculateCheckoutFee(plan.amount, { percentageFee:Number(feeRule.percentage_fee), fixedFee:Number(feeRule.fixed_fee), feeCap:feeRule.fee_cap===null?null:Number(feeRule.fee_cap) }) : 0;
     return NextResponse.json({
       id: plan.id,
       name: plan.name,
       interval: plan.interval,
       pricingStage: plan.pricingStage,
       amount: plan.amount,
+      checkoutFeeAmount: fee,
+      checkoutFeeRatePct: feeRule?.pass_to_customer ? Number(feeRule.percentage_fee) : 0,
+      totalAmount: plan.amount + fee,
       currency: plan.currency,
-      provider: getPaymentProvider().name,
+      provider: provider.name,
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Managed plan lookup failed', error);
@@ -60,9 +74,18 @@ export async function POST(request: Request) {
     if (!provider.isConfigured()) return NextResponse.json({ error: 'Online payment is temporarily unavailable. Please try again later.' }, { status: 503 });
 
     const admin = createAdminSupabaseClient();
+    const now = new Date().toISOString();
+    const { data: feeRule, error: feeError } = await admin.from('billing_payment_fee_rules')
+      .select('percentage_fee,fixed_fee,fee_cap,pass_to_customer')
+      .eq('provider', provider.name).eq('currency', 'NGN').eq('active', true)
+      .lte('starts_at', now).or(`ends_at.is.null,ends_at.gt.${now}`)
+      .order('starts_at', { ascending: false }).limit(1).maybeSingle();
+    if (feeError) throw feeError;
+    const checkoutFeeAmount = feeRule?.pass_to_customer ? calculateCheckoutFee(plan.amount, { percentageFee:Number(feeRule.percentage_fee), fixedFee:Number(feeRule.fixed_fee), feeCap:feeRule.fee_cap===null?null:Number(feeRule.fee_cap) }) : 0;
+    const totalAmount = plan.amount + checkoutFeeAmount;
     let recurringPlanId: string | null = null;
     if (parsed.data.autoRenew) {
-      const planVersion = `${plan.currency.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${parsed.data.interval}_${Math.round(plan.amount * 100)}`;
+      const planVersion = `${plan.currency.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${parsed.data.interval}_${Math.round(totalAmount * 100)}`;
       const metadataKey = `${provider.name}_plan_${planVersion}`;
       const existingPlanId = plan.metadata[metadataKey];
       recurringPlanId = typeof existingPlanId === 'string' || typeof existingPlanId === 'number'
@@ -72,7 +95,7 @@ export async function POST(request: Request) {
         recurringPlanId = await createRecurringPaymentPlan({
           provider: provider.name,
           name: plan.name,
-          amount: plan.amount,
+          amount: totalAmount,
           currency: plan.currency,
           interval: parsed.data.interval,
         });
@@ -101,6 +124,9 @@ export async function POST(request: Request) {
       provider_plan_id: recurringPlanId,
       customer_email: user.email.toLowerCase(),
       term_amount: plan.amount,
+      checkout_fee_amount: checkoutFeeAmount,
+      checkout_fee_pct: feeRule?.pass_to_customer ? Number(feeRule.percentage_fee) : 0,
+      total_amount: totalAmount,
       currency: plan.currency,
     };
 
@@ -113,13 +139,18 @@ export async function POST(request: Request) {
       p_idempotency_key: parsed.data.idempotencyKey,
       p_metadata: metadata,
     }).single();
-    if (orderError) throw orderError;
+    if (orderError) {
+      if (orderError.message.includes('MANAGED_PLAN_IDEMPOTENCY_CONFLICT') || orderError.message.includes('MANAGED_PLAN_CHECKOUT_FEE_MISMATCH')) {
+        return NextResponse.json({ error: 'The plan total has changed. Please refresh and start checkout again.' }, { status: 409 });
+      }
+      throw orderError;
+    }
     const checkoutOrder = createdOrder as { order_id: string; invoice_number: string } | null;
     if (!checkoutOrder?.order_id || !checkoutOrder.invoice_number) throw new Error('Managed-plan checkout order was not returned.');
     const orderId = checkoutOrder.order_id;
     const savedInvoiceNumber = checkoutOrder.invoice_number;
     const { data: order, error: orderLookupError } = await admin.from('billing_orders')
-      .select('id,status,provider_reference,payment_authorization_url')
+      .select('id,status,total,provider_reference,payment_authorization_url')
       .eq('id', orderId).eq('user_id', user.id).single();
     if (orderLookupError) throw orderLookupError;
     if (order.status !== 'pending') return NextResponse.json({ error: 'This checkout is no longer awaiting payment.' }, { status: 409 });
@@ -131,7 +162,7 @@ export async function POST(request: Request) {
     try {
       const payment = await provider.initialize({
         email: user.email,
-        amount: plan.amount,
+        amount: Number(order.total),
         currency: plan.currency,
         reference: order.provider_reference,
         callbackUrl,
