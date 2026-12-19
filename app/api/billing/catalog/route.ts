@@ -5,6 +5,24 @@ import { getCheckoutProviderBlock, getProductProviderName, verifyHostingProductP
 
 const serviceSchema = z.enum(['domain', 'hosting', 'email', 'website']);
 
+function getResourceLimits(metadata: unknown) {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return undefined;
+  const resources = (metadata as Record<string, unknown>).resources;
+  if (!resources || typeof resources !== 'object' || Array.isArray(resources)) return undefined;
+  const values = resources as Record<string, unknown>;
+  const number = (key: string) => {
+    const value = Number(values[key] ?? 0);
+    return Number.isFinite(value) && value >= 0 ? value : 0;
+  };
+  return {
+    diskGb: number('diskGb'),
+    bandwidthGb: number('bandwidthGb'),
+    emailAccounts: number('emailAccounts'),
+    databases: number('databases'),
+    addonDomains: number('addonDomains'),
+  };
+}
+
 export async function GET(request: Request) {
   const parsed = serviceSchema.safeParse(new URL(request.url).searchParams.get('service'));
   if (!parsed.success) return NextResponse.json({ error: 'Choose a valid service category.' }, { status: 400 });
@@ -36,15 +54,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       products: available.map(({ metadata, ...product }) => ({
         ...product,
-        ...(parsed.data === 'hosting' ? {
-          resources: {
-            diskGb: Number(metadata?.resources?.diskGb ?? 0),
-            bandwidthGb: Number(metadata?.resources?.bandwidthGb ?? 0),
-            emailAccounts: Number(metadata?.resources?.emailAccounts ?? 0),
-            databases: Number(metadata?.resources?.databases ?? 0),
-            addonDomains: Number(metadata?.resources?.addonDomains ?? 0),
-          },
-        } : {}),
+        ...(parsed.data === 'hosting' ? { resources: getResourceLimits(metadata) } : {}),
       })),
       availabilityMessage,
     }, {
