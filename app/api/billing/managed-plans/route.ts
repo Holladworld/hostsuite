@@ -139,7 +139,12 @@ export async function POST(request: Request) {
       p_idempotency_key: parsed.data.idempotencyKey,
       p_metadata: metadata,
     }).single();
-    if (orderError) throw orderError;
+    if (orderError) {
+      if (orderError.message.includes('MANAGED_PLAN_IDEMPOTENCY_CONFLICT') || orderError.message.includes('MANAGED_PLAN_CHECKOUT_FEE_MISMATCH')) {
+        return NextResponse.json({ error: 'The plan total has changed. Please refresh and start checkout again.' }, { status: 409 });
+      }
+      throw orderError;
+    }
     const checkoutOrder = createdOrder as { order_id: string; invoice_number: string } | null;
     if (!checkoutOrder?.order_id || !checkoutOrder.invoice_number) throw new Error('Managed-plan checkout order was not returned.');
     const orderId = checkoutOrder.order_id;
