@@ -131,11 +131,22 @@ BEGIN
     RAISE EXCEPTION 'Service expiry and renewal fields are missing';
   END IF;
 
+  IF EXISTS (
+    SELECT product_id,metadata->>'domain_operation' AS operation,
+           COALESCE((metadata->>'term_years')::integer,1) AS term_years
+    FROM public.billing_price_versions
+    WHERE active=true AND metadata->>'domain_operation' IS NOT NULL
+    GROUP BY product_id,metadata->>'domain_operation',COALESCE((metadata->>'term_years')::integer,1)
+    HAVING count(*)>1
+  ) THEN
+    RAISE EXCEPTION 'More than one active price version exists for a domain operation and term';
+  END IF;
+
   SELECT count(*) INTO migration_count
   FROM supabase_migrations.schema_migrations;
 
-  IF migration_count <> 28 THEN
-    RAISE EXCEPTION 'Expected 28 migrations after full replay; found %', migration_count;
+  IF migration_count <> 29 THEN
+    RAISE EXCEPTION 'Expected 29 migrations after full replay; found %', migration_count;
   END IF;
 
   RAISE NOTICE 'HostSuite migration assertions passed: % migrations, required billing/customer-care schema, RLS and RPC permissions verified', migration_count;
