@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
+import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,16 +52,28 @@ export async function GET(request: Request) {
       const tld = supportedTlds.find((suffix) => domain.endsWith(suffix)) as SupportedTld | undefined;
       const product = tld ? productByTld.get(tld) : undefined;
       if (!product) return { domain, tld: tld ?? null, status: 'pricing_unavailable', available: null, price: null, currency: 'NGN', productId: null, message: 'Pricing is not currently configured for this extension.' };
-      const lookup = await lookupDomainAvailability(domain);
+      const [lookup, liveQuote] = await Promise.all([
+        lookupDomainAvailability(domain),
+        getWhoGoHostDomainPricing(domain, 'register'),
+      ]);
+      const metadata = (product.metadata ?? {}) as Record<string, unknown>;
+      const markupPct = Number(metadata.markup_pct);
+      const hasMarkup = Number.isFinite(markupPct) && markupPct >= 0;
+      const liveRetail = liveQuote.ok && hasMarkup
+        ? Math.ceil((liveQuote.data.amount * (1 + markupPct / 100)) / 100) * 100
+        : null;
       return {
         domain,
         tld,
         status: lookup.status,
         available: lookup.status === 'indeterminate' ? null : lookup.status === 'available',
-        price: Number(product.price),
+        price: liveRetail ?? Number(product.price),
         currency: product.currency,
         productId: product.id,
+        pricingSource: liveRetail === null ? 'catalogue_fallback' : 'whogohost_live_quote',
+        supplierPrice: liveQuote.ok ? liveQuote.data.amount : null,
         message: lookup.status === 'indeterminate' ? lookup.message : null,
+        pricingMessage: liveQuote.ok ? null : liveQuote.message,
       };
     }));
 
