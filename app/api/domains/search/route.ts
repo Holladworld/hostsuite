@@ -56,7 +56,7 @@ export async function GET(request: Request) {
       const tld = normalizeTld(metadata?.tld);
       if (tld && Number.isFinite(Number(product.price)) && Number(product.price) > 0) productByTld.set(tld, product);
     }
-    const supportedTlds = [...productByTld.keys()].sort((a, b) => b.length - a.length);
+    const supportedTlds = Array.from(productByTld.keys()).sort((a, b) => b.length - a.length);
     const candidates = domainCandidates(query, supportedTlds);
     if (!candidates) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
@@ -102,7 +102,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       query,
       results: results.filter((result): result is NonNullable<typeof result> =>
-        result !== null && (result.isExactMatch || result.status === 'available')),
+        result !== null && (result.status === 'available' || (result.isExactMatch && result.status === 'registered'))),
 
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
