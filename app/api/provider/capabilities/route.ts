@@ -7,6 +7,7 @@ export async function GET() {
   try {
     const selected = getHostingProviderStatus();
     const truehost = getProviderStatus('truehost');
+    const domainSupplier = getProviderStatus('whogohost');
     const effective = selected.configured ? selected : truehost.configured ? truehost : selected;
     const readyStatuses = [selected, truehost].filter((status) => status.configured);
     const capabilities = Array.from(new Set(readyStatuses.flatMap((status) => status.supportedCapabilities)));
@@ -18,6 +19,13 @@ export async function GET() {
         mode: effective.mode,
         configured: readyStatuses.length > 0,
         configurationSatisfiedCapabilities: satisfied,
+      },
+      domainSupplier: {
+        provider: domainSupplier.provider,
+        mode: domainSupplier.mode,
+        configured: domainSupplier.configured,
+        supportedCapabilities: domainSupplier.supportedCapabilities,
+        configurationSatisfiedCapabilities: domainSupplier.configurationSatisfiedCapabilities,
       },
     });
   } catch (error) {
