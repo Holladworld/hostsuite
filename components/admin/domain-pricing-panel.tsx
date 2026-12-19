@@ -15,13 +15,14 @@ type Draft={termYears:string;supplierCost:string;markupPct:string};
 type HistoryItem={id:string;product_id:string;supplier_cost:number|null;retail_price:number;starts_at:string;ends_at:string|null;active:boolean;notes:string|null;metadata:Record<string,unknown>};
 const operationLabels:Record<Operation,string>={register:'Registration',renew:'Renewal',transfer:'Transfer'};
 const money=(n:number|null)=>n===null?'Not configured':'₦'+Math.round(n).toLocaleString('en-NG');
-const retail=(cost:number,markup:number)=>Math.round(cost*(1+markup/100)/100)*100;
+const retail=(cost:number,markup:number)=>Math.ceil(cost*(1+markup/100)/100)*100;
 
 export function DomainPricingPanel(){
  const [products,setProducts]=useState<Product[]>([]);
  const [history,setHistory]=useState<HistoryItem[]>([]);
  const [drafts,setDrafts]=useState<Record<string,Draft>>({});
  const [loading,setLoading]=useState(true);const [saving,setSaving]=useState<string|null>(null);
+ const [newTld,setNewTld]=useState('');const [newMarkup,setNewMarkup]=useState('25');const [adding,setAdding]=useState(false);
  const load=useCallback(async()=>{
   setLoading(true);
   try{
@@ -39,6 +40,20 @@ export function DomainPricingPanel(){
   finally{setLoading(false);}
  },[]);
  useEffect(()=>{void load()},[load]);
+ async function addExtension(){
+  const markup=Number(newMarkup);
+  if(!Number.isFinite(markup)||markup<0||markup>500){toast.error('Enter a markup from 0% to 500%.');return;}
+  setAdding(true);
+  try{
+   const response=await fetch('/api/admin/billing/domain-pricing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tld:newTld,markupPct:markup})});
+   const result=await response.json() as {error?:string;tld?:string;retailPrice?:number};
+   if(!response.ok)throw new Error(result.error||'Unable to add this extension.');
+   toast.success(`${result.tld} added at ${money(result.retailPrice??0)} registration.`);
+   setNewTld('');
+   await load();
+  }catch(error){toast.error(error instanceof Error?error.message:'Unable to add this extension.');}
+  finally{setAdding(false);}
+ }
  async function save(product:Product,operation:Operation){
   const key=product.id+':'+operation;const draft=drafts[key];
   const cost=Number(draft?.supplierCost);const markup=Number(draft?.markupPct);const term=Number(draft?.termYears);
@@ -85,7 +100,7 @@ export function DomainPricingPanel(){
    <div className="border-t pt-4"><h3 className="flex items-center gap-2 font-semibold"><History className="h-4 w-4"/>Recent price changes</h3>
     {history.length===0?<p className="mt-2 text-sm text-muted-foreground">No versioned domain price changes yet.</p>:<div className="mt-3 space-y-2">{history.slice(0,12).map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-medium">{String(item.metadata.domain_operation??'Domain')} · {String(item.metadata.term_years??1)} year(s)</p><p className="text-xs text-muted-foreground">{new Date(item.starts_at).toLocaleString()} · {item.active?'Current':'Previous'}</p></div><div className="text-right"><p className="font-semibold">{money(Number(item.retail_price))}</p><p className="text-xs text-muted-foreground">Supplier {money(item.supplier_cost===null?null:Number(item.supplier_cost))}</p></div></div>)}</div>}
    </div>
-   <p className="text-xs text-muted-foreground">Only the one-year registration price currently updates the domain search and registration checkout. Renewal and transfer prices are being recorded separately; their customer checkout paths must be enabled only after those provider workflows are verified.</p>
+   <p className="text-xs text-muted-foreground">Only the one-year registration price currently updates domain search and registration checkout. Renewal and transfer prices are being recorded separately; their customer checkout paths must be enabled only after those provider workflows are verified.</p>
   </CardContent>
  </Card>;
 }
