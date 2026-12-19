@@ -160,6 +160,18 @@ export function getProductProviderName(productType: string, rawMetadata: unknown
   return productType === 'domain' ? 'whogohost' : 'unconfigured';
 }
 
+/** Ensure the selected priced product matches the extension being registered. */
+export function domainMatchesProductExtension(domain: string, rawMetadata: unknown): boolean {
+  const metadata = rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata)
+    ? rawMetadata as Record<string, unknown>
+    : {};
+  const tld = typeof metadata.tld === 'string' ? metadata.tld.trim().toLowerCase() : '';
+  if (!tld) return false;
+  const suffix = tld.startsWith('.') ? tld : `.${tld}`;
+  return domain.trim().toLowerCase().endsWith(suffix)
+    && domain.trim().toLowerCase().length > suffix.length;
+}
+
 export async function verifyDomainAvailability(domain: string, _providerName?: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const result = await lookupDomainAvailability(domain);
   if (result.status === 'indeterminate') return { ok: false, error: result.message };

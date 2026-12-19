@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
+import { domainCandidates } from '@/lib/domains/domain-candidates';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,19 +22,19 @@ function validLabel(value: string): boolean {
     && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(value);
 }
 
-/** Build suggestions only from active, priced catalogue extensions. */
-export function domainCandidates(query: string, supportedTlds: string[]): string[] | null {
-  if (query.length > 253 || !query || supportedTlds.length === 0) return null;
-  const suffix = supportedTlds.find((tld) => query.endsWith(tld));
-  if (suffix) {
-    const name = query.slice(0, -suffix.length);
-    if (!validLabel(name)) return null;
-    return [query, ...supportedTlds.filter((tld) => tld !== suffix).map((tld) => name + tld)];
-  }
-  if (query.includes('.')) return null;
-  if (!validLabel(query)) return null;
-  return supportedTlds.map((tld) => query + tld);
-}
+// Broad RDAP discovery list. These extensions can be checked against registry
+// records even before their reseller pricing/checkout products are configured.
+const COMMON_RDAP_TLDS = [
+  '.com', '.net', '.org', '.biz', '.info', '.co', '.io', '.ai', '.app', '.dev',
+  '.me', '.tv', '.xyz', '.online', '.site', '.store', '.tech', '.africa',
+  '.uk', '.co.uk', '.org.uk', '.ca', '.us', '.de', '.fr', '.in',
+  '.com.au', '.co.za', '.org.ng', '.name.ng', '.edu.ng', '.gov.ng',
+  '.net.ng', '.sch.ng', '.mobi.ng', '.com.ng', '.ng',
+];
+
+
+export { domainCandidates } from '@/lib/domains/domain-candidates';
+
 
 export async function GET(request: Request) {
   const query = normalizeQuery(new URL(request.url).searchParams.get('domain') ?? '');
@@ -63,46 +64,52 @@ export async function GET(request: Request) {
     }
 
     const results = await Promise.all(candidates.map(async (domain) => {
-      const tld = supportedTlds.find((suffix) => domain.endsWith(suffix));
-      const product = tld ? productByTld.get(tld) : undefined;
-      if (!product) return null;
+      const tld = [...supportedTlds, ...COMMON_RDAP_TLDS]
+        .sort((a, b) => b.length - a.length)
+        .find((suffix) => domain.endsWith(suffix))
+        ?? `.${domain.split('.').pop()}`;
+      const product = productByTld.get(tld);
       const [lookup, liveQuote] = await Promise.all([
         lookupDomainAvailability(domain),
-        getWhoGoHostDomainPricing(domain, 'register'),
+        product ? getWhoGoHostDomainPricing(domain, 'register') : Promise.resolve(null),
       ]);
       const isExactMatch = domain === query;
-      // Preserve the exact requested domain and its truthful status. Only confirmed
-      // available alternatives are included in the suggestions list.
+      // Preserve the exact requested domain and all confirmed available alternatives.
+      // RDAP availability is independent from registrar catalogue coverage.
 
-      const metadata = (product.metadata ?? {}) as Record<string, unknown>;
+      const metadata = (product?.metadata ?? {}) as Record<string, unknown>;
       const markupPct = Number(metadata.markup_pct);
       const hasMarkup = Number.isFinite(markupPct) && markupPct >= 0;
-      const liveRetail = liveQuote.ok && hasMarkup
+      const liveRetail = liveQuote?.ok && hasMarkup
         ? Math.ceil((liveQuote.data.amount * (1 + markupPct / 100)) / 100) * 100
         : null;
       return {
         domain,
         tld,
         status: lookup.status,
-        available: lookup.status === 'available',
+        available: lookup.status === 'available' ? true : lookup.status === 'registered' ? false : null,
         isExactMatch,
-        price: Number(product.price),
-        currency: product.currency,
-        productId: product.id,
-        pricingSource: liveRetail !== null && liveRetail === Number(product.price)
+        price: product ? Number(product.price) : null,
+        currency: product?.currency ?? 'NGN',
+        productId: product?.id ?? null,
+        checkoutAvailable: Boolean(product && liveQuote?.ok),
+        checkoutMessage: product && !liveQuote?.ok
+          ? 'The registrar has not confirmed this extension for registration right now.'
+          : null,
+        pricingSource: !product ? 'unconfigured' : liveRetail !== null && liveRetail === Number(product.price)
           ? 'whogohost_live_quote'
           : 'catalogue_price',
-        supplierPrice: liveQuote.ok ? liveQuote.data.amount : null,
+        supplierPrice: liveQuote?.ok ? liveQuote.data.amount : null,
         liveRetailPrice: liveRetail,
-        message: isExactMatch && lookup.status === 'indeterminate' ? lookup.message : null,
-        pricingMessage: liveQuote.ok ? null : liveQuote.message,
+        message: lookup.status === 'indeterminate' ? lookup.message : null,
+        pricingMessage: liveQuote && !liveQuote.ok ? liveQuote.message : null,
       };
     }));
 
     return NextResponse.json({
       query,
       results: results.filter((result): result is NonNullable<typeof result> =>
-        result !== null && (result.status === 'available' || (result.isExactMatch && result.status === 'registered'))),
+        result !== null && (result.status === 'available' || result.isExactMatch)),
 
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {

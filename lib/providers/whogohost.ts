@@ -34,7 +34,13 @@ async function request<T>(
     const headers = new Headers(init.headers);
     headers.set('username', username()!);
     headers.set('token', token());
-    const response = await fetch(path, { ...init, headers, cache: 'no-store', redirect: 'manual' });
+    const response = await fetch(path, {
+      ...init,
+      headers,
+      cache: 'no-store',
+      redirect: 'manual',
+      signal: init.signal ?? AbortSignal.timeout(15000),
+    });
     const text = await response.text();
     let data: unknown = null;
     let validJson = false;

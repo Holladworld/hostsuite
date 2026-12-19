@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration } from '../../lib/billing/checkout-validation';
+import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration } from '../../lib/billing/checkout-validation';
 
 describe('HostSuite checkout input validation', () => {
   it('rejects fractional and unbounded quantities', () => {
@@ -75,6 +75,13 @@ describe('HostSuite checkout input validation', () => {
       domain: 'example.com',
       emailAddresses: ['admin@example.com'],
     })).toMatchObject({ ok: true });
+  });
+
+  it('requires a domain order to use the extension attached to its priced product', () => {
+    expect(domainMatchesProductExtension('example.com', { tld: '.com' })).toBe(true);
+    expect(domainMatchesProductExtension('example.co.uk', { tld: '.co.uk' })).toBe(true);
+    expect(domainMatchesProductExtension('example.net', { tld: '.com' })).toBe(false);
+    expect(domainMatchesProductExtension('example.com', {})).toBe(false);
   });
 
   it('resolves providers independently from each product category', () => {

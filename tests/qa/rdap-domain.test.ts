@@ -19,6 +19,14 @@ describe('RDAP domain availability', () => {
     expect(resolveRdapBaseUrl('example.unknown', bootstrap)).toBeNull();
   });
 
+  it('allows an exact fully-qualified domain to be checked independently of the priced catalogue', async () => {
+    const { domainCandidates } = await import('../../lib/domains/domain-candidates');
+    expect(domainCandidates('example.xyz', ['.com', '.ng'])).toEqual(['example.xyz']);
+    expect(domainCandidates('example.co.uk', ['.com', '.ng'])).toEqual(['example.co.uk']);
+    expect(domainCandidates('example', ['.com', '.ng'])).toContain('example.com');
+    expect(domainCandidates('bad..com', ['.com'])).toBeNull();
+  });
+
   it('uses the longest matching suffix when bootstrap entries overlap', () => {
     const overlapping: import('../../lib/domains/rdap').Bootstrap = {
       services: [

@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getPaymentProvider } from '@/lib/payments/providers';
-import { getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
+import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
+import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
@@ -67,8 +68,15 @@ export async function POST(request: Request) {
           const requestedDomain = typeof configuration.metadata.requestedDomain === 'string'
             ? configuration.metadata.requestedDomain
             : typeof configuration.metadata.domain === 'string' ? configuration.metadata.domain : '';
+          if (!domainMatchesProductExtension(requestedDomain, product.metadata)) {
+            return NextResponse.json({ error: 'The selected domain extension does not match the priced product. Return to domain search and choose the correct extension.' }, { status: 400 });
+          }
           const availability = await verifyDomainAvailability(requestedDomain);
           if (!availability.ok) return NextResponse.json({ error: availability.error }, { status: 409 });
+          if (providerName === 'whogohost' || providerName === 'go54') {
+            const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
+            if (!supplierQuote.ok) return NextResponse.json({ error: 'The registrar could not confirm registration pricing for this extension. No payment has been started.' }, { status: 409 });
+          }
         }
       }
     }
