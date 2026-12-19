@@ -67,11 +67,18 @@ export async function GET(request: Request) {
         tld,
         status: lookup.status,
         available: lookup.status === 'indeterminate' ? null : lookup.status === 'available',
-        price: liveRetail ?? Number(product.price),
+        // Keep the checkout price aligned with the active catalogue until the
+        // checkout RPC can persist a per-order live quote without mutating the
+        // shared product price. Expose the live quote-derived retail for
+        // diagnostics, but never advertise a different amount than checkout.
+        price: Number(product.price),
         currency: product.currency,
         productId: product.id,
-        pricingSource: liveRetail === null ? 'catalogue_fallback' : 'whogohost_live_quote',
+        pricingSource: liveRetail !== null && liveRetail === Number(product.price)
+          ? 'whogohost_live_quote'
+          : 'catalogue_price',
         supplierPrice: liveQuote.ok ? liveQuote.data.amount : null,
+        liveRetailPrice: liveRetail,
         message: lookup.status === 'indeterminate' ? lookup.message : null,
         pricingMessage: liveQuote.ok ? null : liveQuote.message,
       };
