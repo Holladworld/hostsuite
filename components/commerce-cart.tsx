@@ -8,11 +8,12 @@ import { SiteShell } from '@/components/site-shell';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/supabase-client';
 import { toast } from 'sonner';
+import { calculateCheckoutFee, type CheckoutFeeRule } from '@/lib/billing/checkout-fee';
 
 type Service = 'domain' | 'hosting' | 'email' | 'website';
 type CartEntry = { productId: string; service: Service; metadata: Record<string, unknown> };
 type Product = { id: string; name: string; description: string | null; product_type: string; billing_mode: string; currency: string; price: number; interval?: string | null };
-type CheckoutFee = { percentageFee: number; fixedFee: number; feeCap: number | null };
+
 const CART_KEY = 'hostsuite:commerce-cart';
 const services: Service[] = ['domain', 'hosting', 'email', 'website'];
 
@@ -38,7 +39,7 @@ export function CommerceCart() {
   const [products, setProducts] = useState<Record<string, Product>>({});
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
-  const [checkoutFeeRule, setCheckoutFeeRule] = useState<CheckoutFee | null>(null);
+  const [checkoutFeeRule, setCheckoutFeeRule] = useState<CheckoutFeeRule | null>(null);
   const [busy, setBusy] = useState(false);
   const idempotencyKey = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -69,11 +70,7 @@ export function CommerceCart() {
 
   const total = useMemo(() => entries.reduce((sum, item) => sum + Number(products[item.productId]?.price ?? 0), 0), [entries, products]);
   const currency = useMemo(() => entries.length ? products[entries[0].productId]?.currency ?? 'NGN' : 'NGN', [entries, products]);
-  const checkoutFeeAmount = useMemo(() => {
-    if (!checkoutFeeRule) return 0;
-    const calculated = Math.round((total * checkoutFeeRule.percentageFee / 100 + checkoutFeeRule.fixedFee) * 100) / 100;
-    return checkoutFeeRule.feeCap === null ? calculated : Math.min(calculated, checkoutFeeRule.feeCap);
-  }, [total, checkoutFeeRule]);
+  const checkoutFeeAmount = useMemo(() => calculateCheckoutFee(total, checkoutFeeRule), [total, checkoutFeeRule]);
   const payableTotal = total + checkoutFeeAmount;
   const formatCurrency = (amount: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
   const canCheckout = entries.length > 0 && entries.every((item) => products[item.productId]) &&
