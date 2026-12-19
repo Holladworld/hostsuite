@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyAdmin } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { fetchTruehostPackages, getTruehostWhmConfig } from '@/lib/providers/truehost-whm';
+import { fetchTruehostPackageDetails, fetchTruehostPackages, getTruehostWhmConfig } from '@/lib/providers/truehost-whm';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +27,25 @@ const schema = z.object({
 
 const priceFor = (cost: number, markup: number) => Math.round(cost * (1 + markup / 100) / 100) * 100;
 
+function resourcesMatch(actual: Record<string, unknown> | null, expected: Record<string, unknown>) {
+  if (!actual) return false;
+  const checks: Array<[string, number]> = [
+    ['diskQuotaMb', Number(expected.diskGb) * 1024],
+    ['bandwidthLimitMb', Number(expected.bandwidthGb) * 1024],
+    ['ftpAccounts', Number(expected.ftpAccounts)],
+    ['emailAccounts', Number(expected.emailAccounts)],
+    ['databases', Number(expected.databases)],
+    ['subdomains', Number(expected.subdomains)],
+    ['addonDomains', Number(expected.addonDomains)],
+  ];
+  return checks.every(([key, required]) => {
+    const value = actual[key];
+    return Number.isFinite(required) && required >= 0
+      && value !== undefined
+      && (value === null || (typeof value === 'number' && value >= required));
+  });
+}
+
 export async function GET() {
   if (!(await verifyAdmin())) return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
   try {
@@ -37,21 +56,36 @@ export async function GET() {
     if (error) throw error;
     const config = getTruehostWhmConfig();
     let packages: string[] = [];
+    let packageDetails: Record<string, unknown> = {};
     let providerStatus = 'not_configured';
     if (config) {
-      try { packages = await fetchTruehostPackages(config); providerStatus = 'connected'; }
-      catch { providerStatus = 'connection_error'; }
+      try {
+        packages = await fetchTruehostPackages(config);
+        const details = await Promise.all(packages.map(async (name) => {
+          try { return [name, await fetchTruehostPackageDetails(config, name)] as const; }
+          catch { return [name, null] as const; }
+        }));
+        packageDetails = Object.fromEntries(details);
+        providerStatus = 'connected';
+      } catch { providerStatus = 'connection_error'; }
     }
     return NextResponse.json({
-      providerStatus, packages,
+      providerStatus, packages, packageDetails,
       products: (data ?? []).map((p) => {
         const m = (p.metadata ?? {}) as Record<string, unknown>;
         const r = (m.resources ?? {}) as Record<string, unknown>;
         const refs = (m.providerPlans ?? {}) as Record<string, unknown>;
+        const packageRef = String(refs.truehost ?? '');
+        const actualPackage = (packageDetails[packageRef] ?? null) as Record<string, unknown> | null;
+        const expectedResources = (m.resources ?? {}) as Record<string, unknown>;
+        const verificationStatus = !config ? 'not_configured'
+          : providerStatus !== 'connected' ? 'connection_error'
+          : !packages.includes(packageRef) ? 'package_missing'
+          : resourcesMatch(actualPackage, expectedResources) ? 'verified' : 'resource_mismatch';
         return {
           id:p.id,name:p.name,slug:p.slug,description:p.description,price:Number(p.price),currency:p.currency,active:p.active,
           supplierCost:Number(m.supplier_cost ?? 0),markupPct:Number(m.markup_pct ?? 0),monthlyPrice:Number(m.monthly_price ?? 0),
-          packageRef:String(refs.truehost ?? ''),resources:{
+          packageRef,actualPackage,verificationStatus,resources:{
             diskGb:Number(r.diskGb ?? 0),bandwidthGb:Number(r.bandwidthGb ?? 0),
             ftpAccounts:Number(r.ftpAccounts ?? 0),emailAccounts:Number(r.emailAccounts ?? 0),
             databases:Number(r.databases ?? 0),subdomains:Number(r.subdomains ?? 0),addonDomains:Number(r.addonDomains ?? 0),
