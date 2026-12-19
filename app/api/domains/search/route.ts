@@ -27,7 +27,8 @@ const COMMON_RDAP_TLDS = [
   '.com', '.net', '.org', '.biz', '.info', '.co', '.io', '.ai', '.app', '.dev',
   '.me', '.tv', '.xyz', '.online', '.site', '.store', '.tech', '.africa',
   '.uk', '.co.uk', '.org.uk', '.ca', '.us', '.de', '.fr', '.in',
-  '.com.au', '.co.za', '.com.ng', '.ng',
+  '.com.au', '.co.za', '.org.ng', '.name.ng', '.edu.ng', '.gov.ng',
+  '.net.ng', '.sch.ng', '.mobi.ng', '.com.ng', '.ng',
 ];
 
 /** Exact domains are checked through RDAP independently of catalogue pricing. */
