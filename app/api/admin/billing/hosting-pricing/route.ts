@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyAdmin } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { fetchTruehostPackages, getTruehostWhmConfig } from '@/lib/providers/truehost-whm';
+import { fetchTruehostPackageDetails, fetchTruehostPackages, getTruehostWhmConfig } from '@/lib/providers/truehost-whm';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,13 +37,21 @@ export async function GET() {
     if (error) throw error;
     const config = getTruehostWhmConfig();
     let packages: string[] = [];
+    let packageDetails: Record<string, unknown> = {};
     let providerStatus = 'not_configured';
     if (config) {
-      try { packages = await fetchTruehostPackages(config); providerStatus = 'connected'; }
-      catch { providerStatus = 'connection_error'; }
+      try {
+        packages = await fetchTruehostPackages(config);
+        const details = await Promise.all(packages.map(async (name) => {
+          try { return [name, await fetchTruehostPackageDetails(config, name)] as const; }
+          catch { return [name, null] as const; }
+        }));
+        packageDetails = Object.fromEntries(details);
+        providerStatus = 'connected';
+      } catch { providerStatus = 'connection_error'; }
     }
     return NextResponse.json({
-      providerStatus, packages,
+      providerStatus, packages, packageDetails,
       products: (data ?? []).map((p) => {
         const m = (p.metadata ?? {}) as Record<string, unknown>;
         const r = (m.resources ?? {}) as Record<string, unknown>;
