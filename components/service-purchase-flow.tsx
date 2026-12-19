@@ -56,7 +56,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     void (async () => {
       try {
         const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
-        const result = await response.json() as { products?: Product[]; availabilityMessage?: string | null; checkoutFee?: CheckoutFee; error?: string };
+        const result = await response.json() as { products?: Product[]; availabilityMessage?: string | null; checkoutFee?: CheckoutFeeRule; error?: string };
         if (!response.ok) throw new Error(result.error ?? 'We could not load the available plans.');
         setProducts(result.products ?? []);
         setCatalogMessage(result.availabilityMessage ?? '');
