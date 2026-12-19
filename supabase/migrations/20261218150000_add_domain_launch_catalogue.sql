@@ -5,7 +5,7 @@
 insert into public.billing_products
   (name, slug, description, product_type, billing_mode, currency, price, interval, active, metadata)
 values
-  (' .com Domain Registration', 'domain-com-registration-1y', 'One-year .com domain registration.', 'domain', 'one_time', 'NGN', 16000, null, true,
+  ('.com Domain Registration', 'domain-com-registration-1y', 'One-year .com domain registration.', 'domain', 'one_time', 'NGN', 16000, null, true,
    jsonb_build_object('provider','whogohost','tld','.com','term_years',1,'supplier_cost',14999,'markup_pct',6.6738,'pricing_source','verified_provider_baseline')),
   ('.ng Domain Registration', 'domain-ng-registration-1y', 'One-year .ng domain registration.', 'domain', 'one_time', 'NGN', 12000, null, true,
    jsonb_build_object('provider','whogohost','tld','.ng','term_years',1,'supplier_cost',9200,'markup_pct',30.4348,'pricing_source','verified_provider_baseline')),
