@@ -91,6 +91,7 @@ export async function POST(request: Request) {
     if (createError) {
       if (createError.message.includes('PRODUCT_NOT_FOUND')) return NextResponse.json({ error: 'One or more selected services are unavailable.' }, { status: 400 });
       if (createError.message.includes('IDEMPOTENCY_KEY_CONFLICT')) return NextResponse.json({ error: 'This checkout key was already used for a different order.' }, { status: 409 });
+      if (createError.message.includes('CHECKOUT_TOTAL_CHANGED_RESTART')) return NextResponse.json({ error: 'The checkout total has changed. Please refresh and start checkout again.' }, { status: 409 });
       if (createError.message.includes('INVALID_') || createError.message.includes('UNSUPPORTED_CURRENCY')) return NextResponse.json({ error: 'The selected service configuration is invalid.' }, { status: 400 });
       throw createError;
     }
