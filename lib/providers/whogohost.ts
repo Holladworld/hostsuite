@@ -92,7 +92,7 @@ export function parseWhoGoHostExpiryDate(value: Record<string, unknown>): string
   ];
   for (const candidate of candidates) {
     if (typeof candidate !== 'string' && typeof candidate !== 'number') continue;
-    const parsed = new Date(candidate);
+    const parsed = typeof candidate === 'number' ? new Date(candidate < 1_000_000_000_000 ? candidate * 1000 : candidate) : new Date(candidate);
     if (Number.isFinite(parsed.getTime())) return parsed.toISOString();
   }
   return undefined;
