@@ -322,7 +322,7 @@ export async function getWhoGoHostDomainPricing(
     }
   };
   visit(result.data);
-  const unique = [...new Set(candidates)];
+  const unique = Array.from(new Set(candidates));
   if (unique.length !== 1) {
     return {
       ok: false,
