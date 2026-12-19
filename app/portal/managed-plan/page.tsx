@@ -101,7 +101,7 @@ function ManagedPlanCheckout() {
         {autoRenew && <p className="mt-3 text-xs leading-5 text-[#555555]">{plan.provider === 'flutterwave' ? 'Flutterwave recurring subscriptions require a card payment method.' : 'Paystack recurring subscriptions support cards and eligible Nigerian direct-debit authorizations.'}</p>}
         {plan.pricingStage === 'standard' && autoRenew && <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#51445F]">
           <input type="checkbox" checked={recurringConsent} onChange={(event) => setRecurringConsent(event.target.checked)} className="mt-1 h-4 w-4 accent-[#5D2A86]" />
-          <span>I authorize HostSuite and its payment provider to charge my selected payment method {formatNaira(plan.amount)} every {period} for this managed-care plan until I cancel. I understand the recurring amount and billing frequency, and that I can turn off renewal from my billing dashboard.</span>
+          <span>I authorize HostSuite and its payment provider to charge my selected payment method {formatNaira(plan.totalAmount)} every {period} for this managed-care plan until I cancel. I understand the recurring amount and billing frequency, and that I can turn off renewal from my billing dashboard.</span>
         </label>}
 
         <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#51445F]">
