@@ -100,6 +100,10 @@ export async function GET(request: Request) {
         price: product ? Number(product.price) : null,
         currency: product?.currency ?? 'NGN',
         productId: product?.id ?? null,
+        checkoutAvailable: Boolean(product && liveQuote?.ok),
+        checkoutMessage: product && !liveQuote?.ok
+          ? 'The registrar has not confirmed this extension for registration right now.'
+          : null,
         pricingSource: !product ? 'unconfigured' : liveRetail !== null && liveRetail === Number(product.price)
           ? 'whogohost_live_quote'
           : 'catalogue_price',
