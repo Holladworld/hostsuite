@@ -2,42 +2,40 @@
 
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Loader2, Search } from 'lucide-react';
+import { ArrowRight, CheckCircle2, CircleHelp, Loader2, Search, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-type SearchResult = { domain: string; available: boolean };
-type SearchError = { error?: string; code?: string };
+type SearchOption = {
+  domain: string;
+  tld: string | null;
+  status: 'available' | 'unavailable' | 'indeterminate' | 'pricing_unavailable';
+  available: boolean | null;
+  price: number | null;
+  currency: string;
+  productId: string | null;
+  message: string | null;
+};
 
 export function DomainSearch() {
   const [domain, setDomain] = useState('');
-  const [result, setResult] = useState<SearchResult | null>(null);
+  const [results, setResults] = useState<SearchOption[]>([]);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const normalized = domain.trim().toLowerCase().replace('https://', '').replace('http://', '').replace(/^www[.]/, '').split('/')[0];
-    if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:[.][a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(normalized)) {
-      setResult(null);
-      setError('Enter a domain name such as yourbusiness.com.');
-      return;
-    }
     setChecking(true);
-    setResult(null);
+    setResults([]);
     setError('');
     try {
-      const response = await fetch(`/api/domains/search?domain=${encodeURIComponent(normalized)}`, { cache: 'no-store' });
-      const data = await response.json() as SearchResult & SearchError;
-      if (!response.ok) {
-        setError(data.code === 'NOT_CONFIGURED'
-          ? 'Live domain search is not connected in this environment yet. Please contact HostSuite and we can check it for you.'
-          : data.error || 'We could not check that domain right now. Please try again.');
-      } else {
-        setResult({ domain: data.domain, available: data.available });
-      }
-    } catch {
-      setError('We could not reach the domain search service. Please try again shortly.');
+      const response = await fetch(`/api/domains/search?domain=${encodeURIComponent(domain)}`, { cache: 'no-store' });
+      const data = await response.json() as { results?: SearchOption[]; error?: string };
+      if (!response.ok) throw new Error(data.error || 'We could not check that domain right now.');
+      setResults(data.results ?? []);
+      if (!data.results?.length) setError('No supported domain options were returned. Try another name.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'We could not reach the domain search service. Please try again shortly.');
     } finally {
       setChecking(false);
     }
@@ -49,26 +47,39 @@ export function DomainSearch() {
         <label htmlFor="domain-search" className="sr-only">Domain name to search</label>
         <div className="flex min-w-0 flex-1 items-center gap-3 px-3">
           <Search className="h-5 w-5 shrink-0 text-[#6D557C]" />
-          <Input id="domain-search" value={domain} onChange={(event) => setDomain(event.target.value)} placeholder="yourbusiness.com" autoCapitalize="none" autoCorrect="off" className="h-12 border-0 px-0 text-base text-[#281A32] shadow-none focus-visible:ring-0" />
+          <Input id="domain-search" value={domain} onChange={(event) => setDomain(event.target.value)} placeholder="yourbusiness or yourbusiness.com" autoCapitalize="none" autoCorrect="off" className="h-12 border-0 px-0 text-base text-[#281A32] shadow-none focus-visible:ring-0" />
         </div>
         <Button type="submit" disabled={checking} className="h-12 rounded-xl bg-[#542477] px-6 text-white hover:bg-[#43205F]">
           {checking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
-          Check availability
+          Search domains
         </Button>
       </form>
       {error && <p role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">{error}</p>}
-      {result && (
-        <div aria-live="polite" className="mt-4 flex flex-col gap-4 rounded-2xl border border-white/25 bg-white p-5 text-[#281A32] shadow-xl sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${result.available ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
-              <CheckCircle2 className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="font-semibold">{result.domain}</p>
-              <p className="mt-1 text-sm text-[#6B6071]">{result.available ? 'This domain is reported as available.' : 'This domain is not currently available.'}</p>
-            </div>
+      {results.length > 0 && (
+        <div aria-live="polite" className="mt-4 overflow-hidden rounded-2xl border border-white/25 bg-white text-[#281A32] shadow-xl">
+          <div className="border-b border-[#E9E3ED] px-5 py-4">
+            <p className="font-semibold">Domain options</p>
+            <p className="mt-1 text-sm text-[#6B6071]">Compare availability and first-year registration prices.</p>
           </div>
-          {result.available && <Button asChild className="shrink-0 bg-[#542477] text-white hover:bg-[#43205F]"><Link href={`/domains/checkout?domain=${encodeURIComponent(result.domain)}`}>Continue to registration <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>}
+          <div className="divide-y divide-[#E9E3ED]">
+            {results.map((item) => (
+              <div key={item.domain} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="break-all font-semibold">{item.domain}</p>
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-[#6B6071]">
+                    {item.status === 'available' ? <><CheckCircle2 className="h-4 w-4 text-emerald-600" />Available</> :
+                     item.status === 'unavailable' ? <><XCircle className="h-4 w-4 text-amber-700" />Not available</> :
+                     <><CircleHelp className="h-4 w-4 text-[#6B6071]" />{item.status === 'pricing_unavailable' ? 'Price unavailable' : 'Availability not confirmed'}</>}
+                  </p>
+                  {item.message && <p className="mt-1 text-xs text-[#6B6071]">{item.message}</p>}
+                </div>
+                <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
+                  <p className="font-semibold tabular-nums">{item.price === null ? '—' : `₦${item.price.toLocaleString('en-NG')}`}<span className="block text-right text-xs font-normal text-[#6B6071]">/ first year</span></p>
+                  {item.available && item.productId && <Button asChild size="sm" className="bg-[#542477] text-white hover:bg-[#43205F]"><Link href={`/domains/checkout?plan=${encodeURIComponent(item.productId)}&domain=${encodeURIComponent(item.domain)}`}>Continue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       <p className="mt-3 text-xs leading-5 text-white/70">Availability can change until registration is completed. Searching does not reserve a domain.</p>
