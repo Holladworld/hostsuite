@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { getProviderByName } from '../providers';
 import { getProviderStatus } from '../providers/registry';
 import type { ProviderCapability } from '../providers/types';
-import { fetchTruehostPackages, getTruehostWhmConfig } from '../providers/truehost-whm';
+import { fetchTruehostPackageDetails, fetchTruehostPackages, getTruehostWhmConfig } from '../providers/truehost-whm';
 import { lookupDomainAvailability } from '../domains/rdap';
 
 const domainSchema = z.string().trim().toLowerCase().min(4).max(253).regex(
@@ -190,7 +190,25 @@ export async function verifyHostingProductPlan(providerName: string, rawMetadata
     const config = getTruehostWhmConfig();
     if (!config) return false;
     try {
-      return (await fetchTruehostPackages(config)).includes(planRef);
+      const packages = await fetchTruehostPackages(config);
+      if (!packages.includes(planRef)) return false;
+      const actual = await fetchTruehostPackageDetails(config, planRef);
+      const resources = metadata.resources && typeof metadata.resources === 'object' && !Array.isArray(metadata.resources)
+        ? metadata.resources as Record<string, unknown>
+        : {};
+      const expected = {
+        diskQuotaMb: Number(resources.diskGb) * 1024,
+        bandwidthLimitMb: Number(resources.bandwidthGb) * 1024,
+        ftpAccounts: Number(resources.ftpAccounts),
+        emailAccounts: Number(resources.emailAccounts),
+        databases: Number(resources.databases),
+        subdomains: Number(resources.subdomains),
+        addonDomains: Number(resources.addonDomains),
+      };
+      const satisfies = (limit: number | null | undefined, required: number) =>
+        Number.isFinite(required) && required >= 0 && limit !== undefined && (limit === null || limit >= required);
+      return Object.entries(expected).every(([key, required]) =>
+        satisfies(actual[key as keyof typeof actual] as number | null | undefined, required));
     } catch (error) {
       console.error('Truehost package verification failed:', error instanceof Error ? error.message : error);
       return false;
