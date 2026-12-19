@@ -73,7 +73,7 @@ export async function activateManagedPlanSubscription(
     product_id: productId,
     source_order_id: order.id,
     service_name: planName,
-    amount: Number(metadata.term_amount),
+    amount: Number(metadata.total_amount ?? metadata.term_amount),
     currency: typeof metadata.currency === 'string' ? metadata.currency : 'NGN',
     interval,
     status: 'active',
