@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getCheckoutProviderBlock, getProductProviderName, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
 import { getPaymentProvider } from '@/lib/payments/providers';
+import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 
 const serviceSchema = z.enum(['domain', 'hosting', 'email', 'website']);
 
@@ -61,6 +62,15 @@ export async function GET(request: Request) {
       const providerName = getProductProviderName(parsed.data, product.metadata);
       const providerBlock = getCheckoutProviderBlock(parsed.data, providerName);
       if (providerBlock) return { available: false, message: providerBlock };
+      if (parsed.data === 'domain' && (providerName === 'whogohost' || providerName === 'go54')) {
+        const metadata = product.metadata && typeof product.metadata === 'object'
+          ? product.metadata as Record<string, unknown>
+          : {};
+        const tld = typeof metadata.tld === 'string' ? metadata.tld.trim() : '';
+        if (!tld) return { available: false, message: 'This domain extension has no verified registrar pricing configuration yet.' };
+        const quote = await getWhoGoHostDomainPricing(`hostsuite-readiness-test${tld.startsWith('.') ? tld : `.${tld}`}`, 'register');
+        if (!quote.ok) return { available: false, message: 'The registrar could not confirm this extension for registration right now. Your price is still shown, but checkout is temporarily unavailable.' };
+      }
       if (parsed.data === 'hosting' && !(await verifyHostingProductPlan(providerName, product.metadata))) {
         return { available: false, message: 'This hosting package has not yet been verified against the connected provider account.' };
       }
