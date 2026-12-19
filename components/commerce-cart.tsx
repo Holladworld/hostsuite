@@ -52,7 +52,7 @@ export function CommerceCart() {
         const categories = Array.from(new Set(initial.map((item) => item.service)));
         const results = await Promise.all(categories.map(async (service) => {
           const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
-          const result = await response.json() as { products?: Product[]; checkoutFee?: CheckoutFee; error?: string };
+          const result = await response.json() as { products?: Product[]; checkoutFee?: CheckoutFeeRule; error?: string };
           if (!response.ok) throw new Error(result.error || 'The catalogue could not be checked.');
           return { products: result.products ?? [], checkoutFee: result.checkoutFee ?? null };
         }));
