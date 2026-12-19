@@ -63,40 +63,57 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
     }
 
+    // Fetch registrar quotes for every discovered extension, not only extensions
+    // already present in the checkout catalogue. Keep concurrency bounded to
+    // avoid flooding the reseller API when searching a bare name.
+    const defaultMarkup = Number(process.env.HOSTSUITE_DEFAULT_DOMAIN_MARKUP_PCT ?? 25);
+    const fallbackMarkup = Number.isFinite(defaultMarkup) && defaultMarkup >= 0 && defaultMarkup <= 500 ? defaultMarkup : 25;
+    const quoteByDomain = new Map<string, Awaited<ReturnType<typeof getWhoGoHostDomainPricing>> | null>();
+    const quoteQueue = [...candidates];
+    const quoteWorkers = Array.from({ length: Math.min(8, quoteQueue.length) }, async () => {
+      while (quoteQueue.length) {
+        const domain = quoteQueue.shift();
+        if (!domain) continue;
+        quoteByDomain.set(domain, await getWhoGoHostDomainPricing(domain, 'register'));
+      }
+    });
+    await Promise.all(quoteWorkers);
+
     const results = await Promise.all(candidates.map(async (domain) => {
       const tld = [...supportedTlds, ...COMMON_RDAP_TLDS]
         .sort((a, b) => b.length - a.length)
         .find((suffix) => domain.endsWith(suffix))
         ?? `.${domain.split('.').pop()}`;
       const product = productByTld.get(tld);
-      const [lookup, liveQuote] = await Promise.all([
-        lookupDomainAvailability(domain),
-        product ? getWhoGoHostDomainPricing(domain, 'register') : Promise.resolve(null),
-      ]);
+      const [lookup] = await Promise.all([lookupDomainAvailability(domain)]);
+      const liveQuote = quoteByDomain.get(domain) ?? null;
       const isExactMatch = domain === query;
       // Preserve the exact requested domain and all confirmed available alternatives.
       // RDAP availability is independent from registrar catalogue coverage.
 
       const metadata = (product?.metadata ?? {}) as Record<string, unknown>;
-      const markupPct = Number(metadata.markup_pct);
-      const hasMarkup = Number.isFinite(markupPct) && markupPct >= 0;
-      const liveRetail = liveQuote?.ok && hasMarkup
+      const configuredMarkup = Number(metadata.markup_pct);
+      const markupPct = Number.isFinite(configuredMarkup) && configuredMarkup >= 0 ? configuredMarkup : fallbackMarkup;
+      const liveRetail = liveQuote?.ok
         ? Math.ceil((liveQuote.data.amount * (1 + markupPct / 100)) / 100) * 100
         : null;
+      const displayedPrice = product ? Number(product.price) : liveRetail;
       return {
         domain,
         tld,
         status: lookup.status,
         available: lookup.status === 'available' ? true : lookup.status === 'registered' ? false : null,
         isExactMatch,
-        price: product ? Number(product.price) : null,
+        price: displayedPrice,
         currency: product?.currency ?? 'NGN',
         productId: product?.id ?? null,
         checkoutAvailable: Boolean(product && liveQuote?.ok),
+        priceEstimated: !product && liveRetail !== null,
+        priceMessage: !product && liveRetail !== null ? 'Indicative price from the live registrar quote. Checkout is not enabled for this extension yet.' : null,
         checkoutMessage: product && !liveQuote?.ok
           ? 'The registrar has not confirmed this extension for registration right now.'
           : null,
-        pricingSource: !product ? 'unconfigured' : liveRetail !== null && liveRetail === Number(product.price)
+        pricingSource: !product ? (liveRetail !== null ? 'whogohost_live_quote_estimate' : 'unconfigured') : liveRetail !== null && liveRetail === Number(product.price)
           ? 'whogohost_live_quote'
           : 'catalogue_price',
         supplierPrice: liveQuote?.ok ? liveQuote.data.amount : null,
