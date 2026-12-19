@@ -34,7 +34,18 @@ export async function GET(request: Request) {
     const availabilityMessage = available.length > 0 || !firstBlocked ? null : firstBlocked.message;
 
     return NextResponse.json({
-      products: available.map(({ metadata: _metadata, ...product }) => product),
+      products: available.map(({ metadata, ...product }) => ({
+        ...product,
+        ...(parsed.data === 'hosting' ? {
+          resources: {
+            diskGb: Number(metadata?.resources?.diskGb ?? 0),
+            bandwidthGb: Number(metadata?.resources?.bandwidthGb ?? 0),
+            emailAccounts: Number(metadata?.resources?.emailAccounts ?? 0),
+            databases: Number(metadata?.resources?.databases ?? 0),
+            addonDomains: Number(metadata?.resources?.addonDomains ?? 0),
+          },
+        } : {}),
+      })),
       availabilityMessage,
     }, {
       headers: { 'Cache-Control': 'no-store' },
