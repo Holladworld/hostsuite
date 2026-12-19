@@ -28,8 +28,8 @@ export function domainCandidates(query: string, supportedTlds: string[]): string
   if (suffix) {
     const name = query.slice(0, -suffix.length);
     if (!validLabel(name)) return null;
-    // A fully-qualified request is an exact lookup, never a prompt to substitute another TLD.
-    return [query];
+    // Check the requested extension first, then offer other configured extensions as alternatives.
+    return [query, ...supportedTlds.filter((tld) => tld !== suffix).map((tld) => name + tld)];
   }
   if (query.includes('.')) return null;
   if (!validLabel(query)) return null;
