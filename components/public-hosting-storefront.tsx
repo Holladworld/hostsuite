@@ -92,13 +92,12 @@ export function PublicHostingStorefront() {
                     <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-foreground">Package limits</p>
                     <ul className="space-y-3 text-sm text-muted-foreground">
                       {specs.map((spec) => <li key={spec} className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />{spec}</li>)}
-                      <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />Hosting order managed through your HostSuite account</li>
                     </ul>
                     <div className="mt-5 border-t border-border pt-4">
                       <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-foreground">Included</p>
                       <ul className="space-y-3 text-sm text-muted-foreground">
                         <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />cPanel control panel</li>
-                        <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />Hosting account managed through your HostSuite account</li>
+                        <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />Hosting order managed through your HostSuite account</li>
                       </ul>
                     </div>
                   </div>
