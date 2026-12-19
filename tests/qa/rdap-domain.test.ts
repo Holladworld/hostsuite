@@ -20,7 +20,7 @@ describe('RDAP domain availability', () => {
   });
 
   it('allows an exact fully-qualified domain to be checked independently of the priced catalogue', async () => {
-    const { domainCandidates } = await import('../../app/api/domains/search/route');
+    const { domainCandidates } = await import('../../lib/domains/domain-candidates');
     expect(domainCandidates('example.xyz', ['.com', '.ng'])).toEqual(['example.xyz']);
     expect(domainCandidates('example.co.uk', ['.com', '.ng'])).toEqual(['example.co.uk']);
     expect(domainCandidates('example', ['.com', '.ng'])).toContain('example.com');
