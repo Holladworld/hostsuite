@@ -76,14 +76,22 @@ export async function POST(request: Request) {
           if (providerName === 'whogohost' || providerName === 'go54') {
             const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
             if (!supplierQuote.ok) return NextResponse.json({ error: 'The registrar could not confirm registration pricing for this extension. No payment has been started.' }, { status: 409 });
-            const { data: savedRegistrationPrice, error: savedPriceError } = await admin.from('billing_domain_operation_prices')
-              .select('supplier_cost,quote_status')
-              .eq('product_id', productId).eq('operation','register').eq('term_years',1).eq('active',true).maybeSingle();
+            const { data: savedOperationPrices, error: savedPriceError } = await admin.from('billing_domain_operation_prices')
+              .select('operation,supplier_cost,quote_status,verified_at')
+              .eq('product_id', productId).eq('term_years',1).eq('active',true);
             if (savedPriceError) throw savedPriceError;
-            const productMetadata = (product.metadata ?? {}) as Record<string, unknown>;
-            const savedSupplierCost = savedRegistrationPrice ? Number(savedRegistrationPrice.supplier_cost) : Number(productMetadata.supplier_cost ?? 0);
-            if (!(savedSupplierCost > 0) || Math.abs(supplierQuote.data.amount - savedSupplierCost) >= 0.01) {
-              return NextResponse.json({ error: 'The registrar registration cost has changed or is not verified against this catalogue price. No payment has been started; please try again after HostSuite refreshes the domain price.' }, { status: 409 });
+            const savedByOperation = new Map((savedOperationPrices ?? []).map((row) => [row.operation, row]));
+            const allOperationsVerified = ['register','renew','transfer'].every((operation) => {
+              const row = savedByOperation.get(operation);
+              return Boolean(row && row.quote_status === 'live_verified' && row.verified_at && Number(row.supplier_cost) > 0);
+            });
+            if (!allOperationsVerified) {
+              return NextResponse.json({ error: 'This extension is not ready for online checkout. HostSuite must verify registration, renewal and transfer prices with the supplier first. No payment has been started.' }, { status: 409 });
+            }
+            const savedRegistrationPrice = savedByOperation.get('register');
+            const savedSupplierCost = savedRegistrationPrice ? Number(savedRegistrationPrice.supplier_cost) : 0;
+            if (!(savedSupplierCost > 0) || savedRegistrationPrice?.quote_status !== 'live_verified' || !savedRegistrationPrice.verified_at || Math.abs(supplierQuote.data.amount - savedSupplierCost) >= 0.01) {
+              return NextResponse.json({ error: 'The registrar registration cost differs from the verified catalogue price. No payment has been started; HostSuite must refresh the domain prices.' }, { status: 409 });
             }
           }
         }
