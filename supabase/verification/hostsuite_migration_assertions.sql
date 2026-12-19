@@ -98,6 +98,26 @@ BEGIN
     RAISE EXCEPTION 'Managed-plan checkout RPC permissions are incorrect';
   END IF;
 
+  IF to_regclass('public.billing_domain_operation_prices') IS NULL
+    OR to_regprocedure('public.admin_upsert_domain_operation_price(uuid,text,integer,numeric,numeric,numeric,text,timestamptz)') IS NULL THEN
+    RAISE EXCEPTION 'Domain operation pricing table or atomic price-history function is missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid='public.billing_domain_operation_prices'::regclass AND relrowsecurity
+  ) OR has_function_privilege(
+    'anon',
+    'public.admin_upsert_domain_operation_price(uuid,text,integer,numeric,numeric,numeric,text,timestamptz)',
+    'EXECUTE'
+  ) OR NOT has_function_privilege(
+    'service_role',
+    'public.admin_upsert_domain_operation_price(uuid,text,integer,numeric,numeric,numeric,text,timestamptz)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Domain operation pricing RLS or RPC permissions are incorrect';
+  END IF;
+
   SELECT count(*) INTO migration_count
   FROM supabase_migrations.schema_migrations;
 
