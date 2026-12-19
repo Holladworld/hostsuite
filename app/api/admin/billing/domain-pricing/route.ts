@@ -15,13 +15,18 @@ const updateSchema = z.object({
   markupPct: z.number().min(0).max(500),
 }).strict();
 
+const verifySchema = z.object({
+  tld: z.string().trim().min(2).max(63),
+  domain: z.string().trim().min(4).max(253),
+  markupPct: z.number().min(0).max(500),
+}).strict();
+
 const retailPrice = (cost: number, markup: number) => Math.ceil(cost * (1 + markup / 100) / 100) * 100;
 const normalizeTld = (value: string): string | null => {
   const tld=value.trim().toLowerCase().replace(/^\.+/,'');
   return /^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(tld) ? `.${tld}` : null;
 };
-
-const createSchema = z.object({ tld: z.string().trim().min(2).max(63), markupPct: z.number().min(0).max(500) }).strict();
+const validDomain = (value: string) => /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(value);
 
 export async function GET() {
   if (!(await verifyAdmin())) return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
@@ -34,14 +39,9 @@ export async function GET() {
     if (error) throw error;
     if (priceError) throw priceError;
 
-    const products = await Promise.all((data ?? []).map(async (product) => {
+    const products = (data ?? []).map((product) => {
       const metadata = (product.metadata ?? {}) as Record<string, unknown>;
       const tld = typeof metadata.tld === 'string' ? metadata.tld : '';
-      const quotes = await Promise.all(operations.map(async (operation) => {
-        if (!tld) return { operation, liveSupplierCost: null, quoteMessage: 'Product extension is not configured.' };
-        const quote = await getWhoGoHostDomainPricing(`hostsuite-pricing-test${tld}`, operation as WhoGoHostDomainPriceType);
-        return { operation, liveSupplierCost: quote.ok ? quote.data.amount : null, quoteMessage: quote.ok ? null : quote.message };
-      }));
       const saved = (priceRows ?? []).filter((row) => row.product_id === product.id);
       const mapped = Object.fromEntries(operations.map((operation) => {
         const row = saved.find((item) => item.operation === operation && item.term_years === 1);
@@ -54,8 +54,8 @@ export async function GET() {
           retailPrice: row ? Number(row.retail_price) : legacy ? Number(product.price) : null,
           quoteStatus: row?.quote_status ?? (legacy ? 'legacy_saved' : 'unconfigured'),
           verifiedAt: row?.verified_at ?? null,
-          liveSupplierCost: quotes.find((q) => q.operation === operation)?.liveSupplierCost ?? null,
-          quoteMessage: quotes.find((q) => q.operation === operation)?.quoteMessage ?? null,
+          liveSupplierCost: null,
+          quoteMessage: 'Live pricing is checked against a real domain entered for this extension. No synthetic test domain is used.',
           configuredTerms: saved.filter((item) => item.operation === operation).map((item) => ({
             termYears: item.term_years,
             supplierCost: Number(item.supplier_cost),
@@ -67,7 +67,7 @@ export async function GET() {
         }];
       }));
       return { id:product.id,name:product.name,slug:product.slug,tld,active:product.active,currency:product.currency,retailPrice:Number(product.price),operations:mapped };
-    }));
+    });
 
     const { data: history, error: historyError } = await admin.from('billing_price_versions')
       .select('id,product_id,supplier_cost,retail_price,starts_at,ends_at,active,notes,metadata')
@@ -81,47 +81,86 @@ export async function GET() {
   }
 }
 
+/** Verify all three operation prices using the real domain supplied by an admin. */
 export async function POST(request: Request) {
   if (!(await verifyAdmin())) return NextResponse.json({ error:'Admin only.' },{status:403});
-  const parsed=createSchema.safeParse(await request.json().catch(()=>null));
-  if(!parsed.success) return NextResponse.json({error:'Enter a valid extension and markup.'},{status:400});
+  const parsed=verifySchema.safeParse(await request.json().catch(()=>null));
+  if(!parsed.success) return NextResponse.json({error:'Enter the extension, a real full domain using that extension, and a valid markup.'},{status:400});
   const tld=normalizeTld(parsed.data.tld);
-  if(!tld) return NextResponse.json({error:'Enter an extension such as .com, .online or .co.uk.'},{status:400});
+  const domain=parsed.data.domain.trim().toLowerCase();
+  if(!tld || !validDomain(domain) || !domain.endsWith(tld) || domain.length <= tld.length) {
+    return NextResponse.json({error:'The verification domain must be a valid full domain ending with the selected extension.'},{status:400});
+  }
   try {
-    const admin=createAdminSupabaseClient();
-    const {data:existing,error:existingError}=await admin.from('billing_products').select('id').eq('product_type','domain').contains('metadata',{tld}).maybeSingle();
-    if(existingError) throw existingError;
-    if(existing) return NextResponse.json({error:`A HostSuite product for ${tld} already exists.`},{status:409});
+    const quotes = await Promise.all(operations.map(async (operation) => ({
+      operation,
+      quote: await getWhoGoHostDomainPricing(domain, operation as WhoGoHostDomainPriceType),
+    })));
+    const failed = quotes.filter((item) => !item.quote.ok);
+    if (failed.length) {
+      return NextResponse.json({
+        error:'HostSuite could not verify all three supplier prices for this extension. It has not been activated for checkout.',
+        domain,tld,
+        quotes:quotes.map((item)=>({operation:item.operation,verified:item.quote.ok,price:item.quote.ok?item.quote.data.amount:null,message:item.quote.ok?null:item.quote.message})),
+      },{status:409});
+    }
 
-    const quote=await getWhoGoHostDomainPricing(`hostsuite-pricing-test${tld}`,'register');
-    if(!quote.ok) return NextResponse.json({error:`WhoGoHost could not verify a registration price for ${tld}: ${quote.message}`},{status:409});
-    const cost=quote.data.amount;
-    const price=retailPrice(cost,parsed.data.markupPct);
-    const label=tld.toUpperCase();
-    const slug=`domain-${tld.replace(/^\./,'').replace(/\./g,'-')}-registration-1y`;
-    const {data:product,error:insertError}=await admin.from('billing_products').insert({
-      name:`${label} Domain Registration`,slug,description:`One-year ${label} domain registration.`,
-      product_type:'domain',billing_mode:'one_time',currency:'NGN',price,interval:null,active:false,
-      metadata:{provider:'whogohost',tld,term_years:1,supplier_cost:cost,markup_pct:parsed.data.markupPct,pricing_source:'live_verified'}
-    }).select('id').single();
-    if(insertError) {
-      if(insertError.code==='23505') return NextResponse.json({error:`A HostSuite product for ${tld} already exists.`},{status:409});
-      throw insertError;
+    const admin=createAdminSupabaseClient();
+    const {data:existing,error:existingError}=await admin.from('billing_products')
+      .select('id,name,slug,price,metadata').eq('product_type','domain').contains('metadata',{tld}).maybeSingle();
+    if(existingError) throw existingError;
+
+    const registrationCost=quotes[0].quote.ok?quotes[0].quote.data.amount:0;
+    const registrationRetail=retailPrice(registrationCost,parsed.data.markupPct);
+    let productId=existing?.id;
+    if(!existing) {
+      const label=tld.toUpperCase();
+      const slug=`domain-${tld.replace(/^\./,'').replace(/\./g,'-')}-registration-1y`;
+      const {data:product,error:insertError}=await admin.from('billing_products').insert({
+        name:`${label} Domain Registration`,slug,description:`One-year ${label} domain registration.`,
+        product_type:'domain',billing_mode:'one_time',currency:'NGN',price:registrationRetail,interval:null,active:false,
+        metadata:{provider:'whogohost',tld,term_years:1,supplier_cost:registrationCost,markup_pct:parsed.data.markupPct,pricing_source:'live_verified',verification_domain:domain}
+      }).select('id').single();
+      if(insertError) {
+        if(insertError.code==='23505') return NextResponse.json({error:`A HostSuite product for ${tld} already exists. Refresh and verify it again.`},{status:409});
+        throw insertError;
+      }
+      productId=product.id;
+    } else {
+      const {error:disableError}=await admin.from('billing_products').update({active:false}).eq('id',existing.id);
+      if(disableError) throw disableError;
     }
-    const {error:priceError}=await admin.rpc('admin_upsert_domain_operation_price',{
-      p_product_id:product.id,p_operation:'register',p_term_years:1,p_supplier_cost:cost,
-      p_markup_pct:parsed.data.markupPct,p_retail_price:price,p_quote_status:'live_verified',p_verified_at:new Date().toISOString()
-    });
-    if(priceError) {
-      await admin.from('billing_products').delete().eq('id',product.id).eq('active',false);
-      throw priceError;
+
+    for (const item of quotes) {
+      if(!item.quote.ok) throw new Error('SUPPLIER_QUOTE_NOT_VERIFIED');
+      const cost=item.quote.data.amount;
+      const retail=retailPrice(cost,parsed.data.markupPct);
+      const {error:priceError}=await admin.rpc('admin_upsert_domain_operation_price',{
+        p_product_id:productId,p_operation:item.operation,p_term_years:1,p_supplier_cost:cost,
+        p_markup_pct:parsed.data.markupPct,p_retail_price:retail,p_quote_status:'live_verified',
+        p_verified_at:new Date().toISOString()
+      });
+      if(priceError) throw priceError;
     }
-    const {error:activateError}=await admin.from('billing_products').update({active:true}).eq('id',product.id);
+    const {error:activateError}=await admin.from('billing_products').update({
+      active:true,
+      price:registrationRetail,
+      metadata:{
+        ...(existing?.metadata as Record<string,unknown> ?? {}),
+        provider:'whogohost',tld,term_years:1,supplier_cost:registrationCost,
+        markup_pct:parsed.data.markupPct,pricing_source:'live_verified',verification_domain:domain,
+        pricing_updated_at:new Date().toISOString()
+      }
+    }).eq('id',productId);
     if(activateError) throw activateError;
-    return NextResponse.json({success:true,productId:product.id,tld,supplierCost:cost,markupPct:parsed.data.markupPct,retailPrice:price});
+
+    return NextResponse.json({
+      success:true,productId,tld,domain,active:true,
+      quotes:quotes.map((item)=>({operation:item.operation,verified:true,supplierCost:item.quote.ok?item.quote.data.amount:null,retailPrice:item.quote.ok?retailPrice(item.quote.data.amount,parsed.data.markupPct):null})),
+    });
   } catch(error) {
-    console.error('Admin domain catalogue product creation failed',error);
-    return NextResponse.json({error:'Unable to add this extension to the HostSuite catalogue.'},{status:500});
+    console.error('Admin domain catalogue verification failed',error);
+    return NextResponse.json({error:'Unable to save the verified supplier prices. The extension has not been confirmed for checkout.'},{status:500});
   }
 }
 
@@ -129,30 +168,23 @@ export async function PATCH(request: Request) {
   if (!(await verifyAdmin())) return NextResponse.json({ error:'Admin only.' },{status:403});
   const parsed=updateSchema.safeParse(await request.json().catch(()=>null));
   if(!parsed.success) return NextResponse.json({error:'Enter a valid operation, term, supplier cost and markup.'},{status:400});
-  try {
+  try{
     const admin=createAdminSupabaseClient();
     const {data:product,error:lookupError}=await admin.from('billing_products')
       .select('id,slug,metadata').eq('id',parsed.data.productId).eq('product_type','domain').maybeSingle();
     if(lookupError) throw lookupError;
     if(!product) return NextResponse.json({error:'Domain product not found.'},{status:404});
     const cost=parsed.data.supplierCost;
-    if(cost<=0) return NextResponse.json({error:'A verified or manually confirmed supplier cost above zero is required.'},{status:400});
+    if(cost<=0) return NextResponse.json({error:'A supplier cost above zero is required.'},{status:400});
     const price=retailPrice(cost,parsed.data.markupPct);
-    const metadata=(product.metadata??{}) as Record<string,unknown>;
-    const tld=typeof metadata.tld==='string'?metadata.tld:'';
-    const liveQuote=parsed.data.termYears===1&&tld
-      ? await getWhoGoHostDomainPricing(`hostsuite-pricing-test${tld}`,parsed.data.operation)
-      : null;
-    const quoteVerified=Boolean(liveQuote?.ok&&Math.abs(liveQuote.data.amount-cost)<0.01);
-    const quoteStatus=quoteVerified?'live_verified':'admin_entered';
     const {data:priceId,error:saveError}=await admin.rpc('admin_upsert_domain_operation_price',{
       p_product_id:product.id,p_operation:parsed.data.operation,p_term_years:parsed.data.termYears,
       p_supplier_cost:cost,p_markup_pct:parsed.data.markupPct,p_retail_price:price,
-      p_quote_status:quoteStatus,p_verified_at:quoteVerified?new Date().toISOString():null,
+      p_quote_status:'admin_entered',p_verified_at:null,
     });
     if(saveError) throw saveError;
-    return NextResponse.json({success:true,priceId,productId:product.id,operation:parsed.data.operation,termYears:parsed.data.termYears,supplierCost:cost,markupPct:parsed.data.markupPct,retailPrice:price,quoteStatus});
-  } catch(error) {
+    return NextResponse.json({success:true,priceId,productId:product.id,operation:parsed.data.operation,termYears:parsed.data.termYears,supplierCost:cost,markupPct:parsed.data.markupPct,retailPrice:price,quoteStatus:'admin_entered',note:'Manually entered prices are not eligible for online checkout until verified with a real supplier quote.'});
+  }catch(error){
     console.error('Admin domain operation pricing update failed',error);
     return NextResponse.json({error:'Unable to save domain operation pricing.'},{status:500});
   }
