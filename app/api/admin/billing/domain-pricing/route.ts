@@ -17,8 +17,8 @@ const updateSchema = z.object({
 
 const retailPrice = (cost: number, markup: number) => Math.ceil(cost * (1 + markup / 100) / 100) * 100;
 const normalizeTld = (value: string): string | null => {
-  const tld=value.trim().toLowerCase().replace(/^\\.+/,'');
-  return /^(?:[a-z0-9-]+\\.)*[a-z]{2,63}$/.test(tld) ? `.${tld}` : null;
+  const tld=value.trim().toLowerCase().replace(/^\.+/,'');
+  return /^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(tld) ? `.${tld}` : null;
 };
 
 const createSchema = z.object({ tld: z.string().trim().min(2).max(63), markupPct: z.number().min(0).max(500) }).strict();
