@@ -22,7 +22,7 @@ export function DomainPricingPanel(){
  const [history,setHistory]=useState<HistoryItem[]>([]);
  const [drafts,setDrafts]=useState<Record<string,Draft>>({});
  const [loading,setLoading]=useState(true);const [saving,setSaving]=useState<string|null>(null);
- const [newTld,setNewTld]=useState('');const [newMarkup,setNewMarkup]=useState('');const [adding,setAdding]=useState(false);
+ const [newTld,setNewTld]=useState('');const [verificationDomain,setVerificationDomain]=useState('');const [newMarkup,setNewMarkup]=useState('');const [adding,setAdding]=useState(false);
  const load=useCallback(async()=>{
   setLoading(true);
   try{
@@ -43,13 +43,14 @@ export function DomainPricingPanel(){
  async function addExtension(){
   const markup=Number(newMarkup);
   if(!newMarkup.trim()||!Number.isFinite(markup)||markup<0||markup>500){toast.error('Enter a markup from 0% to 500%.');return;}
+  if(!newTld.trim()||!verificationDomain.trim()){toast.error('Enter the extension and a real full domain using that extension.');return;}
   setAdding(true);
   try{
-   const response=await fetch('/api/admin/billing/domain-pricing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tld:newTld,markupPct:markup})});
-   const result=await response.json() as {error?:string;tld?:string;retailPrice?:number};
+   const response=await fetch('/api/admin/billing/domain-pricing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tld:newTld,domain:verificationDomain,markupPct:markup})});
+   const result=await response.json() as {error?:string;tld?:string;domain?:string;quotes?:Array<{operation:string;verified:boolean;price:number|null;message:string|null}>};
    if(!response.ok)throw new Error(result.error||'Unable to add this extension.');
-   toast.success(`${result.tld} added at ${money(result.retailPrice??0)} registration.`);
-   setNewTld('');
+   toast.success(`${result.tld} supplier prices verified for ${result.domain}. Registration, renewal and transfer are configured.`);
+   setNewTld('');setVerificationDomain('');
    await load();
   }catch(error){toast.error(error instanceof Error?error.message:'Unable to add this extension.');}
   finally{setAdding(false);}
@@ -98,10 +99,11 @@ export function DomainPricingPanel(){
     </div>
    </section>)}
    {products.length===0&&<p className="py-6 text-center text-sm text-muted-foreground">No domain products are configured.</p>}
+   <div className="border-t pt-4"><h3 className="flex items-center gap-2 font-semibold">Verify supplier coverage / add extension</h3><p className="mt-1 text-sm text-muted-foreground">Use a real domain name you searched for or control. HostSuite checks registration, renewal and transfer separately and only activates checkout when all three quotes are verified.</p><div className="mt-3 grid gap-3 sm:grid-cols-3"><div><Label>Extension</Label><Input className="mt-1" value={newTld} onChange={e=>setNewTld(e.target.value)} placeholder=".com.ng"/></div><div><Label>Real domain for supplier quote</Label><Input className="mt-1" value={verificationDomain} onChange={e=>setVerificationDomain(e.target.value)} placeholder="yourbusiness.com.ng"/></div><div><Label>Markup (%)</Label><Input className="mt-1" type="number" min="0" max="500" value={newMarkup} onChange={e=>setNewMarkup(e.target.value)}/></div></div><Button className="mt-3" disabled={adding} onClick={()=>void addExtension()}>{adding?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<CheckCircle2 className="mr-2 h-4 w-4"/>}Verify all supplier prices</Button></div>
    <div className="border-t pt-4"><h3 className="flex items-center gap-2 font-semibold"><History className="h-4 w-4"/>Recent price changes</h3>
     {history.length===0?<p className="mt-2 text-sm text-muted-foreground">No versioned domain price changes yet.</p>:<div className="mt-3 space-y-2">{history.slice(0,12).map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-medium">{String(item.metadata.domain_operation??'Domain')} · {String(item.metadata.term_years??1)} year(s)</p><p className="text-xs text-muted-foreground">{new Date(item.starts_at).toLocaleString()} · {item.active?'Current':'Previous'}</p></div><div className="text-right"><p className="font-semibold">{money(Number(item.retail_price))}</p><p className="text-xs text-muted-foreground">Supplier {money(item.supplier_cost===null?null:Number(item.supplier_cost))}</p></div></div>)}</div>}
    </div>
-   <p className="text-xs text-muted-foreground">Only the one-year registration price currently updates domain search and registration checkout. Renewal and transfer prices are being recorded separately; their customer checkout paths must be enabled only after those provider workflows are verified.</p>
+   <p className="text-xs text-muted-foreground">Manual price edits remain marked admin-entered and cannot unlock online domain checkout. To verify an extension, use the real-domain supplier verification above; all three one-year operation prices must be live-verified.</p>
   </CardContent>
  </Card>;
 }
