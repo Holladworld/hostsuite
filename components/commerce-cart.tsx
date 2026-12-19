@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 type Service = 'domain' | 'hosting' | 'email' | 'website';
 type CartEntry = { productId: string; service: Service; metadata: Record<string, unknown> };
 type Product = { id: string; name: string; description: string | null; product_type: string; billing_mode: string; currency: string; price: number; interval?: string | null };
+type CheckoutFee = { percentageFee: number; fixedFee: number; feeCap: number | null };
 const CART_KEY = 'hostsuite:commerce-cart';
 const services: Service[] = ['domain', 'hosting', 'email', 'website'];
 
@@ -37,6 +38,7 @@ export function CommerceCart() {
   const [products, setProducts] = useState<Record<string, Product>>({});
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
+  const [checkoutFeeRule, setCheckoutFeeRule] = useState<CheckoutFee | null>(null);
   const [busy, setBusy] = useState(false);
   const idempotencyKey = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -49,12 +51,13 @@ export function CommerceCart() {
         const categories = Array.from(new Set(initial.map((item) => item.service)));
         const results = await Promise.all(categories.map(async (service) => {
           const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
-          const result = await response.json() as { products?: Product[]; error?: string };
+          const result = await response.json() as { products?: Product[]; checkoutFee?: CheckoutFee; error?: string };
           if (!response.ok) throw new Error(result.error || 'The catalogue could not be checked.');
-          return result.products ?? [];
+          return { products: result.products ?? [], checkoutFee: result.checkoutFee ?? null };
         }));
-        const available = Object.fromEntries(results.flat().map((product) => [product.id, product]));
+        const available = Object.fromEntries(results.flatMap((result) => result.products).map((product) => [product.id, product]));
         setProducts(available);
+        setCheckoutFeeRule(results.find((result) => result.checkoutFee)?.checkoutFee ?? null);
         if (initial.some((item) => !available[item.productId])) {
           setCatalogError('One or more items are no longer available for online checkout. Remove them or return to the catalogue.');
         }
@@ -66,6 +69,13 @@ export function CommerceCart() {
 
   const total = useMemo(() => entries.reduce((sum, item) => sum + Number(products[item.productId]?.price ?? 0), 0), [entries, products]);
   const currency = useMemo(() => entries.length ? products[entries[0].productId]?.currency ?? 'NGN' : 'NGN', [entries, products]);
+  const checkoutFeeAmount = useMemo(() => {
+    if (!checkoutFeeRule) return 0;
+    const calculated = Math.round((total * checkoutFeeRule.percentageFee / 100 + checkoutFeeRule.fixedFee) * 100) / 100;
+    return checkoutFeeRule.feeCap === null ? calculated : Math.min(calculated, checkoutFeeRule.feeCap);
+  }, [total, checkoutFeeRule]);
+  const payableTotal = total + checkoutFeeAmount;
+  const formatCurrency = (amount: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
   const canCheckout = entries.length > 0 && entries.every((item) => products[item.productId]) &&
     entries.every((item) => products[item.productId]?.currency === currency);
 
@@ -124,8 +134,10 @@ export function CommerceCart() {
           </div>
           <div className="mt-6 ml-auto max-w-md rounded-2xl border p-5">
             <div className="flex items-center justify-between text-sm"><span className="text-muted-foreground">Items</span><strong>{entries.length}</strong></div>
-            <div className="mt-3 flex items-center justify-between border-t pt-4"><span className="font-semibold">Order total</span><strong className="text-2xl">{new Intl.NumberFormat('en-NG',{style:'currency',currency,maximumFractionDigits:0}).format(total)}</strong></div>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">The final total is recalculated from HostSuite’s live catalogue before payment. One combined checkout creates one invoice and one payment.</p>
+            <div className="mt-3 flex items-center justify-between border-t pt-4 text-sm"><span className="text-muted-foreground">Service subtotal</span><strong>{formatCurrency(total)}</strong></div>
+            <div className="mt-2 flex items-center justify-between text-sm"><span className="text-muted-foreground">Checkout fee ({checkoutFeeRule?.percentageFee ?? 0}%)</span><strong>{formatCurrency(checkoutFeeAmount)}</strong></div>
+            <div className="mt-3 flex items-center justify-between border-t pt-4"><span className="font-semibold">Total payable</span><strong className="text-2xl">{formatCurrency(payableTotal)}</strong></div>
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">The checkout fee is shown separately. HostSuite recalculates the fee and total on the server before payment. One combined checkout creates one invoice and one payment.</p>
             <Button className="mt-5 w-full" onClick={() => void checkout()} disabled={busy || !canCheckout || authLoading}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{user ? 'Pay for all items' : 'Sign in to continue'}</Button>
             <Button className="mt-2 w-full" variant="outline" onClick={() => { persist([]); }}>Clear basket</Button>
           </div>
