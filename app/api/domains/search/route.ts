@@ -26,8 +26,11 @@ function validLabel(value: string): boolean {
 const COMMON_RDAP_TLDS = [
   '.com', '.net', '.org', '.biz', '.info', '.co', '.io', '.ai', '.app', '.dev',
   '.me', '.tv', '.xyz', '.online', '.site', '.store', '.tech', '.africa',
-  '.uk', '.co.uk', '.ca', '.us', '.africa', '.com.ng', '.ng',
-].map((tld) => tld.replace(' ', ''));
+  '.uk', '.co.uk', '.org.uk', '.me.uk', '.ca', '.us', '.de', '.fr', '.es',
+  '.it', '.nl', '.eu', '.in', '.au', '.com.au', '.co.za', '.za', '.gh',
+  '.com.gh', '.ke', '.co.ke', '.com.ke', '.jp', '.cn', '.sg', '.com.sg',
+  '.br', '.com.br', '.mx', '.com.mx', '.ae', '.sa', '.ng', '.com.ng',
+];
 
 /** Exact domains are checked through RDAP independently of catalogue pricing. */
 export function domainCandidates(query: string, supportedTlds: string[]): string[] | null {
@@ -78,10 +81,10 @@ export async function GET(request: Request) {
         product ? getWhoGoHostDomainPricing(domain, 'register') : Promise.resolve(null),
       ]);
       const isExactMatch = domain === query;
-      // Preserve the exact requested domain and its truthful status. Only confirmed
-      // available alternatives are included in the suggestions list.
+      // Preserve the exact requested domain and all confirmed available alternatives.
+      // RDAP availability is independent from registrar catalogue coverage.
 
-      const metadata = (product.metadata ?? {}) as Record<string, unknown>;
+      const metadata = (product?.metadata ?? {}) as Record<string, unknown>;
       const markupPct = Number(metadata.markup_pct);
       const hasMarkup = Number.isFinite(markupPct) && markupPct >= 0;
       const liveRetail = liveQuote?.ok && hasMarkup
@@ -91,7 +94,7 @@ export async function GET(request: Request) {
         domain,
         tld,
         status: lookup.status,
-        available: lookup.status === 'available',
+        available: lookup.status === 'available' ? true : lookup.status === 'registered' ? false : null,
         isExactMatch,
         price: product ? Number(product.price) : null,
         currency: product?.currency ?? 'NGN',
