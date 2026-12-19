@@ -85,7 +85,7 @@ function resultExternalId(data: unknown, fallback: string): string {
   if (value.data && typeof value.data === 'object') return resultExternalId(value.data, fallback);
   return fallback;
 }
-function expiryDateFrom(value: Record<string, unknown>): string | undefined {
+export function parseWhoGoHostExpiryDate(value: Record<string, unknown>): string | undefined {
   const candidates = [
     value.expirydate,value.expiry_date,value.expiryDate,value.expires_at,value.expiresAt,
     value.expiration_date,value.expirationDate,value.nextduedate,value.next_due_date,
@@ -148,7 +148,7 @@ export const whogohostProvider: HostingProvider = {
     const syncState = nestedData(sync.data);
     const active = booleanValue(syncState.active ?? syncState.status);
     if (active !== true) throw new Error('WhoGoHost accepted the registration request but has not confirmed the domain as active. Manual reconciliation is required before retrying.');
-    const expiresAt = expiryDateFrom(syncState);
+    const expiresAt = parseWhoGoHostExpiryDate(syncState);
     return { ok: true, data: { externalId: resultExternalId(result.data, input.domain), ...(expiresAt ? { expiresAt } : {}) } };
   },
 
