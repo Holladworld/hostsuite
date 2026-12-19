@@ -80,13 +80,20 @@ export async function PATCH(request: Request) {
     const cost=parsed.data.supplierCost;
     if(cost<=0) return NextResponse.json({error:'A verified or manually confirmed supplier cost above zero is required.'},{status:400});
     const price=retailPrice(cost,parsed.data.markupPct);
+    const metadata=(product.metadata??{}) as Record<string,unknown>;
+    const tld=typeof metadata.tld==='string'?metadata.tld:'';
+    const liveQuote=parsed.data.termYears===1&&tld
+      ? await getWhoGoHostDomainPricing(`hostsuite-pricing-test${tld}`,parsed.data.operation)
+      : null;
+    const quoteVerified=Boolean(liveQuote?.ok&&Math.abs(liveQuote.data.amount-cost)<0.01);
+    const quoteStatus=quoteVerified?'live_verified':'admin_entered';
     const {data:priceId,error:saveError}=await admin.rpc('admin_upsert_domain_operation_price',{
       p_product_id:product.id,p_operation:parsed.data.operation,p_term_years:parsed.data.termYears,
       p_supplier_cost:cost,p_markup_pct:parsed.data.markupPct,p_retail_price:price,
-      p_quote_status:'admin_entered',p_verified_at:null,
+      p_quote_status:quoteStatus,p_verified_at:quoteVerified?new Date().toISOString():null,
     });
     if(saveError) throw saveError;
-    return NextResponse.json({success:true,priceId,productId:product.id,operation:parsed.data.operation,termYears:parsed.data.termYears,supplierCost:cost,markupPct:parsed.data.markupPct,retailPrice:price});
+    return NextResponse.json({success:true,priceId,productId:product.id,operation:parsed.data.operation,termYears:parsed.data.termYears,supplierCost:cost,markupPct:parsed.data.markupPct,retailPrice:price,quoteStatus});
   } catch(error) {
     console.error('Admin domain operation pricing update failed',error);
     return NextResponse.json({error:'Unable to save domain operation pricing.'},{status:500});
