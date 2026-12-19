@@ -34,13 +34,23 @@ export async function recordManagedPlanRenewal(input: {
   if (!credentials?.subscription_id) return false;
 
   const { data: subscription, error: subscriptionError } = await admin.from('billing_subscriptions')
-    .select('id,user_id,product_id,service_name,amount,currency,interval,status,auto_renew,renewal_consent_at,renewal_terms_version,current_period_end')
+    .select('id,user_id,product_id,service_name,amount,currency,interval,status,auto_renew,renewal_consent_at,renewal_terms_version,current_period_end,metadata')
     .eq('id', credentials.subscription_id)
     .maybeSingle();
   if (subscriptionError) throw subscriptionError;
   if (!subscription) return false;
   if (Number(subscription.amount) !== Number(input.amount) || subscription.currency !== input.currency) {
     throw new Error('Recurring renewal amount or currency does not match the active subscription.');
+  }
+  const subscriptionMetadata = subscription.metadata && typeof subscription.metadata === 'object'
+    ? subscription.metadata as Record<string, unknown>
+    : {};
+  const checkoutFeeAmount = Number(subscriptionMetadata.checkout_fee_amount ?? 0);
+  const baseAmount = Number(subscriptionMetadata.base_amount ?? (Number(subscription.amount) - checkoutFeeAmount));
+  const checkoutFeePct = Number(subscriptionMetadata.checkout_fee_pct ?? 0);
+  if (!Number.isFinite(baseAmount) || baseAmount < 0 || !Number.isFinite(checkoutFeeAmount) || checkoutFeeAmount < 0
+    || Math.round((baseAmount + checkoutFeeAmount) * 100) / 100 !== Math.round(Number(input.amount) * 100) / 100) {
+    throw new Error('Recurring subscription fee breakdown does not match its authorized total.');
   }
 
   // A provider may report a delayed charge after cancellation or without a
@@ -65,8 +75,10 @@ export async function recordManagedPlanRenewal(input: {
       user_id: subscription.user_id,
       status: 'paid',
       currency: input.currency,
-      subtotal: input.amount,
+      subtotal: baseAmount,
       total: input.amount,
+      payment_fee_total: checkoutFeeAmount,
+      pricing_snapshot: { subtotal: baseAmount, checkout_fee: { rate_pct: checkoutFeePct, amount: checkoutFeeAmount }, total: input.amount },
       provider: input.provider,
       provider_reference: input.reference,
       idempotency_key: idempotencyKey,
@@ -75,6 +87,9 @@ export async function recordManagedPlanRenewal(input: {
         source: 'managed_plan_renewal',
         subscription_id: subscription.id,
         provider_subscription_id: input.providerSubscriptionId,
+        checkout_fee_amount: checkoutFeeAmount,
+        checkout_fee_pct: checkoutFeePct,
+        base_amount: baseAmount,
         ...(renewalAuthorized ? {} : { needs_manual_reconciliation: true, reconciliation_reason: 'A recurring charge arrived after automatic renewal was disabled or without a complete renewal-consent record.' }),
       },
     }).select('id').single();
@@ -100,8 +115,8 @@ export async function recordManagedPlanRenewal(input: {
       product_id: subscription.product_id,
       product_name: subscription.service_name,
       quantity: 1,
-      unit_price: input.amount,
-      total: input.amount,
+      unit_price: baseAmount,
+      total: baseAmount,
       metadata: { source: 'managed_plan_renewal', subscription_id: subscription.id },
     });
     if (error) throw error;
@@ -114,8 +129,10 @@ export async function recordManagedPlanRenewal(input: {
       invoice_number: invoiceNumber,
       status: 'paid',
       currency: input.currency,
-      subtotal: input.amount,
+      subtotal: baseAmount,
       total: input.amount,
+      payment_fee_total: checkoutFeeAmount,
+      pricing_snapshot: { subtotal: baseAmount, checkout_fee: { rate_pct: checkoutFeePct, amount: checkoutFeeAmount }, total: input.amount },
       paid_at: paidAt,
     });
     if (error) throw error;
