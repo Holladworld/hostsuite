@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateCheckoutFee } from '@/lib/billing/checkout-fee';
+import { calculateCheckoutFee } from '../../lib/billing/checkout-fee';
 
 describe('HostSuite checkout fee', () => {
   const rule = { percentageFee: 7.5, fixedFee: 0, feeCap: null };
