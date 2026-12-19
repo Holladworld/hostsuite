@@ -1,28 +1,72 @@
 import { NextResponse } from 'next/server';
+import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
 
 export const dynamic = 'force-dynamic';
 
+const supportedTlds = ['.com', '.ng', '.com.ng'] as const;
+type SupportedTld = typeof supportedTlds[number];
+
+function normalizeQuery(value: string): string {
+  return value.trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').split('/')[0].split('?')[0].split('#')[0];
+}
+
+function validLabel(value: string): boolean {
+  return value.length >= 1 && value.length <= 63
+    && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(value);
+}
+
+function domainCandidates(query: string): string[] | null {
+  if (query.length > 253 || !query) return null;
+  const suffix = supportedTlds.find((tld) => query.endsWith(tld));
+  if (suffix) {
+    const name = query.slice(0, -suffix.length);
+    if (!validLabel(name)) return null;
+    return [query, ...supportedTlds.filter((tld) => tld !== suffix).map((tld) => name + tld)];
+  }
+  if (query.includes('.')) return null;
+  if (!validLabel(query)) return null;
+  return supportedTlds.map((tld) => query + tld);
+}
+
 export async function GET(request: Request) {
-  const domain = new URL(request.url).searchParams.get('domain')?.trim().toLowerCase();
-  if (!domain || domain.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
-    return NextResponse.json({ error: 'Enter a valid domain name.' }, { status: 400 });
-  }
+  const query = normalizeQuery(new URL(request.url).searchParams.get('domain') ?? '');
+  const candidates = domainCandidates(query);
+  if (!candidates) return NextResponse.json({ error: 'Enter a valid name, such as yourbusiness, or a supported domain such as yourbusiness.com.' }, { status: 400 });
 
-  const result = await lookupDomainAvailability(domain);
-  if (result.status === 'indeterminate') {
-    return NextResponse.json({
-      error: result.message,
-      code: 'LOOKUP_INDETERMINATE',
-      domain,
-      source: result.source,
-    }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-  }
+  try {
+    const admin = createAdminSupabaseClient();
+    const { data: products, error } = await admin.from('billing_products')
+      .select('id,name,price,currency,metadata')
+      .eq('product_type', 'domain')
+      .eq('billing_mode', 'one_time')
+      .eq('active', true);
+    if (error) throw error;
 
-  return NextResponse.json({
-    domain,
-    available: result.status === 'available',
-    status: result.status,
-    source: result.source,
-  }, { headers: { 'Cache-Control': 'no-store' } });
+    const productByTld = new Map((products ?? []).map((product) => [
+      String((product.metadata as Record<string, unknown> | null)?.tld ?? ''),
+      product,
+    ]));
+    const results = await Promise.all(candidates.map(async (domain) => {
+      const tld = supportedTlds.find((suffix) => domain.endsWith(suffix)) as SupportedTld | undefined;
+      const product = tld ? productByTld.get(tld) : undefined;
+      if (!product) return { domain, tld: tld ?? null, status: 'pricing_unavailable', available: null, price: null, currency: 'NGN', productId: null, message: 'Pricing is not currently configured for this extension.' };
+      const lookup = await lookupDomainAvailability(domain);
+      return {
+        domain,
+        tld,
+        status: lookup.status,
+        available: lookup.status === 'indeterminate' ? null : lookup.status === 'available',
+        price: Number(product.price),
+        currency: product.currency,
+        productId: product.id,
+        message: lookup.status === 'indeterminate' ? lookup.message : null,
+      };
+    }));
+
+    return NextResponse.json({ query, results }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    console.error('Domain search failed', error);
+    return NextResponse.json({ error: 'We could not load domain options right now. Please try again.' }, { status: 500 });
+  }
 }
