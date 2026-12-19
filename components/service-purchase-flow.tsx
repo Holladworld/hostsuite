@@ -10,9 +10,10 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/lib/supabase-client';
 import { toast } from 'sonner';
+import { calculateCheckoutFee, type CheckoutFeeRule } from '@/lib/billing/checkout-fee';
 
 type Product = { id: string; name: string; description: string | null; product_type: string; billing_mode: string; currency: string; price: number; interval?: string | null };
-type CheckoutFee = { percentageFee: number; fixedFee: number; feeCap: number | null };
+
 type ServiceType = 'hosting' | 'domain' | 'email' | 'website';
 type ManagementMode = 'self' | 'hostsuite' | 'help';
 type Props = { service: ServiceType; managementMode?: ManagementMode; initialPlanId?: string; initialDomain?: string };
@@ -35,7 +36,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [catalogMessage, setCatalogMessage] = useState('');
-  const [checkoutFeeRule, setCheckoutFeeRule] = useState<CheckoutFee | null>(null);
+  const [checkoutFeeRule, setCheckoutFeeRule] = useState<CheckoutFeeRule | null>(null);
   const [selected, setSelected] = useState<Product | null>(null);
   const [domain, setDomain] = useState(initialDomain);
   const [domainMode, setDomainMode] = useState<'existing' | 'new'>('existing');
@@ -165,8 +166,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
 
   const managementLabel = managementMode === 'hostsuite' ? 'HostSuite will manage this for you' : managementMode === 'help' ? 'HostSuite will guide you through the setup' : 'You will manage this yourself';
   const subtotal = selected ? Number(selected.price) : 0;
-  const calculatedFee = checkoutFeeRule ? Math.round((subtotal * checkoutFeeRule.percentageFee / 100 + checkoutFeeRule.fixedFee) * 100) / 100 : 0;
-  const checkoutFeeAmount = checkoutFeeRule?.feeCap !== null && checkoutFeeRule?.feeCap !== undefined ? Math.min(calculatedFee, checkoutFeeRule.feeCap) : calculatedFee;
+  const checkoutFeeAmount = calculateCheckoutFee(subtotal, checkoutFeeRule);
   const payableTotal = subtotal + checkoutFeeAmount;
   const formatAmount = (amount: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: selected?.currency ?? 'NGN', maximumFractionDigits: 2 }).format(amount);
   const contactInput = (key: keyof DomainContactState, placeholder: string) => <Input value={contact[key]} onChange={(e) => setContact((current) => ({ ...current, [key]: e.target.value }))} placeholder={placeholder} />;
