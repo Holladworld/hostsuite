@@ -9,19 +9,20 @@ import { Card,CardContent,CardHeader,CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 
 type Operation='register'|'renew'|'transfer';
-type OperationPrice={id:string|null;termYears:number;supplierCost:number|null;markupPct:number;retailPrice:number|null;quoteStatus:string;verifiedAt:string|null;liveSupplierCost:number|null;quoteMessage:string|null};
+type OperationPrice={id:string|null;termYears:number;supplierCost:number|null;markupPct:number;retailPrice:number|null;quoteStatus:string;verifiedAt:string|null;liveSupplierCost:number|null;quoteMessage:string|null;configuredTerms?:Array<{termYears:number;supplierCost:number;markupPct:number;retailPrice:number;quoteStatus:string;verifiedAt:string|null}>};
 type Product={id:string;name:string;slug:string;tld:string;active:boolean;currency:string;retailPrice:number;operations:Record<Operation,OperationPrice>};
 type Draft={termYears:string;supplierCost:string;markupPct:string};
 type HistoryItem={id:string;product_id:string;supplier_cost:number|null;retail_price:number;starts_at:string;ends_at:string|null;active:boolean;notes:string|null;metadata:Record<string,unknown>};
 const operationLabels:Record<Operation,string>={register:'Registration',renew:'Renewal',transfer:'Transfer'};
 const money=(n:number|null)=>n===null?'Not configured':'₦'+Math.round(n).toLocaleString('en-NG');
-const retail=(cost:number,markup:number)=>Math.round(cost*(1+markup/100)/100)*100;
+const retail=(cost:number,markup:number)=>Math.ceil(cost*(1+markup/100)/100)*100;
 
 export function DomainPricingPanel(){
  const [products,setProducts]=useState<Product[]>([]);
  const [history,setHistory]=useState<HistoryItem[]>([]);
  const [drafts,setDrafts]=useState<Record<string,Draft>>({});
  const [loading,setLoading]=useState(true);const [saving,setSaving]=useState<string|null>(null);
+ const [newTld,setNewTld]=useState('');const [newMarkup,setNewMarkup]=useState('');const [adding,setAdding]=useState(false);
  const load=useCallback(async()=>{
   setLoading(true);
   try{
@@ -39,6 +40,20 @@ export function DomainPricingPanel(){
   finally{setLoading(false);}
  },[]);
  useEffect(()=>{void load()},[load]);
+ async function addExtension(){
+  const markup=Number(newMarkup);
+  if(!newMarkup.trim()||!Number.isFinite(markup)||markup<0||markup>500){toast.error('Enter a markup from 0% to 500%.');return;}
+  setAdding(true);
+  try{
+   const response=await fetch('/api/admin/billing/domain-pricing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tld:newTld,markupPct:markup})});
+   const result=await response.json() as {error?:string;tld?:string;retailPrice?:number};
+   if(!response.ok)throw new Error(result.error||'Unable to add this extension.');
+   toast.success(`${result.tld} added at ${money(result.retailPrice??0)} registration.`);
+   setNewTld('');
+   await load();
+  }catch(error){toast.error(error instanceof Error?error.message:'Unable to add this extension.');}
+  finally{setAdding(false);}
+ }
  async function save(product:Product,operation:Operation){
   const key=product.id+':'+operation;const draft=drafts[key];
   const cost=Number(draft?.supplierCost);const markup=Number(draft?.markupPct);const term=Number(draft?.termYears);
@@ -66,17 +81,18 @@ export function DomainPricingPanel(){
     <div className="mt-4 space-y-4">
      {(['register','renew','transfer'] as Operation[]).map(operation=>{
       const item=product.operations[operation];const key=product.id+':'+operation;const draft=drafts[key]??{termYears:'1',supplierCost:'',markupPct:'0'};
+      const selectedTerm=item.configuredTerms?.find(row=>row.termYears===Number(draft.termYears));
       const cost=Number(draft.supplierCost);const markup=Number(draft.markupPct);const estimate=cost>0&&Number.isFinite(markup)?retail(cost,markup):null;
       return <div key={operation} className="rounded-lg bg-muted/20 p-3">
        <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{operationLabels[operation]}</p><span className="flex items-center gap-1.5 text-xs text-muted-foreground">{item.liveSupplierCost!==null?<><CheckCircle2 className="h-3.5 w-3.5 text-success"/>Live quote returned</>:<><AlertCircle className="h-3.5 w-3.5 text-warning"/>Live quote unavailable</>}</span></div>
        {item.quoteMessage&&<p className="mt-1 text-xs text-muted-foreground">{item.quoteMessage}</p>}
        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div><Label>Term (years)</Label><Input className="mt-1" type="number" min="1" max="10" step="1" value={draft.termYears} onChange={e=>setDrafts(old=>({...old,[key]:{...draft,termYears:e.target.value}}))}/></div>
+        <div><Label>Term (years)</Label><Input className="mt-1" type="number" min="1" max="10" step="1" value={draft.termYears} onChange={e=>{const term=Number(e.target.value);const saved=item.configuredTerms?.find(row=>row.termYears===term);setDrafts(old=>({...old,[key]:{termYears:e.target.value,supplierCost:saved?String(saved.supplierCost):term===1&&item.liveSupplierCost!==null?String(item.liveSupplierCost):'',markupPct:saved?String(saved.markupPct):'0'}}));}}/></div>
         <div><Label>Supplier cost (₦)</Label><Input className="mt-1" type="number" min="1" value={draft.supplierCost} onChange={e=>setDrafts(old=>({...old,[key]:{...draft,supplierCost:e.target.value}}))}/></div>
         <div><Label>Markup (%)</Label><Input className="mt-1" type="number" min="0" max="500" step="0.1" value={draft.markupPct} onChange={e=>setDrafts(old=>({...old,[key]:{...draft,markupPct:e.target.value}}))}/></div>
         <div><Label>Calculated retail</Label><div className="mt-1 flex h-10 items-center rounded-md border bg-background px-3 font-semibold">{money(estimate)}</div></div>
        </div>
-       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Saved: {money(item.retailPrice)} · Supplier cost: {money(item.supplierCost)} · {item.quoteStatus.replaceAll('_',' ')}</p><Button size="sm" disabled={saving!==null} onClick={()=>void save(product,operation)}>{saving===key?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Save className="mr-2 h-4 w-4"/>}Save {operationLabels[operation].toLowerCase()}</Button></div>
+       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Saved for {draft.termYears} year(s): {money(selectedTerm?.retailPrice??null)} · Supplier cost: {money(selectedTerm?.supplierCost??null)} · {selectedTerm?.quoteStatus?.replaceAll('_',' ')??'not configured'}</p><Button size="sm" disabled={saving!==null} onClick={()=>void save(product,operation)}>{saving===key?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Save className="mr-2 h-4 w-4"/>}Save {operationLabels[operation].toLowerCase()}</Button></div>
       </div>;
      })}
     </div>
@@ -85,7 +101,7 @@ export function DomainPricingPanel(){
    <div className="border-t pt-4"><h3 className="flex items-center gap-2 font-semibold"><History className="h-4 w-4"/>Recent price changes</h3>
     {history.length===0?<p className="mt-2 text-sm text-muted-foreground">No versioned domain price changes yet.</p>:<div className="mt-3 space-y-2">{history.slice(0,12).map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-medium">{String(item.metadata.domain_operation??'Domain')} · {String(item.metadata.term_years??1)} year(s)</p><p className="text-xs text-muted-foreground">{new Date(item.starts_at).toLocaleString()} · {item.active?'Current':'Previous'}</p></div><div className="text-right"><p className="font-semibold">{money(Number(item.retail_price))}</p><p className="text-xs text-muted-foreground">Supplier {money(item.supplier_cost===null?null:Number(item.supplier_cost))}</p></div></div>)}</div>}
    </div>
-   <p className="text-xs text-muted-foreground">Only the one-year registration price currently updates the domain search and registration checkout. Renewal and transfer prices are being recorded separately; their customer checkout paths must be enabled only after those provider workflows are verified.</p>
+   <p className="text-xs text-muted-foreground">Only the one-year registration price currently updates domain search and registration checkout. Renewal and transfer prices are being recorded separately; their customer checkout paths must be enabled only after those provider workflows are verified.</p>
   </CardContent>
  </Card>;
 }

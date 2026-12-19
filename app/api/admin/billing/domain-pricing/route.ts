@@ -15,7 +15,13 @@ const updateSchema = z.object({
   markupPct: z.number().min(0).max(500),
 }).strict();
 
-const retailPrice = (cost: number, markup: number) => Math.round(cost * (1 + markup / 100) / 100) * 100;
+const retailPrice = (cost: number, markup: number) => Math.ceil(cost * (1 + markup / 100) / 100) * 100;
+const normalizeTld = (value: string): string | null => {
+  const tld=value.trim().toLowerCase().replace(/^\.+/,'');
+  return /^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(tld) ? `.${tld}` : null;
+};
+
+const createSchema = z.object({ tld: z.string().trim().min(2).max(63), markupPct: z.number().min(0).max(500) }).strict();
 
 export async function GET() {
   if (!(await verifyAdmin())) return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
@@ -50,6 +56,14 @@ export async function GET() {
           verifiedAt: row?.verified_at ?? null,
           liveSupplierCost: quotes.find((q) => q.operation === operation)?.liveSupplierCost ?? null,
           quoteMessage: quotes.find((q) => q.operation === operation)?.quoteMessage ?? null,
+          configuredTerms: saved.filter((item) => item.operation === operation).map((item) => ({
+            termYears: item.term_years,
+            supplierCost: Number(item.supplier_cost),
+            markupPct: Number(item.markup_pct),
+            retailPrice: Number(item.retail_price),
+            quoteStatus: item.quote_status,
+            verifiedAt: item.verified_at,
+          })),
         }];
       }));
       return { id:product.id,name:product.name,slug:product.slug,tld,active:product.active,currency:product.currency,retailPrice:Number(product.price),operations:mapped };
@@ -64,6 +78,50 @@ export async function GET() {
   } catch (error) {
     console.error('Admin domain operation pricing lookup failed',error);
     return NextResponse.json({ error:'Unable to load domain operation pricing.' },{status:500});
+  }
+}
+
+export async function POST(request: Request) {
+  if (!(await verifyAdmin())) return NextResponse.json({ error:'Admin only.' },{status:403});
+  const parsed=createSchema.safeParse(await request.json().catch(()=>null));
+  if(!parsed.success) return NextResponse.json({error:'Enter a valid extension and markup.'},{status:400});
+  const tld=normalizeTld(parsed.data.tld);
+  if(!tld) return NextResponse.json({error:'Enter an extension such as .com, .online or .co.uk.'},{status:400});
+  try {
+    const admin=createAdminSupabaseClient();
+    const {data:existing,error:existingError}=await admin.from('billing_products').select('id').eq('product_type','domain').contains('metadata',{tld}).maybeSingle();
+    if(existingError) throw existingError;
+    if(existing) return NextResponse.json({error:`A HostSuite product for ${tld} already exists.`},{status:409});
+
+    const quote=await getWhoGoHostDomainPricing(`hostsuite-pricing-test${tld}`,'register');
+    if(!quote.ok) return NextResponse.json({error:`WhoGoHost could not verify a registration price for ${tld}: ${quote.message}`},{status:409});
+    const cost=quote.data.amount;
+    const price=retailPrice(cost,parsed.data.markupPct);
+    const label=tld.toUpperCase();
+    const slug=`domain-${tld.replace(/^\./,'').replace(/\./g,'-')}-registration-1y`;
+    const {data:product,error:insertError}=await admin.from('billing_products').insert({
+      name:`${label} Domain Registration`,slug,description:`One-year ${label} domain registration.`,
+      product_type:'domain',billing_mode:'one_time',currency:'NGN',price,interval:null,active:false,
+      metadata:{provider:'whogohost',tld,term_years:1,supplier_cost:cost,markup_pct:parsed.data.markupPct,pricing_source:'live_verified'}
+    }).select('id').single();
+    if(insertError) {
+      if(insertError.code==='23505') return NextResponse.json({error:`A HostSuite product for ${tld} already exists.`},{status:409});
+      throw insertError;
+    }
+    const {error:priceError}=await admin.rpc('admin_upsert_domain_operation_price',{
+      p_product_id:product.id,p_operation:'register',p_term_years:1,p_supplier_cost:cost,
+      p_markup_pct:parsed.data.markupPct,p_retail_price:price,p_quote_status:'live_verified',p_verified_at:new Date().toISOString()
+    });
+    if(priceError) {
+      await admin.from('billing_products').delete().eq('id',product.id).eq('active',false);
+      throw priceError;
+    }
+    const {error:activateError}=await admin.from('billing_products').update({active:true}).eq('id',product.id);
+    if(activateError) throw activateError;
+    return NextResponse.json({success:true,productId:product.id,tld,supplierCost:cost,markupPct:parsed.data.markupPct,retailPrice:price});
+  } catch(error) {
+    console.error('Admin domain catalogue product creation failed',error);
+    return NextResponse.json({error:'Unable to add this extension to the HostSuite catalogue.'},{status:500});
   }
 }
 
