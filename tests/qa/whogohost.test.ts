@@ -38,7 +38,7 @@ describe('WhoGoHost domain registration safety', () => {
     }));
 
     const result = await whogohostProvider.registerDomain(input);
-    expect(result).toEqual({ ok: true, data: { externalId: 'example.com' } });
+    expect(result).toEqual({ ok: true, data: { externalId: 'example.com', expiresAt: '2027-12-13T00:00:00.000Z' } });
     expect(calls).toHaveLength(2);
     expect(calls[1]).toContain('/domains/example.com/sync');
   });
