@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getCheckoutProviderBlock, getProductProviderName, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
+import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
 import { getPaymentProvider } from '@/lib/payments/providers';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 
@@ -40,46 +40,44 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const products = data ?? [];
-    const provider = getPaymentProvider();
-    const now = new Date().toISOString();
-    const { data: feeRule, error: feeError } = await admin.from('billing_payment_fee_rules')
-      .select('percentage_fee,fixed_fee,fee_cap,pass_to_customer')
-      .eq('provider', provider.name)
-      .eq('currency', 'NGN')
-      .eq('active', true)
-      .lte('starts_at', now)
-      .or(`ends_at.is.null,ends_at.gt.${now}`)
-      .order('starts_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (feeError) throw feeError;
-    const checkoutFee = {
-      percentageFee: feeRule?.pass_to_customer ? Number(feeRule.percentage_fee) : 0,
-      fixedFee: feeRule?.pass_to_customer ? Number(feeRule.fixed_fee) : 0,
-      feeCap: feeRule?.pass_to_customer && feeRule.fee_cap !== null ? Number(feeRule.fee_cap) : null,
-    };
-    const checks = await Promise.all(products.map(async (product) => {
+
+    // Catalogue visibility must not depend on live supplier probes or payment
+    // configuration. WHM package verification is repeated at checkout, before
+    // an order or payment is created. This keeps the public plans page fast and
+    // prevents a slow/unreachable WHM API from hiding valid catalogue products.
+    const checks = products.map((product) => {
       const providerName = getProductProviderName(parsed.data, product.metadata);
       const providerBlock = getCheckoutProviderBlock(parsed.data, providerName);
-      if (providerBlock) return { available: false, message: providerBlock };
-      if (parsed.data === 'domain' && (providerName === 'whogohost' || providerName === 'go54')) {
-        const metadata = product.metadata && typeof product.metadata === 'object'
-          ? product.metadata as Record<string, unknown>
-          : {};
-        const tld = typeof metadata.tld === 'string' ? metadata.tld.trim() : '';
-        if (!tld) return { available: false, message: 'This domain extension has no verified registrar pricing configuration yet.' };
-        const quote = await getWhoGoHostDomainPricing(`hostsuite-readiness-test${tld.startsWith('.') ? tld : `.${tld}`}`, 'register');
-        if (!quote.ok) return { available: false, message: 'The registrar could not confirm this extension for registration right now. Your price is still shown, but checkout is temporarily unavailable.' };
-      }
-      if (parsed.data === 'hosting' && !(await verifyHostingProductPlan(providerName, product.metadata))) {
-        return { available: false, message: 'This hosting package has not yet been verified against the connected provider account.' };
-      }
-      return { available: true, message: null };
-    }));
-    const firstBlocked = checks.find((check) => !check.available);
+      return { available: !providerBlock, message: providerBlock };
+    });
 
-    // Keep catalogue visibility separate from fulfilment readiness. A configured
-    // product and its price remain visible even when its supplier cannot fulfil it.
+    // The fee is display metadata only here; the authoritative amount is
+    // calculated by the checkout RPC. A fee-rule lookup/configuration problem
+    // must not make the public catalogue unavailable.
+    let checkoutFee = { percentageFee: 0, fixedFee: 0, feeCap: null as number | null };
+    try {
+      const provider = getPaymentProvider();
+      const { data: feeRule, error: feeError } = await admin.from('billing_payment_fee_rules')
+        .select('percentage_fee,fixed_fee,fee_cap,pass_to_customer')
+        .eq('provider', provider.name)
+        .eq('currency', 'NGN')
+        .eq('active', true)
+        .lte('starts_at', new Date().toISOString())
+        .or(`ends_at.is.null,ends_at.gt.${new Date().toISOString()}`)
+        .order('starts_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (feeError) throw feeError;
+      checkoutFee = {
+        percentageFee: feeRule?.pass_to_customer ? Number(feeRule.percentage_fee) : 0,
+        fixedFee: feeRule?.pass_to_customer ? Number(feeRule.fixed_fee) : 0,
+        feeCap: feeRule?.pass_to_customer && feeRule.fee_cap !== null ? Number(feeRule.fee_cap) : null,
+      };
+    } catch (feeError) {
+      console.error('Public catalogue fee preview unavailable; checkout will calculate the authoritative fee:', feeError);
+    }
+
+    const firstBlocked = checks.find((check) => !check.available);
     return NextResponse.json({
       products: products.map(({ metadata, ...product }, index) => ({
         ...product,
