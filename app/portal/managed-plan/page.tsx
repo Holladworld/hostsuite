@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/supabase-client';
 import { formatNaira } from '@/lib/format';
 
-type Plan = { id: string; name: string; interval: 'monthly' | 'quarterly' | 'yearly'; pricingStage: 'launch' | 'standard'; amount: number; currency: string; provider: 'paystack' | 'flutterwave' };
+type Plan = { id: string; name: string; interval: 'monthly' | 'quarterly' | 'yearly'; pricingStage: 'launch' | 'standard'; amount: number; checkoutFeeAmount: number; checkoutFeeRatePct: number; totalAmount: number; currency: string; provider: 'paystack' | 'flutterwave' };
 
 export default function ManagedPlanCheckoutPage() {
   return <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><Loader2 className="h-7 w-7 animate-spin" /></div>}><ManagedPlanCheckout /></Suspense>;
@@ -88,14 +88,14 @@ function ManagedPlanCheckout() {
       {plan && <section className="mt-8 rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div><p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#5D2A86]">Selected plan</p><h2 className="mt-2 font-display text-3xl">{plan.name}</h2><p className="mt-1 text-sm text-[#555555]">{autoRenew ? `Recurring every ${period} managed care` : `One ${period} of managed care`}</p></div>
-          <div className="text-right"><p className="font-mono-data text-3xl font-semibold">{formatNaira(plan.amount)}</p><p className="mt-1 text-xs text-[#666666]">per {period}</p></div>
+          <div className="text-right"><p className="font-mono-data text-3xl font-semibold">{formatNaira(plan.totalAmount)}</p><p className="mt-1 text-xs text-[#666666]">total per {period}</p><p className="mt-2 text-xs text-[#666666]">Plan {formatNaira(plan.amount)} + checkout fee ({plan.checkoutFeeRatePct}%) {formatNaira(plan.checkoutFeeAmount)}</p></div>
         </div>
         <div className="my-7 border-t border-[#E5E5E5]" />
         <div className="flex items-start gap-3 text-sm leading-6 text-[#555555]"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#5D2A86]" /><p>Payment is processed securely by {session ? 'HostSuite’s configured payment provider' : 'the payment provider'}. The amount is calculated on the server from HostSuite’s active plan price.</p></div>
 
         {plan.pricingStage === 'standard' && <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-[#E5E5E5] bg-[#F7F7F7] p-4">
           <input type="checkbox" checked={autoRenew} onChange={(event) => { setAutoRenew(event.target.checked); setRecurringConsent(false); setIdempotencyKey(crypto.randomUUID()); }} className="mt-1 h-4 w-4 accent-[#5D2A86]" />
-          <span><span className="block text-sm font-semibold text-[#000000]">Keep my managed-care plan renewing automatically</span><span className="mt-1 block text-xs leading-5 text-[#555555]">Optional. If enabled, you will be charged {formatNaira(plan.amount)} every {period} until you cancel. You can switch this off at any time; cancellation will stop the next charge while your already-paid service period remains active.</span></span>
+          <span><span className="block text-sm font-semibold text-[#000000]">Keep my managed-care plan renewing automatically</span><span className="mt-1 block text-xs leading-5 text-[#555555]">Optional. If enabled, you will be charged {formatNaira(plan.totalAmount)} every {period} until you cancel. You can switch this off at any time; cancellation will stop the next charge while your already-paid service period remains active.</span></span>
         </label>}
 
         {autoRenew && <p className="mt-3 text-xs leading-5 text-[#555555]">{plan.provider === 'flutterwave' ? 'Flutterwave recurring subscriptions require a card payment method.' : 'Paystack recurring subscriptions support cards and eligible Nigerian direct-debit authorizations.'}</p>}
