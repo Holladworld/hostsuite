@@ -4,7 +4,7 @@ import { lookupDomainAvailability } from '@/lib/domains/rdap';
 
 export const dynamic = 'force-dynamic';
 
-const supportedTlds = ['.com', '.ng', '.com.ng'] as const;
+const supportedTlds = ['.com.ng', '.com', '.ng'] as const;
 type SupportedTld = typeof supportedTlds[number];
 
 function normalizeQuery(value: string): string {
