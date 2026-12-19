@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTruehostPackageDetails } from '@/lib/providers/truehost-whm';
+import { parseTruehostPackageDetails } from '../../lib/providers/truehost-whm';
 
 describe('Truehost WHM package details', () => {
   it('parses package quotas and treats cPanel zero limits as unlimited', () => {
