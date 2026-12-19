@@ -173,12 +173,12 @@ BEGIN
     RAISE EXCEPTION 'INVALID_CHECKOUT_TOTAL';
   END IF;
 
-  SELECT percentage_fee,fixed_fee,fee_cap,pass_to_customer
+  SELECT rule.percentage_fee,rule.fixed_fee,rule.fee_cap,rule.pass_to_customer
   INTO fee_pct,fee_fixed,fee_cap,fee_pass
-  FROM public.billing_payment_fee_rules
-  WHERE provider=p_provider AND currency='NGN' AND active=true
-    AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now())
-  ORDER BY starts_at DESC,created_at DESC
+  FROM public.billing_payment_fee_rules AS rule
+  WHERE rule.provider=p_provider AND rule.currency='NGN' AND rule.active=true
+    AND rule.starts_at<=now() AND (rule.ends_at IS NULL OR rule.ends_at>now())
+  ORDER BY rule.starts_at DESC,rule.created_at DESC
   LIMIT 1;
 
   IF COALESCE(fee_pass,false) THEN
