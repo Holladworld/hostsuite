@@ -63,6 +63,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
     }
 
+    const { data: registrationPrices, error: registrationPriceError } = await admin.from('billing_domain_operation_prices')
+      .select('product_id,supplier_cost,retail_price,quote_status')
+      .eq('operation','register').eq('term_years',1).eq('active',true);
+    if (registrationPriceError) throw registrationPriceError;
+    const registrationPriceByProduct = new Map((registrationPrices ?? []).map((row) => [row.product_id, row]));
+
     // Fetch registrar quotes for every discovered extension, not only extensions
     // already present in the checkout catalogue. Keep concurrency bounded to
     // avoid flooding the reseller API when searching a bare name.
@@ -97,6 +103,9 @@ export async function GET(request: Request) {
       const liveRetail = liveQuote?.ok
         ? Math.ceil((liveQuote.data.amount * (1 + markupPct / 100)) / 100) * 100
         : null;
+      const savedRegistration = product ? registrationPriceByProduct.get(product.id) : null;
+      const savedSupplierCost = savedRegistration ? Number(savedRegistration.supplier_cost) : Number(metadata.supplier_cost ?? 0);
+      const supplierCostMatches = liveQuote?.ok && savedSupplierCost > 0 && Math.abs(liveQuote.data.amount - savedSupplierCost) < 0.01;
       const displayedPrice = product ? Number(product.price) : liveRetail;
       return {
         domain,
@@ -107,12 +116,14 @@ export async function GET(request: Request) {
         price: displayedPrice,
         currency: product?.currency ?? 'NGN',
         productId: product?.id ?? null,
-        checkoutAvailable: Boolean(product && liveQuote?.ok),
+        checkoutAvailable: Boolean(product && supplierCostMatches),
         priceEstimated: !product && liveRetail !== null,
         priceMessage: !product && liveRetail !== null ? 'Indicative price from the live registrar quote. Checkout is not enabled for this extension yet.' : null,
         checkoutMessage: product && !liveQuote?.ok
           ? 'The registrar has not confirmed this extension for registration right now.'
-          : null,
+          : product && !supplierCostMatches
+            ? 'The registrar price has changed or the supplier cost has not been verified. Please check back shortly.'
+            : null,
         pricingSource: !product ? (liveRetail !== null ? 'whogohost_live_quote_estimate' : 'unconfigured') : liveRetail !== null && liveRetail === Number(product.price)
           ? 'whogohost_live_quote'
           : 'catalogue_price',
