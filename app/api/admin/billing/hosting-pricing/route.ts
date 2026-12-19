@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 const schema = z.object({
   productId: z.string().uuid(),
   supplierCost: z.number().min(0).max(100000000),
+  monthlyPrice: z.number().min(0).max(100000000),
   markupPct: z.number().min(0).max(500),
   description: z.string().trim().min(10).max(1500),
   packageRef: z.string().trim().min(1).max(128),
@@ -80,7 +81,7 @@ export async function PATCH(request: Request) {
     }
     const metadata={...((product.metadata??{}) as Record<string,unknown>),
       hostingProvider:'truehost',providerPlans:{truehost:parsed.data.packageRef},
-      supplier_cost:parsed.data.supplierCost,markup_pct:parsed.data.markupPct,
+      supplier_cost:parsed.data.supplierCost,markup_pct:parsed.data.markupPct,monthly_price:parsed.data.monthlyPrice,
       resources:parsed.data.resources,pricing_source:'admin_managed_supplier_cost',
       pricing_updated_at:new Date().toISOString(),
     };
