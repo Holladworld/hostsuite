@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { ManagedPlanPricingStagePanel } from '@/components/admin/managed-plan-pricing-stage-panel';
+import { HostingPricingPanel } from '@/components/admin/hosting-pricing-panel';
 
 export function AdminContentPanel() {
   const { settings, loading, saveSetting } = useAdminSettings();
@@ -123,6 +124,8 @@ export function AdminContentPanel() {
           </Button>
         </div>
       </div>
+
+      <HostingPricingPanel />
 
       <ManagedPlanPricingStagePanel />
 
