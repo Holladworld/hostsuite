@@ -66,16 +66,19 @@ export async function GET(request: Request) {
       }
       return { available: true, message: null };
     }));
-    const available = products.filter((_, index) => checks[index].available);
     const firstBlocked = checks.find((check) => !check.available);
-    const availabilityMessage = available.length > 0 || !firstBlocked ? null : firstBlocked.message;
 
+    // Keep catalogue visibility separate from fulfilment readiness. A configured
+    // product and its price remain visible even when its supplier cannot fulfil it.
     return NextResponse.json({
-      products: available.map(({ metadata, ...product }) => ({
+      products: products.map(({ metadata, ...product }, index) => ({
         ...product,
+        checkoutAvailable: checks[index].available,
+        checkoutMessage: checks[index].message,
         ...(parsed.data === 'hosting' ? { resources: getResourceLimits(metadata) } : {}),
       })),
-      availabilityMessage,
+      availabilityMessage: products.length === 0 ? 'No active products are configured in the HostSuite billing catalogue.' : null,
+      checkoutAvailabilityMessage: firstBlocked?.message ?? null,
       checkoutFee,
     }, {
       headers: { 'Cache-Control': 'no-store' },
