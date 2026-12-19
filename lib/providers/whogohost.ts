@@ -85,6 +85,19 @@ function resultExternalId(data: unknown, fallback: string): string {
   if (value.data && typeof value.data === 'object') return resultExternalId(value.data, fallback);
   return fallback;
 }
+function expiryDateFrom(value: JsonRecord): string | undefined {
+  const candidates = [
+    value.expirydate,value.expiry_date,value.expiryDate,value.expires_at,value.expiresAt,
+    value.expiration_date,value.expirationDate,value.nextduedate,value.next_due_date,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string' && typeof candidate !== 'number') continue;
+    const parsed = new Date(candidate);
+    if (Number.isFinite(parsed.getTime())) return parsed.toISOString();
+  }
+  return undefined;
+}
+
 function booleanValue(value: unknown): boolean | null {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;
@@ -135,7 +148,8 @@ export const whogohostProvider: HostingProvider = {
     const syncState = nestedData(sync.data);
     const active = booleanValue(syncState.active ?? syncState.status);
     if (active !== true) throw new Error('WhoGoHost accepted the registration request but has not confirmed the domain as active. Manual reconciliation is required before retrying.');
-    return { ok: true, data: { externalId: resultExternalId(result.data, input.domain) } };
+    const expiresAt = expiryDateFrom(syncState);
+    return { ok: true, data: { externalId: resultExternalId(result.data, input.domain), ...(expiresAt ? { expiresAt } : {}) } };
   },
 
   async renewDomain(domain, regperiod) {
