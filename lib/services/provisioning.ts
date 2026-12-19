@@ -14,11 +14,22 @@ type ServiceInstance = {
   provider: string | null;
   configuration: Record<string, unknown> | null;
   provider_resource_id: string | null;
+  paid_at: string | null;
 };
 
 type ProvisionOutcome =
-  | { ok: true; status: 'active'; providerResourceId?: string; controlPanelUrl?: string; webmailUrl?: string }
+  | { ok: true; status: 'active'; providerResourceId?: string; controlPanelUrl?: string; webmailUrl?: string; expiresAt?: string; renewalDueAt?: string }
   | { ok: false; status: 'provisioning_failed'; code: string; message: string };
+
+function addMonthsUtc(start: Date, months: number): Date {
+  const result = new Date(start);
+  const day = result.getUTCDate();
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
+  result.setUTCDate(Math.min(day, lastDay));
+  return result;
+}
 
 function failure(result: ProviderResult<unknown>): ProvisionOutcome {
   if (result.ok) throw new Error('Expected provider failure result.');
@@ -101,12 +112,13 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     // change between checkout and registration.
     const result = await provider.registerDomain({ domain, regperiod: 1, nameservers: [ns1, ns2], contacts: { registrant: contact, admin: contact, tech: contact, billing: contact } });
     if (!result.ok) return failure(result);
-    return { ok: true, status: 'active', providerResourceId: result.data.externalId };
+    return { ok: true, status: 'active', providerResourceId: result.data.externalId, ...(result.data.expiresAt ? { expiresAt: result.data.expiresAt, renewalDueAt: result.data.expiresAt } : {}) };
   }
 
   if (instance.service_type === 'hosting') {
     const domain = stringConfig(config, 'domain');
-    const planRef = productPlanRef(product?.metadata, provider.name);
+    const productMetadata = product?.metadata && typeof product.metadata === 'object' && !Array.isArray(product.metadata) ? product.metadata as Record<string, unknown> : {};
+    const planRef = productPlanRef(productMetadata, provider.name);
     if (!domain || !planRef) return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Hosting requires a domain and a provider plan configured in the HostSuite product catalog.' };
 
     const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(instance.user_id);
@@ -114,7 +126,12 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     const result = await provider.provisionHosting({ customerId: instance.user_id, domain, planRef, email: authUser.user?.email ?? undefined });
     if (!result.ok) return failure(result);
     // Control-panel sessions are short-lived. Generate them on demand from the authenticated portal, never persist them in service records.
-    return { ok: true, status: 'active', providerResourceId: result.data.externalId };
+    const termMonths = Number(productMetadata.term_months ?? 0);
+    const paidAt = instance.paid_at ? new Date(instance.paid_at) : new Date();
+    const renewalDueAt = Number.isInteger(termMonths) && termMonths > 0 && termMonths <= 120
+      ? addMonthsUtc(paidAt, termMonths).toISOString()
+      : undefined;
+    return { ok: true, status: 'active', providerResourceId: result.data.externalId, ...(renewalDueAt ? { renewalDueAt } : {}) };
   }
 
   if (instance.service_type === 'email') {
@@ -142,7 +159,7 @@ export async function provisionServiceInstance(serviceInstanceId: string): Promi
   const admin = createAdminSupabaseClient();
   const { data: instance, error: fetchError } = await admin
     .from('service_instances')
-    .select('id,user_id,order_id,order_item_id,product_id,service_type,service_name,status,provider,configuration,provider_resource_id')
+    .select('id,user_id,order_id,order_item_id,product_id,service_type,service_name,status,provider,configuration,provider_resource_id,paid_at')
     .eq('id', serviceInstanceId)
     .maybeSingle();
   if (fetchError) throw fetchError;
@@ -222,6 +239,10 @@ export async function provisionServiceInstance(serviceInstanceId: string): Promi
         provider_status: 'active',
         last_error: null,
         provisioned_at: now,
+        expires_at: outcome.expiresAt ?? null,
+        renewal_due_at: outcome.renewalDueAt ?? outcome.expiresAt ?? null,
+        auto_renew: false,
+        renewal_status: (outcome.renewalDueAt ?? outcome.expiresAt) ? 'scheduled' : 'not_scheduled',
       })
       .eq('id', serviceInstanceId);
     if (instanceUpdateError) {
