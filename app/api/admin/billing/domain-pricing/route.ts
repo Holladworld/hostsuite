@@ -112,7 +112,7 @@ export async function POST(request: Request) {
 
     const registrationCost=quotes[0].quote.ok?quotes[0].quote.data.amount:0;
     const registrationRetail=retailPrice(registrationCost,parsed.data.markupPct);
-    let productId=existing?.id;
+    let productId: string;
     if(!existing) {
       const label=tld.toUpperCase();
       const slug=`domain-${tld.replace(/^\./,'').replace(/\./g,'-')}-registration-1y`;
@@ -127,6 +127,7 @@ export async function POST(request: Request) {
       }
       productId=product.id;
     } else {
+      productId=existing.id;
       const {error:disableError}=await admin.from('billing_products').update({active:false}).eq('id',existing.id);
       if(disableError) throw disableError;
     }
