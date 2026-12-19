@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 type SearchOption = {
   domain: string;
   tld: string | null;
-  status: 'available' | 'unavailable' | 'indeterminate' | 'pricing_unavailable';
+  status: 'available' | 'registered' | 'indeterminate' | 'pricing_unavailable';
   available: boolean | null;
   price: number | null;
   currency: string;
@@ -68,7 +68,7 @@ export function DomainSearch() {
                   <p className="break-all font-semibold">{item.domain}</p>
                   <p className="mt-1 flex items-center gap-1.5 text-sm text-[#6B6071]">
                     {item.status === 'available' ? <><CheckCircle2 className="h-4 w-4 text-emerald-600" />Available</> :
-                     item.status === 'unavailable' ? <><XCircle className="h-4 w-4 text-amber-700" />Not available</> :
+                     item.status === 'registered' ? <><XCircle className="h-4 w-4 text-amber-700" />Not available</> :
                      <><CircleHelp className="h-4 w-4 text-[#6B6071]" />{item.status === 'pricing_unavailable' ? 'Price unavailable' : 'Availability not confirmed'}</>}
                   </p>
                   {item.message && <p className="mt-1 text-xs text-[#6B6071]">{item.message}</p>}
