@@ -74,8 +74,11 @@ export async function GET(request: Request) {
     }
 
     const results = await Promise.all(candidates.map(async (domain) => {
-      const tld = supportedTlds.find((suffix) => domain.endsWith(suffix));
-      const product = tld ? productByTld.get(tld) : undefined;
+      const tld = [...supportedTlds, ...COMMON_RDAP_TLDS]
+        .sort((a, b) => b.length - a.length)
+        .find((suffix) => domain.endsWith(suffix))
+        ?? `.${domain.split('.').pop()}`;
+      const product = productByTld.get(tld);
       const [lookup, liveQuote] = await Promise.all([
         lookupDomainAvailability(domain),
         product ? getWhoGoHostDomainPricing(domain, 'register') : Promise.resolve(null),
