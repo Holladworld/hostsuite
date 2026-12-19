@@ -26,10 +26,8 @@ function validLabel(value: string): boolean {
 const COMMON_RDAP_TLDS = [
   '.com', '.net', '.org', '.biz', '.info', '.co', '.io', '.ai', '.app', '.dev',
   '.me', '.tv', '.xyz', '.online', '.site', '.store', '.tech', '.africa',
-  '.uk', '.co.uk', '.org.uk', '.me.uk', '.ca', '.us', '.de', '.fr', '.es',
-  '.it', '.nl', '.eu', '.in', '.au', '.com.au', '.co.za', '.za', '.gh',
-  '.com.gh', '.ke', '.co.ke', '.com.ke', '.jp', '.cn', '.sg', '.com.sg',
-  '.br', '.com.br', '.mx', '.com.mx', '.ae', '.sa', '.ng', '.com.ng',
+  '.uk', '.co.uk', '.org.uk', '.ca', '.us', '.de', '.fr', '.in',
+  '.com.au', '.co.za', '.com.ng', '.ng',
 ];
 
 /** Exact domains are checked through RDAP independently of catalogue pricing. */
