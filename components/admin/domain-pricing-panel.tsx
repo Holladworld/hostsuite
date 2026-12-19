@@ -1,100 +1,91 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, Save, Loader2, CircleAlert, CheckCircle2 } from 'lucide-react';
+import { useCallback,useEffect,useState } from 'react';
+import { RefreshCw,Save,Loader2,AlertCircle,CheckCircle2,History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card,CardContent,CardHeader,CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 
-type DomainPrice = {
-  id: string; name: string; slug: string; active: boolean; retailPrice: number;
-  supplierCost: number; markupPct: number; tld: string;
-  liveSupplierCost: number | null; quoteStatus: 'live' | 'unavailable'; quoteMessage: string | null;
-};
+type Operation='register'|'renew'|'transfer';
+type OperationPrice={id:string|null;termYears:number;supplierCost:number|null;markupPct:number;retailPrice:number|null;quoteStatus:string;verifiedAt:string|null;liveSupplierCost:number|null;quoteMessage:string|null};
+type Product={id:string;name:string;slug:string;tld:string;active:boolean;currency:string;retailPrice:number;operations:Record<Operation,OperationPrice>};
+type Draft={termYears:string;supplierCost:string;markupPct:string};
+type HistoryItem={id:string;product_id:string;supplier_cost:number|null;retail_price:number;starts_at:string;ends_at:string|null;active:boolean;notes:string|null;metadata:Record<string,unknown>};
+const operationLabels:Record<Operation,string>={register:'Registration',renew:'Renewal',transfer:'Transfer'};
+const money=(n:number|null)=>n===null?'Not configured':'₦'+Math.round(n).toLocaleString('en-NG');
+const retail=(cost:number,markup:number)=>Math.round(cost*(1+markup/100)/100)*100;
 
-const money = (value: number) => `₦${Math.round(value).toLocaleString('en-NG')}`;
-const retail = (cost: number, markup: number) => Math.round((cost * (1 + markup / 100)) / 100) * 100;
-
-export function DomainPricingPanel() {
-  const [products, setProducts] = useState<DomainPrice[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, { supplierCost: string; markupPct: string }>>({});
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await fetch('/api/admin/billing/domain-pricing', { cache: 'no-store' });
-      const result = await response.json() as { products?: DomainPrice[]; error?: string };
-      if (!response.ok) throw new Error(result.error || 'Unable to load domain prices.');
-      setProducts(result.products ?? []);
-      setDrafts(Object.fromEntries((result.products ?? []).map((p) => [p.id, {
-        supplierCost: String(p.liveSupplierCost ?? p.supplierCost),
-        markupPct: String(p.markupPct),
-      }])));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to load domain prices.');
-    } finally { setLoading(false); }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
-
-  async function save(product: DomainPrice) {
-    const draft = drafts[product.id];
-    const supplierCost = Number(draft?.supplierCost);
-    const markupPct = Number(draft?.markupPct);
-    if (!Number.isFinite(supplierCost) || supplierCost <= 0 || !Number.isFinite(markupPct) || markupPct < 0 || markupPct > 500) {
-      toast.error('Enter a valid supplier cost and markup between 0% and 500%.');
-      return;
-    }
-    setSaving(product.id);
-    try {
-      const response = await fetch('/api/admin/billing/domain-pricing', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId: product.id, supplierCost, markupPct }),
-      });
-      const result = await response.json() as { error?: string; retailPrice?: number };
-      if (!response.ok) throw new Error(result.error || 'Unable to save pricing.');
-      toast.success(`Pricing saved. New retail price: ${money(result.retailPrice ?? 0)}`);
-      await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to save pricing.');
-    } finally { setSaving(null); }
-  }
-
-  if (loading) return <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
-
-  return <Card className="mt-6">
-    <CardHeader className="flex flex-row items-center justify-between gap-3">
-      <div><CardTitle>Domain supplier pricing &amp; margins</CardTitle><p className="mt-1 text-sm text-muted-foreground">Set a separate markup for every extension. Live supplier quotes are prefilled when the provider API responds.</p></div>
-      <Button variant="outline" size="sm" onClick={() => void load()}><RefreshCw className="mr-2 h-4 w-4" /> Refresh</Button>
-    </CardHeader>
-    <CardContent className="space-y-4">
-      {products.map((product) => {
-        const draft = drafts[product.id] ?? { supplierCost: String(product.supplierCost), markupPct: String(product.markupPct) };
-        const cost = Number(draft.supplierCost);
-        const markup = Number(draft.markupPct);
-        const estimate = Number.isFinite(cost) && Number.isFinite(markup) ? retail(cost, markup) : 0;
-        return <div key={product.id} className="rounded-xl border p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><p className="font-semibold">{product.name}</p><p className="text-xs text-muted-foreground">{product.tld} · {product.active ? 'Active' : 'Inactive'}</p></div>
-            <div className="flex items-center gap-1.5 text-xs">{product.quoteStatus === 'live' ? <><CheckCircle2 className="h-4 w-4 text-success" /> Live supplier quote</> : <><CircleAlert className="h-4 w-4 text-warning" /> Saved supplier cost</>}</div>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div><Label>Supplier cost (₦)</Label><Input className="mt-1" type="number" min="1" value={draft.supplierCost} onChange={(e) => setDrafts((old) => ({ ...old, [product.id]: { ...draft, supplierCost: e.target.value } }))} /></div>
-            <div><Label>Markup (%)</Label><Input className="mt-1" type="number" min="0" max="500" step="0.1" value={draft.markupPct} onChange={(e) => setDrafts((old) => ({ ...old, [product.id]: { ...draft, markupPct: e.target.value } }))} /></div>
-            <div><Label>Calculated retail price</Label><div className="mt-1 flex h-10 items-center rounded-md border bg-muted/40 px-3 font-semibold">{money(estimate)}</div></div>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">Current catalogue price: {money(product.retailPrice)} · Rounded to nearest ₦100</p>
-            <Button size="sm" onClick={() => void save(product)} disabled={saving !== null}>{saving === product.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Save pricing</Button>
-          </div>
-        </div>;
-      })}
-      {products.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No domain products are configured.</p>}
-      <p className="text-xs text-muted-foreground">A failed live quote never overwrites your saved supplier cost or customer price. Saving updates the catalogue price used by domain search and checkout.</p>
-    </CardContent>
-  </Card>;
+export function DomainPricingPanel(){
+ const [products,setProducts]=useState<Product[]>([]);
+ const [history,setHistory]=useState<HistoryItem[]>([]);
+ const [drafts,setDrafts]=useState<Record<string,Draft>>({});
+ const [loading,setLoading]=useState(true);const [saving,setSaving]=useState<string|null>(null);
+ const load=useCallback(async()=>{
+  setLoading(true);
+  try{
+   const response=await fetch('/api/admin/billing/domain-pricing',{cache:'no-store'});
+   const result=await response.json() as {products?:Product[];history?:HistoryItem[];error?:string};
+   if(!response.ok)throw new Error(result.error||'Unable to load domain prices.');
+   const rows=result.products??[];setProducts(rows);setHistory(result.history??[]);
+   const next:Record<string,Draft>={};
+   for(const p of rows)for(const op of ['register','renew','transfer'] as Operation[]){
+    const item=p.operations[op];const key=p.id+':'+op;
+    next[key]={termYears:String(item.termYears??1),supplierCost:String(item.liveSupplierCost??item.supplierCost??''),markupPct:String(item.markupPct??0)};
+   }
+   setDrafts(next);
+  }catch(error){toast.error(error instanceof Error?error.message:'Unable to load domain prices.');}
+  finally{setLoading(false);}
+ },[]);
+ useEffect(()=>{void load()},[load]);
+ async function save(product:Product,operation:Operation){
+  const key=product.id+':'+operation;const draft=drafts[key];
+  const cost=Number(draft?.supplierCost);const markup=Number(draft?.markupPct);const term=Number(draft?.termYears);
+  if(!Number.isFinite(cost)||cost<=0||!Number.isFinite(markup)||markup<0||markup>500||!Number.isInteger(term)||term<1||term>10){toast.error('Enter a supplier cost above zero, markup from 0% to 500%, and a term from 1 to 10 years.');return;}
+  setSaving(key);
+  try{
+   const response=await fetch('/api/admin/billing/domain-pricing',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({productId:product.id,operation,termYears:term,supplierCost:cost,markupPct:markup})});
+   const result=await response.json() as {error?:string;retailPrice?:number};
+   if(!response.ok)throw new Error(result.error||'Unable to save pricing.');
+   toast.success(operationLabels[operation]+' price saved at '+money(result.retailPrice??0));
+   await load();
+  }catch(error){toast.error(error instanceof Error?error.message:'Unable to save pricing.');}
+  finally{setSaving(null);}
+ }
+ if(loading)return <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin"/></div>;
+ return <Card className="mt-6">
+  <CardHeader className="flex flex-row items-center justify-between gap-3">
+   <div><CardTitle>Domain operation pricing &amp; history</CardTitle><p className="mt-1 text-sm text-muted-foreground">Registration, renewal and transfer have independent supplier costs, markups and customer prices. Each saved change creates a price-history record.</p></div>
+   <Button size="sm" variant="outline" onClick={()=>void load()}><RefreshCw className="mr-2 h-4 w-4"/>Refresh</Button>
+  </CardHeader>
+  <CardContent className="space-y-5">
+   <div className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground">Live quotes are checked separately for each operation. A quote that fails or is ambiguous is never treated as a supplier cost. Confirm supplier costs before saving.</div>
+   {products.map(product=><section key={product.id} className="rounded-xl border p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{product.name}</h3><p className="text-xs text-muted-foreground">{product.tld} · {product.active?'Active':'Inactive'} · Current registration catalogue price {money(product.retailPrice)}</p></div></div>
+    <div className="mt-4 space-y-4">
+     {(['register','renew','transfer'] as Operation[]).map(operation=>{
+      const item=product.operations[operation];const key=product.id+':'+operation;const draft=drafts[key]??{termYears:'1',supplierCost:'',markupPct:'0'};
+      const cost=Number(draft.supplierCost);const markup=Number(draft.markupPct);const estimate=cost>0&&Number.isFinite(markup)?retail(cost,markup):null;
+      return <div key={operation} className="rounded-lg bg-muted/20 p-3">
+       <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{operationLabels[operation]}</p><span className="flex items-center gap-1.5 text-xs text-muted-foreground">{item.liveSupplierCost!==null?<><CheckCircle2 className="h-3.5 w-3.5 text-success"/>Live quote returned</>:<><AlertCircle className="h-3.5 w-3.5 text-warning"/>Live quote unavailable</>}</span></div>
+       {item.quoteMessage&&<p className="mt-1 text-xs text-muted-foreground">{item.quoteMessage}</p>}
+       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div><Label>Term (years)</Label><Input className="mt-1" type="number" min="1" max="10" step="1" value={draft.termYears} onChange={e=>setDrafts(old=>({...old,[key]:{...draft,termYears:e.target.value}}))}/></div>
+        <div><Label>Supplier cost (₦)</Label><Input className="mt-1" type="number" min="1" value={draft.supplierCost} onChange={e=>setDrafts(old=>({...old,[key]:{...draft,supplierCost:e.target.value}}))}/></div>
+        <div><Label>Markup (%)</Label><Input className="mt-1" type="number" min="0" max="500" step="0.1" value={draft.markupPct} onChange={e=>setDrafts(old=>({...old,[key]:{...draft,markupPct:e.target.value}}))}/></div>
+        <div><Label>Calculated retail</Label><div className="mt-1 flex h-10 items-center rounded-md border bg-background px-3 font-semibold">{money(estimate)}</div></div>
+       </div>
+       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Saved: {money(item.retailPrice)} · Supplier cost: {money(item.supplierCost)} · {item.quoteStatus.replaceAll('_',' ')}</p><Button size="sm" disabled={saving!==null} onClick={()=>void save(product,operation)}>{saving===key?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Save className="mr-2 h-4 w-4"/>}Save {operationLabels[operation].toLowerCase()}</Button></div>
+      </div>;
+     })}
+    </div>
+   </section>)}
+   {products.length===0&&<p className="py-6 text-center text-sm text-muted-foreground">No domain products are configured.</p>}
+   <div className="border-t pt-4"><h3 className="flex items-center gap-2 font-semibold"><History className="h-4 w-4"/>Recent price changes</h3>
+    {history.length===0?<p className="mt-2 text-sm text-muted-foreground">No versioned domain price changes yet.</p>:<div className="mt-3 space-y-2">{history.slice(0,12).map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-medium">{String(item.metadata.domain_operation??'Domain')} · {String(item.metadata.term_years??1)} year(s)</p><p className="text-xs text-muted-foreground">{new Date(item.starts_at).toLocaleString()} · {item.active?'Current':'Previous'}</p></div><div className="text-right"><p className="font-semibold">{money(Number(item.retail_price))}</p><p className="text-xs text-muted-foreground">Supplier {money(item.supplier_cost===null?null:Number(item.supplier_cost))}</p></div></div>)}</div>}
+   </div>
+   <p className="text-xs text-muted-foreground">Only the one-year registration price currently updates the domain search and registration checkout. Renewal and transfer prices are being recorded separately; their customer checkout paths must be enabled only after those provider workflows are verified.</p>
+  </CardContent>
+ </Card>;
 }
