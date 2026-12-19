@@ -9,7 +9,7 @@ import { Card,CardContent,CardHeader,CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 
 type Operation='register'|'renew'|'transfer';
-type OperationPrice={id:string|null;termYears:number;supplierCost:number|null;markupPct:number;retailPrice:number|null;quoteStatus:string;verifiedAt:string|null;liveSupplierCost:number|null;quoteMessage:string|null};
+type OperationPrice={id:string|null;termYears:number;supplierCost:number|null;markupPct:number;retailPrice:number|null;quoteStatus:string;verifiedAt:string|null;liveSupplierCost:number|null;quoteMessage:string|null;configuredTerms?:Array<{termYears:number;supplierCost:number;markupPct:number;retailPrice:number;quoteStatus:string;verifiedAt:string|null}>};
 type Product={id:string;name:string;slug:string;tld:string;active:boolean;currency:string;retailPrice:number;operations:Record<Operation,OperationPrice>};
 type Draft={termYears:string;supplierCost:string;markupPct:string};
 type HistoryItem={id:string;product_id:string;supplier_cost:number|null;retail_price:number;starts_at:string;ends_at:string|null;active:boolean;notes:string|null;metadata:Record<string,unknown>};
@@ -81,17 +81,18 @@ export function DomainPricingPanel(){
     <div className="mt-4 space-y-4">
      {(['register','renew','transfer'] as Operation[]).map(operation=>{
       const item=product.operations[operation];const key=product.id+':'+operation;const draft=drafts[key]??{termYears:'1',supplierCost:'',markupPct:'0'};
+      const selectedTerm=item.configuredTerms?.find(row=>row.termYears===Number(draft.termYears));
       const cost=Number(draft.supplierCost);const markup=Number(draft.markupPct);const estimate=cost>0&&Number.isFinite(markup)?retail(cost,markup):null;
       return <div key={operation} className="rounded-lg bg-muted/20 p-3">
        <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{operationLabels[operation]}</p><span className="flex items-center gap-1.5 text-xs text-muted-foreground">{item.liveSupplierCost!==null?<><CheckCircle2 className="h-3.5 w-3.5 text-success"/>Live quote returned</>:<><AlertCircle className="h-3.5 w-3.5 text-warning"/>Live quote unavailable</>}</span></div>
        {item.quoteMessage&&<p className="mt-1 text-xs text-muted-foreground">{item.quoteMessage}</p>}
        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div><Label>Term (years)</Label><Input className="mt-1" type="number" min="1" max="10" step="1" value={draft.termYears} onChange={e=>setDrafts(old=>({...old,[key]:{...draft,termYears:e.target.value}}))}/></div>
+        <div><Label>Term (years)</Label><Input className="mt-1" type="number" min="1" max="10" step="1" value={draft.termYears} onChange={e=>{const term=Number(e.target.value);const saved=item.configuredTerms?.find(row=>row.termYears===term);setDrafts(old=>({...old,[key]:{termYears:e.target.value,supplierCost:saved?String(saved.supplierCost):term===1&&item.liveSupplierCost!==null?String(item.liveSupplierCost):'',markupPct:saved?String(saved.markupPct):'0'}}));}}/></div>
         <div><Label>Supplier cost (₦)</Label><Input className="mt-1" type="number" min="1" value={draft.supplierCost} onChange={e=>setDrafts(old=>({...old,[key]:{...draft,supplierCost:e.target.value}}))}/></div>
         <div><Label>Markup (%)</Label><Input className="mt-1" type="number" min="0" max="500" step="0.1" value={draft.markupPct} onChange={e=>setDrafts(old=>({...old,[key]:{...draft,markupPct:e.target.value}}))}/></div>
         <div><Label>Calculated retail</Label><div className="mt-1 flex h-10 items-center rounded-md border bg-background px-3 font-semibold">{money(estimate)}</div></div>
        </div>
-       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Saved: {money(item.retailPrice)} · Supplier cost: {money(item.supplierCost)} · {item.quoteStatus.replaceAll('_',' ')}</p><Button size="sm" disabled={saving!==null} onClick={()=>void save(product,operation)}>{saving===key?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Save className="mr-2 h-4 w-4"/>}Save {operationLabels[operation].toLowerCase()}</Button></div>
+       <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Saved for {draft.termYears} year(s): {money(selectedTerm?.retailPrice??null)} · Supplier cost: {money(selectedTerm?.supplierCost??null)} · {selectedTerm?.quoteStatus?.replaceAll('_',' ')??'not configured'}</p><Button size="sm" disabled={saving!==null} onClick={()=>void save(product,operation)}>{saving===key?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Save className="mr-2 h-4 w-4"/>}Save {operationLabels[operation].toLowerCase()}</Button></div>
       </div>;
      })}
     </div>
