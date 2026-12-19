@@ -106,19 +106,32 @@ export async function GET(request: Request) {
       const savedRegistration = product ? registrationPriceByProduct.get(product.id) : null;
       const savedSupplierCost = savedRegistration ? Number(savedRegistration.supplier_cost) : Number(metadata.supplier_cost ?? 0);
       const supplierCostMatches = liveQuote?.ok && savedSupplierCost > 0 && Math.abs(liveQuote.data.amount - savedSupplierCost) < 0.01;
-      const displayedPrice = product ? Number(product.price) : liveRetail;
+      // A domain is shown as available only when RDAP says it is free,
+      // WhoGoHost returns a live registration quote, and that supplier cost
+      // matches the verified supplier-cost basis in our active catalogue.
+      // RDAP-only and unconfigured extensions must never be labelled available.
+      const priceVerified = Boolean(product && supplierCostMatches);
+      const confirmedAvailable = lookup.status === 'available' && priceVerified;
+      const displayedPrice = product ? Number(product.price) : null;
+      const verificationMessage = lookup.status === 'available' && !priceVerified
+        ? !liveQuote?.ok
+          ? 'WhoGoHost could not confirm a live registration price. Availability is not confirmed for checkout.'
+          : !product
+            ? 'This extension is not configured in the HostSuite catalogue yet. Availability is not confirmed for checkout.'
+            : 'WhoGoHost pricing does not match the verified catalogue supplier cost. Availability is temporarily withheld until pricing is refreshed.'
+        : lookup.message;
       return {
         domain,
         tld,
-        status: lookup.status,
-        available: lookup.status === 'available' ? true : lookup.status === 'registered' ? false : null,
+        status: confirmedAvailable ? 'available' : lookup.status === 'registered' ? 'registered' : 'indeterminate',
+        available: confirmedAvailable ? true : lookup.status === 'registered' ? false : null,
         isExactMatch,
         price: displayedPrice,
         currency: product?.currency ?? 'NGN',
         productId: product?.id ?? null,
-        checkoutAvailable: Boolean(product && supplierCostMatches),
-        priceEstimated: !product && liveRetail !== null,
-        priceMessage: !product && liveRetail !== null ? 'Indicative price from the live registrar quote. Checkout is not enabled for this extension yet.' : null,
+        checkoutAvailable: confirmedAvailable,
+        priceEstimated: false,
+        priceMessage: verificationMessage,
         checkoutMessage: product && !liveQuote?.ok
           ? 'The registrar has not confirmed this extension for registration right now.'
           : product && !supplierCostMatches
@@ -129,7 +142,7 @@ export async function GET(request: Request) {
           : 'catalogue_price',
         supplierPrice: liveQuote?.ok ? liveQuote.data.amount : null,
         liveRetailPrice: liveRetail,
-        message: lookup.status === 'indeterminate' ? lookup.message : null,
+        message: verificationMessage,
         pricingMessage: liveQuote && !liveQuote.ok ? liveQuote.message : null,
       };
     }));
