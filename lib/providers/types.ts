@@ -57,7 +57,7 @@ export interface HostingProvider {
   readonly capabilities: readonly ProviderCapability[];
 
   searchDomain(domain: string): Promise<ProviderResult<{ available: boolean }>>;
-  registerDomain(input: DomainRegistrationInput): Promise<ProviderResult<{ externalId: string }>>;
+  registerDomain(input: DomainRegistrationInput): Promise<ProviderResult<{ externalId: string; expiresAt?: string }>>;
   renewDomain(domain: string, regperiod: number): Promise<ProviderResult<{ externalId: string }>>;
   transferDomain(input: { domain: string; eppcode: string; regperiod: number; nameservers: string[] }): Promise<ProviderResult<{ externalId: string }>>;
   getDomainNameservers(domain: string): Promise<ProviderResult<{ nameservers: string[] }>>;
