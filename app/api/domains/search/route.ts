@@ -28,6 +28,7 @@ export function domainCandidates(query: string, supportedTlds: string[]): string
   if (suffix) {
     const name = query.slice(0, -suffix.length);
     if (!validLabel(name)) return null;
+    // Check the requested extension first, then offer other configured extensions as alternatives.
     return [query, ...supportedTlds.filter((tld) => tld !== suffix).map((tld) => name + tld)];
   }
   if (query.includes('.')) return null;
@@ -71,8 +72,8 @@ export async function GET(request: Request) {
         getWhoGoHostDomainPricing(domain, 'register'),
       ]);
       const isExactMatch = domain === query;
-      // Preserve the exact requested domain and its truthful status. Only confirmed
-      // available alternatives are included in the suggestions list.
+      // Exact requests remain visible even when the registry cannot verify them;
+      // bare-name searches still show only positively confirmed available options.
 
       const metadata = (product.metadata ?? {}) as Record<string, unknown>;
       const markupPct = Number(metadata.markup_pct);
@@ -102,7 +103,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       query,
       results: results.filter((result): result is NonNullable<typeof result> =>
-        result !== null && (result.status === 'available' || (result.isExactMatch && result.status === 'registered'))),
+        result !== null && (result.status === 'available' || (result.isExactMatch && (result.status === 'registered' || result.status === 'indeterminate')))),
 
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
