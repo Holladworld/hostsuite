@@ -66,7 +66,7 @@ export function DomainSearch() {
             {results.map((item, index) => (
               <div key={item.domain}>
               {index === 0 && <p className="bg-[#F8F5FA] px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#6B5575]">{item.isExactMatch ? 'Your requested domain' : 'Available alternatives'}</p>}
-              {index === 1 && <p className="bg-[#F8F5FA] px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#6B5575]">Available alternatives</p>}
+              
               <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="break-all font-semibold">{item.domain}</p>
@@ -77,7 +77,7 @@ export function DomainSearch() {
                   {item.message && <p className="mt-1 text-xs text-[#6B6071]">{item.message}</p>}
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
-                  <p className="font-semibold tabular-nums">{item.price === null ? '—' : `₦${item.price.toLocaleString('en-NG')}`}<span className="block text-right text-xs font-normal text-[#6B6071]">/ first year</span></p>
+                  {item.status === 'available' && <p className="font-semibold tabular-nums">{item.price === null ? '—' : `₦${item.price.toLocaleString('en-NG')}`}<span className="block text-right text-xs font-normal text-[#6B6071]">/ first year</span></p>}
                   {item.available && item.productId && <Button asChild size="sm" className="bg-[#542477] text-white hover:bg-[#43205F]"><Link href={`/domains/checkout?plan=${encodeURIComponent(item.productId)}&domain=${encodeURIComponent(item.domain)}`}>Continue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>}
                 </div>
               </div>
