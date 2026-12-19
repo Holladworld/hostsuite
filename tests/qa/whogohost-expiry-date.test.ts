@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseWhoGoHostExpiryDate } from '@/lib/providers/whogohost';
+import { parseWhoGoHostExpiryDate } from '../../lib/providers/whogohost';
 
 describe('WhoGoHost expiry date parsing', () => {
   it('accepts registrar-confirmed expiry fields and normalizes them to ISO', () => {
