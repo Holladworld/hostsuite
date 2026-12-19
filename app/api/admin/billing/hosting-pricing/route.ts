@@ -50,7 +50,7 @@ export async function GET() {
         const refs = (m.providerPlans ?? {}) as Record<string, unknown>;
         return {
           id:p.id,name:p.name,slug:p.slug,description:p.description,price:Number(p.price),currency:p.currency,active:p.active,
-          supplierCost:Number(m.supplier_cost ?? 0),markupPct:Number(m.markup_pct ?? 0),
+          supplierCost:Number(m.supplier_cost ?? 0),markupPct:Number(m.markup_pct ?? 0),monthlyPrice:Number(m.monthly_price ?? 0),
           packageRef:String(refs.truehost ?? ''),resources:{
             diskGb:Number(r.diskGb ?? 0),bandwidthGb:Number(r.bandwidthGb ?? 0),
             ftpAccounts:Number(r.ftpAccounts ?? 0),emailAccounts:Number(r.emailAccounts ?? 0),
