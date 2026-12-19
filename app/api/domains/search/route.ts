@@ -50,7 +50,7 @@ export async function GET(request: Request) {
       .eq('active', true);
     if (error) throw error;
 
-    const productByTld = new Map<string, (typeof products extends (infer T)[] | null ? T : never)>();
+    const productByTld = new Map();
     for (const product of products ?? []) {
       const metadata = product.metadata as Record<string, unknown> | null;
       const tld = normalizeTld(metadata?.tld);
