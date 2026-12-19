@@ -119,7 +119,7 @@ export async function GET(request: Request) {
           : !product
             ? 'This extension is not configured in the HostSuite catalogue yet. Availability is not confirmed for checkout.'
             : 'WhoGoHost pricing does not match the verified catalogue supplier cost. Availability is temporarily withheld until pricing is refreshed.'
-        : lookup.message;
+        : lookup.status === 'indeterminate' ? lookup.message : null;
       return {
         domain,
         tld,
