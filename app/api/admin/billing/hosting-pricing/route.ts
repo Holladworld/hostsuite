@@ -72,7 +72,7 @@ export async function PATCH(request: Request) {
   try {
     const admin=createAdminSupabaseClient();
     const {data:product,error:lookupError}=await admin.from('billing_products')
-      .select('id,metadata').eq('id',parsed.data.productId).eq('product_type','hosting').single();
+      .select('id,price,metadata').eq('id',parsed.data.productId).eq('product_type','hosting').single();
     if(lookupError||!product) return NextResponse.json({error:'Hosting product not found.'},{status:404});
     const config=getTruehostWhmConfig();
     if(config) {
@@ -85,7 +85,7 @@ export async function PATCH(request: Request) {
       resources:parsed.data.resources,pricing_source:'admin_managed_supplier_cost',
       pricing_updated_at:new Date().toISOString(),
     };
-    const price=priceFor(parsed.data.supplierCost,parsed.data.markupPct);
+    const price=parsed.data.supplierCost > 0 ? priceFor(parsed.data.supplierCost,parsed.data.markupPct) : Number(product.price);
     const {error}=await admin.from('billing_products').update({
       price,description:parsed.data.description,active:parsed.data.active,metadata,updated_at:new Date().toISOString(),
     }).eq('id',product.id);
