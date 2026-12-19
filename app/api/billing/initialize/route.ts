@@ -76,6 +76,15 @@ export async function POST(request: Request) {
           if (providerName === 'whogohost' || providerName === 'go54') {
             const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
             if (!supplierQuote.ok) return NextResponse.json({ error: 'The registrar could not confirm registration pricing for this extension. No payment has been started.' }, { status: 409 });
+            const { data: savedRegistrationPrice, error: savedPriceError } = await admin.from('billing_domain_operation_prices')
+              .select('supplier_cost,quote_status')
+              .eq('product_id', productId).eq('operation','register').eq('term_years',1).eq('active',true).maybeSingle();
+            if (savedPriceError) throw savedPriceError;
+            const productMetadata = (product.metadata ?? {}) as Record<string, unknown>;
+            const savedSupplierCost = savedRegistrationPrice ? Number(savedRegistrationPrice.supplier_cost) : Number(productMetadata.supplier_cost ?? 0);
+            if (!(savedSupplierCost > 0) || Math.abs(supplierQuote.data.amount - savedSupplierCost) >= 0.01) {
+              return NextResponse.json({ error: 'The registrar registration cost has changed or is not verified against this catalogue price. No payment has been started; please try again after HostSuite refreshes the domain price.' }, { status: 409 });
+            }
           }
         }
       }
