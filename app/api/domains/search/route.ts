@@ -137,7 +137,7 @@ export async function GET(request: Request) {
       return {
         domain,
         tld,
-        status: confirmedAvailable ? 'available' : lookup.status === 'registered' ? 'registered' : 'indeterminate',
+        status: confirmedAvailable ? 'available' : lookup.status === 'registered' ? 'registered' : lookup.status === 'available' && liveQuote?.ok ? 'pricing_unavailable' : 'indeterminate',
         available: confirmedAvailable ? true : lookup.status === 'registered' ? false : null,
         isExactMatch,
         price: displayedPrice,
@@ -168,7 +168,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       query,
       results: results.filter((result): result is NonNullable<typeof result> =>
-        result !== null && (result.status === 'available' || result.isExactMatch)),
+        result !== null && (result.status === 'available' || result.status === 'pricing_unavailable' || result.isExactMatch)),
 
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
