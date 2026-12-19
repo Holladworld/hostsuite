@@ -22,7 +22,7 @@ export function DomainPricingPanel(){
  const [history,setHistory]=useState<HistoryItem[]>([]);
  const [drafts,setDrafts]=useState<Record<string,Draft>>({});
  const [loading,setLoading]=useState(true);const [saving,setSaving]=useState<string|null>(null);
- const [newTld,setNewTld]=useState('');const [newMarkup,setNewMarkup]=useState('25');const [adding,setAdding]=useState(false);
+ const [newTld,setNewTld]=useState('');const [newMarkup,setNewMarkup]=useState('');const [adding,setAdding]=useState(false);
  const load=useCallback(async()=>{
   setLoading(true);
   try{
@@ -42,7 +42,7 @@ export function DomainPricingPanel(){
  useEffect(()=>{void load()},[load]);
  async function addExtension(){
   const markup=Number(newMarkup);
-  if(!Number.isFinite(markup)||markup<0||markup>500){toast.error('Enter a markup from 0% to 500%.');return;}
+  if(!newMarkup.trim()||!Number.isFinite(markup)||markup<0||markup>500){toast.error('Enter a markup from 0% to 500%.');return;}
   setAdding(true);
   try{
    const response=await fetch('/api/admin/billing/domain-pricing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tld:newTld,markupPct:markup})});
