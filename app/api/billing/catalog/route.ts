@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getCheckoutProviderBlock, getProductProviderName, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
+import { getPaymentProvider } from '@/lib/payments/providers';
 
 const serviceSchema = z.enum(['domain', 'hosting', 'email', 'website']);
 
@@ -38,6 +39,24 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const products = data ?? [];
+    const provider = getPaymentProvider();
+    const now = new Date().toISOString();
+    const { data: feeRule, error: feeError } = await admin.from('billing_payment_fee_rules')
+      .select('percentage_fee,fixed_fee,fee_cap,pass_to_customer')
+      .eq('provider', provider.name)
+      .eq('currency', 'NGN')
+      .eq('active', true)
+      .lte('starts_at', now)
+      .or(`ends_at.is.null,ends_at.gt.${now}`)
+      .order('starts_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (feeError) throw feeError;
+    const checkoutFee = {
+      percentageFee: feeRule?.pass_to_customer ? Number(feeRule.percentage_fee) : 0,
+      fixedFee: feeRule?.pass_to_customer ? Number(feeRule.fixed_fee) : 0,
+      feeCap: feeRule?.pass_to_customer && feeRule.fee_cap !== null ? Number(feeRule.fee_cap) : null,
+    };
     const checks = await Promise.all(products.map(async (product) => {
       const providerName = getProductProviderName(parsed.data, product.metadata);
       const providerBlock = getCheckoutProviderBlock(parsed.data, providerName);
@@ -57,6 +76,7 @@ export async function GET(request: Request) {
         ...(parsed.data === 'hosting' ? { resources: getResourceLimits(metadata) } : {}),
       })),
       availabilityMessage,
+      checkoutFee,
     }, {
       headers: { 'Cache-Control': 'no-store' },
     });
