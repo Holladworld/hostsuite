@@ -76,9 +76,11 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     setSearched(true); setAvailability(null); setAvailabilityError(''); setDomain(value);
     try {
       const response = await fetch(`/api/domains/search?domain=${encodeURIComponent(value)}`, { cache: 'no-store' });
-      const result = await response.json() as { available?: boolean | null; error?: string; message?: string };
-      if (!response.ok || typeof result.available !== 'boolean') throw new Error(result.error ?? result.message ?? 'We could not verify this domain.');
-      setAvailability(result.available);
+      const result = await response.json() as { results?: Array<{ domain: string; available: boolean | null; message: string | null }>; error?: string; message?: string };
+      if (!response.ok) throw new Error(result.error ?? result.message ?? 'We could not verify this domain.');
+      const exact = result.results?.find((item) => item.domain.toLowerCase() === value);
+      if (!exact || typeof exact.available !== 'boolean') throw new Error(exact?.message ?? 'The registry could not confirm this domain. Please try again.');
+      setAvailability(exact.available);
     } catch (error) {
       setAvailabilityError(error instanceof Error ? error.message : 'We could not verify this domain.');
     }

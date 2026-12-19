@@ -279,3 +279,58 @@ export async function probeWhoGoHostAvailabilityLookup(
     errorMessage: rawError ? rawError.slice(0, 240) : null,
   };
 }
+
+
+export type WhoGoHostDomainPriceType = 'register' | 'renew' | 'transfer';
+export type WhoGoHostDomainPrice = { amount: number; currency: string; priceType: WhoGoHostDomainPriceType };
+
+/**
+ * Fetches a live reseller price from the Domains Reseller pricing API.
+ * The response is parsed conservatively: only explicit monetary fields are
+ * accepted, so IDs, periods, and unrelated numeric metadata cannot become prices.
+ */
+export async function getWhoGoHostDomainPricing(
+  domain: string,
+  priceType: WhoGoHostDomainPriceType = 'register',
+): Promise<ProviderResult<WhoGoHostDomainPrice>> {
+  const params = new URLSearchParams({ domain });
+  const result = await request<unknown>(
+    `${baseUrl()}/order/pricing/domains/${priceType}?${params.toString()}`,
+    { method: 'GET', headers: { accept: 'application/json' } },
+  );
+  if (!result.ok) return result;
+
+  const monetaryKeys = new Set(['price', 'amount', 'cost', 'total', 'subtotal', 'registerprice', 'registrationprice', 'renewprice', 'renewalprice', 'transferprice']);
+  const candidates: number[] = [];
+  const visit = (value: unknown, depth = 0) => {
+    if (depth > 6 || value === null || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach((item) => visit(item, depth + 1));
+      return;
+    }
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      const normalizedKey = key.toLowerCase().replace(/[^a-z]/g, '');
+      if (monetaryKeys.has(normalizedKey)) {
+        const parsed = typeof child === 'number' ? child
+          : typeof child === 'string' ? Number(child.replace(/[,₦\\s]/g, ''))
+          : NaN;
+        if (Number.isFinite(parsed) && parsed > 0) candidates.push(parsed);
+        else if (child && typeof child === 'object') visit(child, depth + 1);
+      } else if (child && typeof child === 'object') {
+        visit(child, depth + 1);
+      }
+    }
+  };
+  visit(result.data);
+  const unique = Array.from(new Set(candidates));
+  if (unique.length !== 1) {
+    return {
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      message: unique.length > 1
+        ? 'WhoGoHost returned an ambiguous pricing response; live pricing was not applied.'
+        : 'WhoGoHost pricing response did not contain a recognised monetary field; live pricing was not applied.',
+    };
+  }
+  return { ok: true, data: { amount: unique[0], currency: 'NGN', priceType } };
+}
