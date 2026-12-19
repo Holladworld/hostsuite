@@ -88,7 +88,7 @@ function resultExternalId(data: unknown, fallback: string): string {
 export function parseWhoGoHostExpiryDate(value: Record<string, unknown>): string | undefined {
   const candidates = [
     value.expirydate,value.expiry_date,value.expiryDate,value.expires_at,value.expiresAt,
-    value.expiration_date,value.expirationDate,value.nextduedate,value.next_due_date,
+    value.expiration_date,value.expirationDate,value.expiry_timestamp,value.expiryTimestamp,value.nextduedate,value.next_due_date,
   ];
   for (const candidate of candidates) {
     if (typeof candidate !== 'string' && typeof candidate !== 'number') continue;
