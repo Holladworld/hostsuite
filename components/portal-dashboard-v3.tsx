@@ -8,10 +8,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { supabase, useAuth } from '@/lib/supabase-client';
 
-type Instance = { id: string; service_type: string; service_name: string; status: string; configuration: Record<string, unknown> | null; provider_status: string | null };
-type ManagedAsset = { id: string; service_type: string; name: string; identifier: string; provider_name: string | null; management_mode: string; status: string };
+type Instance = { id: string; service_type: string; service_name: string; status: string; configuration: Record<string, unknown> | null; provider_status: string | null; expires_at: string | null; renewal_due_at: string | null; auto_renew: boolean };
+type ManagedAsset = { id: string; service_type: string; name: string; identifier: string; provider_name: string | null; management_mode: string; status: string; details?: Record<string, unknown> };
 
 function statusLabel(status: string) { return status.replaceAll('_', ' '); }
+function dateLabel(value?: string | null) { return value ? new Date(value).toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : null; }
 function statusTone(status: string) {
   if (status === 'active') return 'border-emerald-500/20 bg-emerald-500/5 text-emerald-700 dark:text-emerald-400';
   if (['provisioning', 'paid', 'pending_setup'].includes(status)) return 'border-amber-500/20 bg-amber-500/5 text-amber-700 dark:text-amber-400';
@@ -30,7 +31,7 @@ export function PortalDashboardV3() {
     if (!user) return;
     void (async () => {
       const [{ data, error }, assetResponse] = await Promise.all([
-        supabase.from('service_instances').select('id,service_type,service_name,status,configuration,provider_status').eq('user_id', user.id).order('created_at', { ascending: false }),
+        supabase.from('service_instances').select('id,service_type,service_name,status,configuration,provider_status,expires_at,renewal_due_at,auto_renew').eq('user_id', user.id).order('created_at', { ascending: false }),
         fetch('/api/managed-assets').catch(() => null),
       ]);
       setInstances((data as Instance[]) ?? []);
@@ -46,11 +47,13 @@ export function PortalDashboardV3() {
   if (!user) { router.replace('/portal'); return null; }
 
   const allServices = [
-    ...instances.map((item) => ({ id: item.id, type: item.service_type, name: item.service_name, status: item.status, href: `/portal/services/${item.id}`, origin: 'HostSuite' })),
-    ...assets.map((item) => ({ id: item.id, type: item.service_type, name: item.name, status: item.status, href: `/portal/managed-assets/${item.id}`, origin: item.provider_name || 'Existing service' })),
+    ...instances.map((item) => ({ id: item.id, type: item.service_type, name: item.service_name, status: item.status, href: `/portal/services/${item.id}`, origin: 'HostSuite', renewalDate: item.expires_at ?? item.renewal_due_at })),
+    ...assets.map((item) => ({ id: item.id, type: item.service_type, name: item.name, status: item.status, href: `/portal/managed-assets/${item.id}`, origin: item.provider_name || 'Existing service', renewalDate: typeof item.details?.expiresAt === 'string' ? item.details.expiresAt : typeof item.details?.renewalDueAt === 'string' ? item.details.renewalDueAt : null })),
   ];
   const activeCount = dataError ? null : instances.filter((item) => item.status === 'active').length;
   const attentionCount = dataError ? null : instances.filter((item) => ['paid', 'provisioning', 'provisioning_failed'].includes(item.status)).length + assets.filter((item) => ['attention_needed', 'disconnected'].includes(item.status)).length;
+  const today = new Date();
+  const upcomingRenewalCount = allServices.filter((item) => { if (!item.renewalDate) return false; const date = new Date(item.renewalDate); const days = (date.getTime()-today.getTime())/86400000; return Number.isFinite(days) && days <= 30; }).length;
 
   return <div className="min-h-screen bg-background">
     <header className="border-b bg-background/95 backdrop-blur">
@@ -76,10 +79,10 @@ export function PortalDashboardV3() {
         <Link href="/portal/support" className="group rounded-2xl border bg-card p-5 transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><LifeBuoy className="h-5 w-5" /></div><h2 className="mt-4 font-semibold">Ask HostSuite</h2><p className="mt-1 text-sm text-muted-foreground">Hand a technical issue to us instead of figuring it out alone.</p><span className="mt-4 inline-flex items-center text-sm font-medium text-primary">Get help <ArrowRight className="ml-1 h-4 w-4" /></span></Link>
       </section>
 
-      {!dataError && <section className="mt-8 grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Services</p><p className="mt-1 text-2xl font-bold">{allServices.length}</p></div><div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Active</p><p className="mt-1 text-2xl font-bold">{activeCount}</p></div><div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Needs attention</p><p className="mt-1 text-2xl font-bold">{attentionCount}</p></div></section>}
+      {!dataError && <section className="mt-8 grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Services</p><p className="mt-1 text-2xl font-bold">{allServices.length}</p></div><div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Active</p><p className="mt-1 text-2xl font-bold">{activeCount}</p></div><div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Needs attention</p><p className="mt-1 text-2xl font-bold">{attentionCount}</p></div><div className="rounded-2xl border bg-card p-4"><p className="text-xs text-muted-foreground">Renewals due / overdue</p><p className="mt-1 text-2xl font-bold">{upcomingRenewalCount}</p></div></section>}
 
       <section className="mt-10"><div className="flex items-end justify-between gap-4"><div><h2 className="font-display text-xl font-semibold">Your services</h2><p className="mt-1 text-sm text-muted-foreground">Purchased HostSuite services and external services you asked us to manage.</p></div><Button asChild variant="ghost" size="sm"><Link href="/portal/services">View all <ArrowRight className="ml-1 h-4 w-4" /></Link></Button></div>
-        {dataError ? <div className="mt-4 rounded-2xl border border-dashed p-8 text-center"><p className="font-medium">Your services will appear here when we reconnect.</p><p className="mt-1 text-sm text-muted-foreground">Nothing has been deleted or changed.</p></div> : allServices.length === 0 ? <div className="mt-4 rounded-2xl border border-dashed p-8"><p className="font-medium">Nothing is connected yet.</p><p className="mt-1 max-w-xl text-sm text-muted-foreground">Start with hosting, or add a domain, website, email or hosting account you already have.</p><div className="mt-4"><Button asChild><Link href="/portal/hosting">Get started <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></div></div> : <div className="mt-4 space-y-2">{allServices.slice(0, 6).map((item) => <Link key={`${item.origin}-${item.id}`} href={item.href} className="flex items-center justify-between gap-4 rounded-2xl border bg-card p-4 transition hover:border-primary/40"><div className="flex min-w-0 items-center gap-3"><div className="h-2 w-2 shrink-0 rounded-full bg-primary"/><div className="min-w-0"><p className="truncate font-medium">{item.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.origin} · {item.type.replaceAll('_', ' ')}</p></div></div><Badge variant="outline" className={statusTone(item.status)}>{statusLabel(item.status)}</Badge></Link>)}</div>}
+        {dataError ? <div className="mt-4 rounded-2xl border border-dashed p-8 text-center"><p className="font-medium">Your services will appear here when we reconnect.</p><p className="mt-1 text-sm text-muted-foreground">Nothing has been deleted or changed.</p></div> : allServices.length === 0 ? <div className="mt-4 rounded-2xl border border-dashed p-8"><p className="font-medium">Nothing is connected yet.</p><p className="mt-1 max-w-xl text-sm text-muted-foreground">Start with hosting, or add a domain, website, email or hosting account you already have.</p><div className="mt-4"><Button asChild><Link href="/portal/hosting">Get started <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></div></div> : <div className="mt-4 space-y-2">{allServices.slice(0, 6).map((item) => <Link key={`${item.origin}-${item.id}`} href={item.href} className="flex items-center justify-between gap-4 rounded-2xl border bg-card p-4 transition hover:border-primary/40"><div className="flex min-w-0 items-center gap-3"><div className="h-2 w-2 shrink-0 rounded-full bg-primary"/><div className="min-w-0"><p className="truncate font-medium">{item.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.origin} · {item.type.replaceAll('_', ' ')}{item.renewalDate ? ' · Due ' + dateLabel(item.renewalDate) : (item.type === 'domain' || item.type === 'hosting') ? ' · Renewal date pending' : ''}</p></div></div><Badge variant="outline" className={statusTone(item.status)}>{statusLabel(item.status)}</Badge></Link>)}</div>}
       </section>
     </main>
   </div>;
