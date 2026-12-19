@@ -115,10 +115,10 @@ export async function GET(request: Request) {
       const displayedPrice = priceVerified ? Number(product!.price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
         ? !liveQuote?.ok
-          ? 'WhoGoHost could not confirm a live registration price. Availability is not confirmed for checkout.'
+          ? 'We could not confirm a live registration price. This domain is not available to purchase right now.'
           : !product
-            ? 'This extension is not configured in the HostSuite catalogue yet. Availability is not confirmed for checkout.'
-            : 'WhoGoHost pricing does not match the verified catalogue supplier cost. Availability is temporarily withheld until pricing is refreshed.'
+            ? 'This extension is not currently offered for registration.'
+            : 'The registration price is being rechecked. This domain is not available to purchase right now.'
         : lookup.status === 'indeterminate' ? lookup.message : null;
       return {
         domain,
@@ -142,8 +142,8 @@ export async function GET(request: Request) {
           : 'catalogue_price',
         supplierPrice: liveQuote?.ok ? liveQuote.data.amount : null,
         liveRetailPrice: liveRetail,
-        message: verificationMessage,
-        pricingMessage: liveQuote && !liveQuote.ok ? liveQuote.message : null,
+        message: null,
+        pricingMessage: null,
       };
     }));
 
