@@ -8,7 +8,7 @@ const supportedTlds = ['.com.ng', '.com', '.ng'] as const;
 type SupportedTld = typeof supportedTlds[number];
 
 function normalizeQuery(value: string): string {
-  return value.trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').split('/')[0].split('?')[0].split('#')[0];
+  return value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].split('?')[0].split('#')[0];
 }
 
 function validLabel(value: string): boolean {
