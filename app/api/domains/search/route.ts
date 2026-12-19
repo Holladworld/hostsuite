@@ -112,7 +112,7 @@ export async function GET(request: Request) {
       // RDAP-only and unconfigured extensions must never be labelled available.
       const priceVerified = Boolean(product && supplierCostMatches);
       const confirmedAvailable = lookup.status === 'available' && priceVerified;
-      const displayedPrice = product ? Number(product.price) : null;
+      const displayedPrice = priceVerified ? Number(product!.price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
         ? !liveQuote?.ok
           ? 'WhoGoHost could not confirm a live registration price. Availability is not confirmed for checkout.'
