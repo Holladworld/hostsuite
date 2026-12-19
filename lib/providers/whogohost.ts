@@ -1,15 +1,24 @@
 import { createHmac } from 'node:crypto';
 import type { DomainRegistrationInput, HostingProvider, ProviderCapability, ProviderResult } from './types';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { unsupported } from './types';
 
-const endpoint = () => process.env.WHOGOHOST_API_BASE_URL || 'https://www.whogohost.com/host/modules/addons/DomainsReseller/api/index.php';
-const username = () => process.env.WHOGOHOST_API_EMAIL?.trim();
-const apiKey = () => process.env.WHOGOHOST_API_KEY?.trim();
-function configured(): boolean { return Boolean(username() && apiKey()); }
+function runtimeEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  try {
+    const runtime = getCloudflareContext().env as unknown as Record<string, string | undefined>;
+    for (const [key, value] of Object.entries(runtime)) if (typeof value === 'string') env[key] = value;
+  } catch { /* Local Node execution falls back to process.env. */ }
+  return env;
+}
+const endpoint = (env: NodeJS.ProcessEnv = runtimeEnvironment()) => env.WHOGOHOST_API_BASE_URL || 'https://www.whogohost.com/host/modules/addons/DomainsReseller/api/index.php';
+const username = (env: NodeJS.ProcessEnv = runtimeEnvironment()) => env.WHOGOHOST_API_EMAIL?.trim();
+const apiKey = (env: NodeJS.ProcessEnv = runtimeEnvironment()) => env.WHOGOHOST_API_KEY?.trim();
+function configured(env: NodeJS.ProcessEnv = runtimeEnvironment()): boolean { return Boolean(username(env) && apiKey(env)); }
 
-function token(): string {
-  const email = username();
-  const key = apiKey();
+function token(env: NodeJS.ProcessEnv = runtimeEnvironment()): string {
+  const email = username(env);
+  const key = apiKey(env);
   if (!email || !key) throw new Error('WhoGoHost reseller API credentials are missing.');
   const now = new Date();
   const yy = String(now.getUTCFullYear()).slice(-2);
@@ -20,20 +29,21 @@ function token(): string {
   return Buffer.from(createHmac('sha256', `${email}:${hour}`).update(key).digest('hex')).toString('base64');
 }
 
-function baseUrl(): string { return endpoint().replace(/\/$/, ''); }
+function baseUrl(env: NodeJS.ProcessEnv = runtimeEnvironment()): string { return endpoint(env).replace(/\/$/, ''); }
 function domainPath(domain: string, suffix: string): string { return `${baseUrl()}/domains/${encodeURIComponent(domain)}${suffix}`; }
 
 async function request<T>(
   path: string,
   init: RequestInit = {},
   options: { mutation?: boolean } = {},
+  env: NodeJS.ProcessEnv = runtimeEnvironment(),
 ): Promise<ProviderResult<T>> {
-  if (!configured()) return { ok: false, code: 'NOT_CONFIGURED', message: 'WhoGoHost Domain Reseller API credentials are not configured.' };
+  if (!configured(env)) return { ok: false, code: 'NOT_CONFIGURED', message: 'WhoGoHost Domain Reseller API credentials are not configured.' };
   const mutation = options.mutation ?? ['POST', 'PUT', 'PATCH', 'DELETE'].includes((init.method ?? 'GET').toUpperCase());
   try {
     const headers = new Headers(init.headers);
-    headers.set('username', username()!);
-    headers.set('token', token());
+    headers.set('username', username(env)!);
+    headers.set('token', token(env));
     const response = await fetch(path, {
       ...init,
       headers,
@@ -122,7 +132,7 @@ export const whogohostProvider: HostingProvider = {
   capabilities,
 
   async searchDomain(domain) {
-    const template = process.env.WHOGOHOST_DOMAIN_AVAILABILITY_PATH?.trim();
+    const template = runtimeEnvironment().WHOGOHOST_DOMAIN_AVAILABILITY_PATH?.trim();
     if (!template) return { ok: false, code: 'NOT_CONFIGURED', message: 'WhoGoHost availability route is not configured. Set WHOGOHOST_DOMAIN_AVAILABILITY_PATH from the reseller API documentation.' };
     const path = template.replace('{domain}', encodeURIComponent(domain));
     const result = await request<unknown>(`${baseUrl()}${path.startsWith('/') ? path : `/${path}`}`);
