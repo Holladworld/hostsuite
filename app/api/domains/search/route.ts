@@ -5,11 +5,15 @@ import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 
 export const dynamic = 'force-dynamic';
 
-const supportedTlds = ['.com.ng', '.com', '.ng'] as const;
-type SupportedTld = typeof supportedTlds[number];
-
 function normalizeQuery(value: string): string {
   return value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].split('?')[0].split('#')[0];
+}
+
+function normalizeTld(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const tld = value.trim().toLowerCase().replace(/^\.+/, '');
+  if (!/^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(tld)) return null;
+  return `.${tld}`;
 }
 
 function validLabel(value: string): boolean {
@@ -17,8 +21,9 @@ function validLabel(value: string): boolean {
     && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(value);
 }
 
-function domainCandidates(query: string): string[] | null {
-  if (query.length > 253 || !query) return null;
+/** Build suggestions only from active, priced catalogue extensions. */
+export function domainCandidates(query: string, supportedTlds: string[]): string[] | null {
+  if (query.length > 253 || !query || supportedTlds.length === 0) return null;
   const suffix = supportedTlds.find((tld) => query.endsWith(tld));
   if (suffix) {
     const name = query.slice(0, -suffix.length);
@@ -32,8 +37,9 @@ function domainCandidates(query: string): string[] | null {
 
 export async function GET(request: Request) {
   const query = normalizeQuery(new URL(request.url).searchParams.get('domain') ?? '');
-  const candidates = domainCandidates(query);
-  if (!candidates) return NextResponse.json({ error: 'Enter a valid name, such as yourbusiness, or a supported domain such as yourbusiness.com.' }, { status: 400 });
+  if (!query || query.length > 253) {
+    return NextResponse.json({ error: 'Enter a valid name, such as yourbusiness, or a supported domain such as yourbusiness.com.' }, { status: 400 });
+  }
 
   try {
     const admin = createAdminSupabaseClient();
@@ -44,18 +50,29 @@ export async function GET(request: Request) {
       .eq('active', true);
     if (error) throw error;
 
-    const productByTld = new Map((products ?? []).map((product) => [
-      String((product.metadata as Record<string, unknown> | null)?.tld ?? ''),
-      product,
-    ]));
+    const productByTld = new Map<string, (typeof products extends (infer T)[] | null ? T : never)>();
+    for (const product of products ?? []) {
+      const metadata = product.metadata as Record<string, unknown> | null;
+      const tld = normalizeTld(metadata?.tld);
+      if (tld && Number.isFinite(Number(product.price)) && Number(product.price) > 0) productByTld.set(tld, product);
+    }
+    const supportedTlds = [...productByTld.keys()].sort((a, b) => b.length - a.length);
+    const candidates = domainCandidates(query, supportedTlds);
+    if (!candidates) {
+      return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
+    }
+
     const results = await Promise.all(candidates.map(async (domain) => {
-      const tld = supportedTlds.find((suffix) => domain.endsWith(suffix)) as SupportedTld | undefined;
+      const tld = supportedTlds.find((suffix) => domain.endsWith(suffix));
       const product = tld ? productByTld.get(tld) : undefined;
-      if (!product) return { domain, tld: tld ?? null, status: 'pricing_unavailable', available: null, price: null, currency: 'NGN', productId: null, message: 'Pricing is not currently configured for this extension.' };
+      if (!product) return null;
       const [lookup, liveQuote] = await Promise.all([
         lookupDomainAvailability(domain),
         getWhoGoHostDomainPricing(domain, 'register'),
       ]);
+      // Never show taken, inconclusive, or unpriced domains as purchasable suggestions.
+      if (lookup.status !== 'available') return null;
+
       const metadata = (product.metadata ?? {}) as Record<string, unknown>;
       const markupPct = Number(metadata.markup_pct);
       const hasMarkup = Number.isFinite(markupPct) && markupPct >= 0;
@@ -65,12 +82,8 @@ export async function GET(request: Request) {
       return {
         domain,
         tld,
-        status: lookup.status,
-        available: lookup.status === 'indeterminate' ? null : lookup.status === 'available',
-        // Keep the checkout price aligned with the active catalogue until the
-        // checkout RPC can persist a per-order live quote without mutating the
-        // shared product price. Expose the live quote-derived retail for
-        // diagnostics, but never advertise a different amount than checkout.
+        status: 'available' as const,
+        available: true,
         price: Number(product.price),
         currency: product.currency,
         productId: product.id,
@@ -79,12 +92,15 @@ export async function GET(request: Request) {
           : 'catalogue_price',
         supplierPrice: liveQuote.ok ? liveQuote.data.amount : null,
         liveRetailPrice: liveRetail,
-        message: lookup.status === 'indeterminate' ? lookup.message : null,
+        message: null,
         pricingMessage: liveQuote.ok ? null : liveQuote.message,
       };
     }));
 
-    return NextResponse.json({ query, results }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({
+      query,
+      results: results.filter((result): result is NonNullable<typeof result> => result !== null),
+    }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Domain search failed', error);
     return NextResponse.json({ error: 'We could not load domain options right now. Please try again.' }, { status: 500 });
