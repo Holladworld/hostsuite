@@ -118,11 +118,35 @@ BEGIN
     RAISE EXCEPTION 'Domain operation pricing RLS or RPC permissions are incorrect';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='billing_invoices' AND column_name='payment_fee_total'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='billing_invoices' AND column_name='pricing_snapshot'
+  ) OR to_regprocedure('public.create_billing_checkout_order(uuid,text,text,text,text,jsonb)') IS NULL THEN
+    RAISE EXCEPTION 'Checkout fee invoice fields or atomic order function are missing';
+  END IF;
+
+  IF position('CHECKOUT_TOTAL_CHANGED_RESTART' IN pg_get_functiondef('public.create_billing_checkout_order(uuid,text,text,text,text,jsonb)'::regprocedure))=0 THEN
+    RAISE EXCEPTION 'Checkout idempotency does not revalidate the fee-inclusive total';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.billing_payment_fee_rules
+    WHERE provider='paystack' AND currency='NGN' AND percentage_fee=7.5 AND pass_to_customer=true AND active=true
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.billing_payment_fee_rules
+    WHERE provider='flutterwave' AND currency='NGN' AND percentage_fee=7.5 AND pass_to_customer=true AND active=true
+  ) THEN
+    RAISE EXCEPTION 'Approved 7.5 percent checkout fee rules are missing';
+  END IF;
+
   SELECT count(*) INTO migration_count
   FROM supabase_migrations.schema_migrations;
 
-  IF migration_count <> 27 THEN
-    RAISE EXCEPTION 'Expected 27 migrations after full replay; found %', migration_count;
+  IF migration_count <> 31 THEN
+    RAISE EXCEPTION 'Expected 31 migrations after full replay; found %', migration_count;
   END IF;
 
   RAISE NOTICE 'HostSuite migration assertions passed: % migrations, required billing/customer-care schema, RLS and RPC permissions verified', migration_count;
