@@ -56,6 +56,14 @@ export async function GET() {
           verifiedAt: row?.verified_at ?? null,
           liveSupplierCost: quotes.find((q) => q.operation === operation)?.liveSupplierCost ?? null,
           quoteMessage: quotes.find((q) => q.operation === operation)?.quoteMessage ?? null,
+          configuredTerms: saved.filter((item) => item.operation === operation).map((item) => ({
+            termYears: item.term_years,
+            supplierCost: Number(item.supplier_cost),
+            markupPct: Number(item.markup_pct),
+            retailPrice: Number(item.retail_price),
+            quoteStatus: item.quote_status,
+            verifiedAt: item.verified_at,
+          })),
         }];
       }));
       return { id:product.id,name:product.name,slug:product.slug,tld,active:product.active,currency:product.currency,retailPrice:Number(product.price),operations:mapped };
