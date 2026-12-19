@@ -131,6 +131,18 @@ BEGIN
     RAISE EXCEPTION 'Service expiry and renewal fields are missing';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='billing_subscriptions'
+      AND column_name='auto_renew' AND column_default LIKE '%false%'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.billing_subscriptions'::regclass
+      AND conname='billing_subscriptions_auto_renew_requires_consent'
+  ) THEN
+    RAISE EXCEPTION 'Subscription auto-renew consent guard is missing';
+  END IF;
+
   IF EXISTS (
     SELECT product_id,metadata->>'domain_operation' AS operation,
            COALESCE((metadata->>'term_years')::integer,1) AS term_years
@@ -145,8 +157,8 @@ BEGIN
   SELECT count(*) INTO migration_count
   FROM supabase_migrations.schema_migrations;
 
-  IF migration_count <> 29 THEN
-    RAISE EXCEPTION 'Expected 29 migrations after full replay; found %', migration_count;
+  IF migration_count <> 30 THEN
+    RAISE EXCEPTION 'Expected 30 migrations after full replay; found %', migration_count;
   END IF;
 
   RAISE NOTICE 'HostSuite migration assertions passed: % migrations, required billing/customer-care schema, RLS and RPC permissions verified', migration_count;
