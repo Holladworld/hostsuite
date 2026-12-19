@@ -70,8 +70,9 @@ export async function GET(request: Request) {
         lookupDomainAvailability(domain),
         getWhoGoHostDomainPricing(domain, 'register'),
       ]);
-      // Never show taken, inconclusive, or unpriced domains as purchasable suggestions.
-      if (lookup.status !== 'available') return null;
+      const isExactMatch = domain === query;
+      // Preserve the exact requested domain and its truthful status. Only confirmed
+      // available alternatives are included in the suggestions list.
 
       const metadata = (product.metadata ?? {}) as Record<string, unknown>;
       const markupPct = Number(metadata.markup_pct);
@@ -82,8 +83,9 @@ export async function GET(request: Request) {
       return {
         domain,
         tld,
-        status: 'available' as const,
-        available: true,
+        status: lookup.status,
+        available: lookup.status === 'available',
+        isExactMatch,
         price: Number(product.price),
         currency: product.currency,
         productId: product.id,
@@ -92,14 +94,16 @@ export async function GET(request: Request) {
           : 'catalogue_price',
         supplierPrice: liveQuote.ok ? liveQuote.data.amount : null,
         liveRetailPrice: liveRetail,
-        message: null,
+        message: isExactMatch && lookup.status === 'indeterminate' ? lookup.message : null,
         pricingMessage: liveQuote.ok ? null : liveQuote.message,
       };
     }));
 
     return NextResponse.json({
       query,
-      results: results.filter((result): result is NonNullable<typeof result> => result !== null),
+      results: results.filter((result): result is NonNullable<typeof result> =>
+        result !== null && (result.isExactMatch || result.status === 'available')),
+
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Domain search failed', error);
