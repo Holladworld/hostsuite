@@ -12,6 +12,7 @@ type Operation='register'|'renew'|'transfer';
 type OperationPrice={id:string|null;termYears:number;supplierCost:number|null;markupPct:number;retailPrice:number|null;quoteStatus:string;verifiedAt:string|null;liveSupplierCost:number|null;quoteMessage:string|null;configuredTerms?:Array<{termYears:number;supplierCost:number;markupPct:number;retailPrice:number;quoteStatus:string;verifiedAt:string|null}>};
 type Product={id:string;name:string;slug:string;tld:string;active:boolean;currency:string;retailPrice:number;operations:Record<Operation,OperationPrice>};
 type Draft={termYears:string;supplierCost:string;markupPct:string};
+type TldCoverage={status:'live_verified'|'unverified';count?:number;tlds:string[];message:string};
 type HistoryItem={id:string;product_id:string;supplier_cost:number|null;retail_price:number;starts_at:string;ends_at:string|null;active:boolean;notes:string|null;metadata:Record<string,unknown>};
 const operationLabels:Record<Operation,string>={register:'Registration',renew:'Renewal',transfer:'Transfer'};
 const money=(n:number|null)=>n===null?'Not configured':'₦'+Math.round(n).toLocaleString('en-NG');
@@ -20,6 +21,7 @@ const retail=(cost:number,markup:number)=>Math.ceil(cost*(1+markup/100)/100)*100
 export function DomainPricingPanel(){
  const [products,setProducts]=useState<Product[]>([]);
  const [history,setHistory]=useState<HistoryItem[]>([]);
+ const [coverage,setCoverage]=useState<TldCoverage|null>(null);
  const [drafts,setDrafts]=useState<Record<string,Draft>>({});
  const [loading,setLoading]=useState(true);const [saving,setSaving]=useState<string|null>(null);
  const [newTld,setNewTld]=useState('');const [verificationDomain,setVerificationDomain]=useState('');const [newMarkup,setNewMarkup]=useState('');const [adding,setAdding]=useState(false);
@@ -30,6 +32,9 @@ export function DomainPricingPanel(){
    const result=await response.json() as {products?:Product[];history?:HistoryItem[];error?:string};
    if(!response.ok)throw new Error(result.error||'Unable to load domain prices.');
    const rows=result.products??[];setProducts(rows);setHistory(result.history??[]);
+   const coverageResponse=await fetch('/api/admin/billing/domain-pricing/coverage',{cache:'no-store'});
+   const coverageResult=await coverageResponse.json() as TldCoverage;
+   setCoverage(coverageResult);
    const next:Record<string,Draft>={};
    for(const p of rows)for(const op of ['register','renew','transfer'] as Operation[]){
     const item=p.operations[op];const key=p.id+':'+op;
@@ -77,6 +82,7 @@ export function DomainPricingPanel(){
   </CardHeader>
   <CardContent className="space-y-5">
    <div className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground">Live quotes are checked separately for each operation. A quote that fails or is ambiguous is never treated as a supplier cost. Confirm supplier costs before saving.</div>
+   <section className="rounded-xl border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">WhoGoHost reseller TLD inventory</h3><p className="mt-1 text-xs text-muted-foreground">Loaded from the documented GET /tlds endpoint. Being listed by the supplier does not automatically enable checkout.</p></div><span className="text-xs font-medium">{coverage?.status==='live_verified'?String(coverage.count??coverage.tlds.length)+' extensions returned':'Inventory not verified'}</span></div>{coverage?.message&&<p className="mt-2 text-xs text-muted-foreground">{coverage.message}</p>}{coverage?.tlds?.length?<div className="mt-3 flex flex-wrap gap-2">{coverage.tlds.map(tld=><span key={tld} className="rounded-md border px-2 py-1 text-xs">{tld}{products.some(p=>p.tld.toLowerCase()===tld)?' · catalogue entry':''}</span>)}</div>:<p className="mt-2 text-sm text-muted-foreground">No supplier TLD list is currently available. Refresh to retry.</p>}</section>
    {products.map(product=><section key={product.id} className="rounded-xl border p-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{product.name}</h3><p className="text-xs text-muted-foreground">{product.tld} · {product.active?'Active':'Inactive'} · Current registration catalogue price {money(product.retailPrice)}</p></div></div>
     <div className="mt-4 space-y-4">
