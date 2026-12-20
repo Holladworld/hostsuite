@@ -330,39 +330,58 @@ export async function getWhoGoHostDomainPricing(
   );
   if (!result.ok) return result;
 
-  const monetaryKeys = new Set(['price', 'amount', 'cost', 'total', 'subtotal', 'registerprice', 'registrationprice', 'renewprice', 'renewalprice', 'transferprice']);
-  const candidates: number[] = [];
-  const visit = (value: unknown, depth = 0) => {
-    if (depth > 6 || value === null || typeof value !== 'object') return;
+  const normalized = (key: string) => key.toLowerCase().replace(/[^a-z]/g, '');
+  const commonPriceKeys = new Set([
+    'price', 'amount', 'cost', 'total', 'subtotal', 'fee', 'charge',
+    'registerprice', 'registrationprice', 'renewprice', 'renewalprice', 'transferprice',
+    'registeramount', 'registrationamount', 'renewamount', 'renewalamount', 'transferamount',
+  ]);
+  const operationKeys: Record<WhoGoHostDomainPriceType, Set<string>> = {
+    register: new Set(['register', 'registration', 'registerprice', 'registrationprice', 'registeramount', 'registrationamount', 'registrationfee']),
+    renew: new Set(['renew', 'renewal', 'renewprice', 'renewalprice', 'renewamount', 'renewalamount', 'renewalfee']),
+    transfer: new Set(['transfer', 'transferprice', 'transferamount', 'transferfee']),
+  };
+  const candidates: Array<{ amount: number; specific: boolean }> = [];
+  const parseAmount = (value: unknown): number | null => {
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    const cleaned = typeof value === 'string' ? value.replace(/[,₦\\s]/g, '') : value;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  };
+  const visit = (value: unknown, path: string[] = [], depth = 0) => {
+    if (depth > 8 || value === null || typeof value !== 'object') return;
     if (Array.isArray(value)) {
-      value.forEach((item) => visit(item, depth + 1));
+      value.forEach((item) => visit(item, path, depth + 1));
       return;
     }
     for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-      const normalizedKey = key.toLowerCase().replace(/[^a-z]/g, '');
-      if (monetaryKeys.has(normalizedKey)) {
-        const parsed = typeof child === 'number' ? child
-          : typeof child === 'string' ? Number(child.replace(/[,₦\\s]/g, ''))
-          : NaN;
-        if (Number.isFinite(parsed) && parsed > 0) candidates.push(parsed);
-        else if (child && typeof child === 'object') visit(child, depth + 1);
+      const keyName = normalized(key);
+      const amount = parseAmount(child);
+      if (amount !== null && commonPriceKeys.has(keyName)) {
+        const pathText = [...path, keyName].join('.');
+        const specific = operationKeys[priceType].has(keyName)
+          || pathText.split('.').some((part) => operationKeys[priceType].has(part));
+        candidates.push({ amount, specific });
       } else if (child && typeof child === 'object') {
-        visit(child, depth + 1);
+        visit(child, [...path, keyName], depth + 1);
       }
     }
   };
   visit(result.data);
-  const unique = Array.from(new Set(candidates));
-  if (unique.length !== 1) {
+  const operationSpecific = Array.from(new Set(candidates.filter((item) => item.specific).map((item) => item.amount)));
+  const generic = Array.from(new Set(candidates.map((item) => item.amount)));
+  const selected = operationSpecific.length ? operationSpecific : generic;
+  if (selected.length !== 1) {
+    const keys = Object.keys(record(result.data)).slice(0, 20);
     return {
       ok: false,
       code: 'PROVIDER_ERROR',
-      message: unique.length > 1
-        ? 'WhoGoHost returned an ambiguous pricing response; live pricing was not applied.'
-        : 'WhoGoHost pricing response did not contain a recognised monetary field; live pricing was not applied.',
+      message: selected.length > 1
+        ? `WhoGoHost returned multiple possible ${priceType} prices; live pricing was not applied. Top-level response fields: ${keys.join(', ') || 'none'}.`
+        : `WhoGoHost pricing response did not contain a recognised ${priceType} monetary field. Top-level response fields: ${keys.join(', ') || 'none'}.`,
     };
   }
-  return { ok: true, data: { amount: unique[0], currency: 'NGN', priceType } };
+  return { ok: true, data: { amount: selected[0], currency: 'NGN', priceType } };
 }
 
 
