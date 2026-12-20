@@ -44,7 +44,7 @@ export function DomainCheckoutGate({ domain, managementMode = 'self' }: { domain
     let active = true;
     void (async () => {
       try {
-        const response = await fetch(\`/api/domains/checkout-quote?domain=\${encodeURIComponent(domain)}\`, { cache: 'no-store' });
+        const response = await fetch('/api/domains/checkout-quote?domain=' + encodeURIComponent(domain), { cache: 'no-store' });
         const data = await response.json() as QuoteResponse;
         if (!response.ok) throw new Error(data.error || 'We could not verify the registrar price.');
         if (active) setResult(data);
