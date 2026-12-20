@@ -129,7 +129,6 @@ export async function GET(request: Request) {
       // matches the verified supplier-cost basis in our active catalogue.
       // RDAP-only and unconfigured extensions must never be labelled available.
       const priceVerified = Boolean(product && allOperationsVerified && supplierCostMatches);
-      const confirmedAvailable = lookup.status === 'available' && priceVerified;
       const displayedPrice = priceVerified ? Number(product!.price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
         ? !liveQuote?.ok
