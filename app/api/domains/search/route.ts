@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
-import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
+import { getWhoGoHostDomainPricing, getWhoGoHostAvailableTlds } from '@/lib/providers/whogohost';
 import { domainCandidates } from '@/lib/domains/domain-candidates';
 
 export const dynamic = 'force-dynamic';
@@ -58,7 +58,13 @@ export async function GET(request: Request) {
       if (tld && Number.isFinite(Number(product.price)) && Number(product.price) > 0) productByTld.set(tld, product);
     }
     const supportedTlds = Array.from(productByTld.keys()).sort((a, b) => b.length - a.length);
-    const candidates = domainCandidates(query, supportedTlds);
+    // The reseller's live inventory is the authoritative source for bare-name
+    // extension discovery. Fall back to configured catalogue/common RDAP TLDs
+    // when the inventory endpoint is temporarily unavailable.
+    const supplierInventory = await getWhoGoHostAvailableTlds();
+    const supplierTlds = supplierInventory.ok ? supplierInventory.data.tlds : [];
+    const discoveryTlds = Array.from(new Set([...supportedTlds, ...supplierTlds]));
+    const candidates = domainCandidates(query, discoveryTlds);
     if (!candidates) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
     }
@@ -91,7 +97,7 @@ export async function GET(request: Request) {
     await Promise.all(quoteWorkers);
 
     const results = await Promise.all(candidates.map(async (domain) => {
-      const tld = [...supportedTlds, ...COMMON_RDAP_TLDS]
+      const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
         .sort((a, b) => b.length - a.length)
         .find((suffix) => domain.endsWith(suffix))
         ?? `.${domain.split('.').pop()}`;
