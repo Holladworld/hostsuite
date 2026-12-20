@@ -33,13 +33,17 @@ export async function GET(request: Request) {
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
-    const tld = getTld(domain);
     const admin = createAdminSupabaseClient();
     const { data: products, error: productError } = await admin.from('billing_products')
       .select('id,name,description,product_type,billing_mode,currency,price,interval,metadata')
       .eq('product_type', 'domain').eq('billing_mode', 'one_time').eq('active', true);
     if (productError) throw productError;
 
+    const configuredTlds = (products ?? []).map((item) => {
+      const metadata = item.metadata as Record<string, unknown> | null;
+      return typeof metadata?.tld === 'string' ? metadata.tld.trim().toLowerCase() : '';
+    }).filter(Boolean);
+    const tld = getTld(domain, configuredTlds);
     const product = (products ?? []).find((item) => {
       const metadata = item.metadata as Record<string, unknown> | null;
       const configured = typeof metadata?.tld === 'string' ? metadata.tld.trim().toLowerCase() : '';
