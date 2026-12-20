@@ -364,3 +364,47 @@ export async function getWhoGoHostDomainPricing(
   }
   return { ok: true, data: { amount: unique[0], currency: 'NGN', priceType } };
 }
+
+
+export type WhoGoHostAvailableTlds = { tlds: string[]; rawCount: number };
+
+/**
+ * Reads the reseller's documented GET /tlds inventory endpoint.
+ * The endpoint's response model is not shown in the supplied documentation,
+ * so only explicit TLD-shaped strings/fields are accepted.
+ */
+export async function getWhoGoHostAvailableTlds(): Promise<ProviderResult<WhoGoHostAvailableTlds>> {
+  const result = await request<unknown>(`${baseUrl()}/tlds`, { method: 'GET', headers: { accept: 'application/json' } });
+  if (!result.ok) return result;
+
+  const found = new Set<string>();
+  const valid = /^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/i;
+  const add = (candidate: unknown) => {
+    if (typeof candidate !== 'string') return;
+    const normalized = candidate.trim().toLowerCase().replace(/^\.+/, '');
+    if (valid.test(normalized)) found.add(`.${normalized}`);
+  };
+  const visit = (value: unknown, depth = 0) => {
+    if (depth > 8 || value === null || value === undefined) return;
+    if (typeof value === 'string') { add(value); return; }
+    if (Array.isArray(value)) { value.forEach((item) => visit(item, depth + 1)); return; }
+    if (typeof value !== 'object') return;
+    const object = value as Record<string, unknown>;
+    for (const [key, child] of Object.entries(object)) {
+      const normalizedKey = key.trim().toLowerCase().replace(/^\.+/, '');
+      if (/^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(normalizedKey) && (typeof child === 'boolean' || typeof child === 'number')) add(normalizedKey);
+    }
+    for (const key of ['tld', 'extension', 'suffix', 'domain_extension']) add(object[key]);
+    for (const key of ['tlds', 'extensions', 'available_tlds', 'availableTlds', 'data', 'result']) {
+      if (object[key] !== undefined) visit(object[key], depth + 1);
+    }
+  };
+  visit(result.data);
+  const tlds = Array.from(found).sort((a, b) => a.localeCompare(b));
+  if (!tlds.length) return {
+    ok: false,
+    code: 'PROVIDER_ERROR',
+    message: 'WhoGoHost /tlds returned a response, but no recognised TLD list could be read. The response was not used to update catalogue coverage.',
+  };
+  return { ok: true, data: { tlds, rawCount: tlds.length } };
+}

@@ -40,15 +40,39 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const products = data ?? [];
+    let verifiedDomainProductIds = new Set<string>();
+    if (parsed.data === 'domain' && products.length) {
+      const { data: operationPrices, error: operationPriceError } = await admin.from('billing_domain_operation_prices')
+        .select('product_id,operation,supplier_cost,quote_status,verified_at')
+        .in('product_id', products.map((product) => product.id))
+        .eq('term_years', 1).eq('active', true);
+      if (operationPriceError) throw operationPriceError;
+      const byProduct = new Map<string, Map<string, { supplier_cost: number; quote_status: string; verified_at: string | null }>>();
+      for (const row of operationPrices ?? []) {
+        const operations = byProduct.get(row.product_id) ?? new Map();
+        operations.set(row.operation, row);
+        byProduct.set(row.product_id, operations);
+      }
+      verifiedDomainProductIds = new Set(products.filter((product) => {
+        const operations = byProduct.get(product.id);
+        return ['register','renew','transfer'].every((operation) => {
+          const row = operations?.get(operation);
+          return Boolean(row && row.quote_status === 'live_verified' && row.verified_at && Number(row.supplier_cost) > 0);
+        });
+      }).map((product) => product.id));
+    }
 
     // Catalogue visibility must not depend on live supplier probes or payment
-    // configuration. WHM package verification is repeated at checkout, before
-    // an order or payment is created. This keeps the public plans page fast and
-    // prevents a slow/unreachable WHM API from hiding valid catalogue products.
+    // configuration. Domain checkout additionally requires all three verified
+    // one-year supplier operation prices before a product can be selected.
     const checks = products.map((product) => {
       const providerName = getProductProviderName(parsed.data, product.metadata);
       const providerBlock = getCheckoutProviderBlock(parsed.data, providerName);
-      return { available: !providerBlock, message: providerBlock };
+      const domainPriceBlock = parsed.data === 'domain' && !verifiedDomainProductIds.has(product.id)
+        ? 'This extension is not ready for online purchase. Registration, renewal and transfer prices must all be verified with the supplier first.'
+        : null;
+      const message = providerBlock ?? domainPriceBlock;
+      return { available: !message, message };
     });
 
     // The fee is display metadata only here; the authoritative amount is

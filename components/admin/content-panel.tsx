@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { ManagedPlanPricingStagePanel } from '@/components/admin/managed-plan-pricing-stage-panel';
 import { DomainPricingPanel } from '@/components/admin/domain-pricing-panel';
 import { HostingPricingPanel } from '@/components/admin/hosting-pricing-panel';
+import { TruehostHostingSettings } from '@/components/admin/truehost-hosting-settings';
 
 export function AdminContentPanel() {
   const { settings, loading, saveSetting } = useAdminSettings();
@@ -59,10 +60,10 @@ export function AdminContentPanel() {
   return (
     <div>
       <h2 className="flex items-center gap-2 font-display text-xl font-bold text-foreground">
-        <Settings2 className="h-5 w-5 text-primary" /> Website Content &amp; Banner Editor
+        <Settings2 className="h-5 w-5 text-primary" /> Services, Pricing &amp; Website Content
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Dynamically update live homepage text. Changes appear on the public site immediately.
+        One workspace for domain registration pricing, hosting packages, managed-care pricing and public website content. All service settings are displayed below without nested menus or accordions.
       </p>
 
       {/* Hero Section */}
@@ -126,11 +127,21 @@ export function AdminContentPanel() {
         </div>
       </div>
 
-      <DomainPricingPanel />
+      <section className="mt-8 space-y-3">
+        <div className="border-b pb-3"><p className="text-xs font-semibold uppercase tracking-wider text-primary">01 · Domains</p><h3 className="mt-1 font-display text-lg font-semibold">Domain registration &amp; pricing</h3><p className="mt-1 text-sm text-muted-foreground">Supplier TLD coverage, registration, renewal, transfer, markups and recent price history.</p></div>
+        <DomainPricingPanel />
+      </section>
 
-      <HostingPricingPanel />
+      <section className="mt-10 space-y-3">
+        <div className="border-b pb-3"><p className="text-xs font-semibold uppercase tracking-wider text-primary">02 · Hosting</p><h3 className="mt-1 font-display text-lg font-semibold">Hosting provider &amp; plans</h3><p className="mt-1 text-sm text-muted-foreground">Truehost connection, WHM packages, package verification, hosting resources and customer prices.</p></div>
+        <TruehostHostingSettings />
+        <HostingPricingPanel />
+      </section>
 
-      <ManagedPlanPricingStagePanel />
+      <section className="mt-10 space-y-3">
+        <div className="border-b pb-3"><p className="text-xs font-semibold uppercase tracking-wider text-primary">03 · Managed care</p><h3 className="mt-1 font-display text-lg font-semibold">Managed-care pricing</h3><p className="mt-1 text-sm text-muted-foreground">Control which managed-care pricing stage is currently published.</p></div>
+        <ManagedPlanPricingStagePanel />
+      </section>
 
     </div>
   );
