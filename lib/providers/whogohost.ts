@@ -390,6 +390,10 @@ export async function getWhoGoHostAvailableTlds(): Promise<ProviderResult<WhoGoH
     if (Array.isArray(value)) { value.forEach((item) => visit(item, depth + 1)); return; }
     if (typeof value !== 'object') return;
     const object = value as Record<string, unknown>;
+    for (const [key, child] of Object.entries(object)) {
+      const normalizedKey = key.trim().toLowerCase().replace(/^\\.+/, '');
+      if (/^(?:[a-z0-9-]+\\.)*[a-z]{2,63}$/.test(normalizedKey) && (typeof child === 'boolean' || typeof child === 'number')) add(normalizedKey);
+    }
     for (const key of ['tld', 'extension', 'suffix', 'domain_extension']) add(object[key]);
     for (const key of ['tlds', 'extensions', 'available_tlds', 'availableTlds', 'data', 'result']) {
       if (object[key] !== undefined) visit(object[key], depth + 1);
