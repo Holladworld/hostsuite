@@ -9,9 +9,10 @@ function normalizeDomain(value: string): string {
   return value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].split('?')[0].split('#')[0];
 }
 
-function getTld(domain: string): string {
-  const labels = domain.split('.');
-  return labels.length >= 2 ? \`.\${labels.slice(-2).join('.')}\` : '';
+function getTld(domain: string, configuredTlds: string[]): string {
+  const normalized = configuredTlds.map((value) => value.startsWith('.') ? value : '.' + value)
+    .sort((a, b) => b.length - a.length);
+  return normalized.find((suffix) => domain.endsWith(suffix)) ?? '.' + domain.split('.').pop();
 }
 
 export async function GET(request: Request) {
