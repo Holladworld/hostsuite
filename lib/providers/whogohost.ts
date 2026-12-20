@@ -334,7 +334,7 @@ export async function getWhoGoHostDomainPricing(
   const commonPriceKeys = new Set([
     'price', 'amount', 'cost', 'total', 'subtotal', 'fee', 'charge',
     'registerprice', 'registrationprice', 'renewprice', 'renewalprice', 'transferprice',
-    'registeramount', 'registrationamount', 'renewamount', 'renewalamount', 'transferamount',
+    'registeramount', 'registrationamount', 'registrationfee', 'renewamount', 'renewalamount', 'renewalfee', 'transferamount', 'transferfee',
   ]);
   const operationKeys: Record<WhoGoHostDomainPriceType, Set<string>> = {
     register: new Set(['register', 'registration', 'registerprice', 'registrationprice', 'registeramount', 'registrationamount', 'registrationfee']),
@@ -344,7 +344,7 @@ export async function getWhoGoHostDomainPricing(
   const candidates: Array<{ amount: number; specific: boolean }> = [];
   const parseAmount = (value: unknown): number | null => {
     if (typeof value !== 'number' && typeof value !== 'string') return null;
-    const cleaned = typeof value === 'string' ? value.replace(/[,₦\\s]/g, '') : value;
+    const cleaned = typeof value === 'string' ? value.replace(/^NGN/i, '').replace(/[,₦\\s]/g, '') : value;
     const parsed = Number(cleaned);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   };
