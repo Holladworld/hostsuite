@@ -143,8 +143,8 @@ export async function GET(request: Request) {
       return {
         domain,
         tld,
-        status: confirmedAvailable ? 'available' : lookup.status === 'registered' ? 'registered' : lookup.status === 'available' && liveQuote?.ok ? 'pricing_unavailable' : 'indeterminate',
-        available: confirmedAvailable ? true : lookup.status === 'registered' ? false : null,
+        status: lookup.status === 'available' ? 'available' : lookup.status === 'registered' ? 'registered' : 'indeterminate',
+        available: lookup.status === 'available' ? true : lookup.status === 'registered' ? false : null,
         isExactMatch,
         price: displayedPrice,
         currency: product?.currency ?? 'NGN',
