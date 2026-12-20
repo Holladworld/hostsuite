@@ -55,7 +55,7 @@ export async function GET() {
           quoteStatus: row?.quote_status ?? (legacy ? 'legacy_saved' : 'unconfigured'),
           verifiedAt: row?.verified_at ?? null,
           liveSupplierCost: null,
-          quoteMessage: 'Live pricing is checked against a real domain entered for this extension. No synthetic test domain is used.',
+          quoteMessage: 'A live quote is not fetched while loading this list. Use the real-domain verification form below to request registration, renewal and transfer prices.',
           configuredTerms: saved.filter((item) => item.operation === operation).map((item) => ({
             termYears: item.term_years,
             supplierCost: Number(item.supplier_cost),

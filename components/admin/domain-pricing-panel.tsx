@@ -13,6 +13,7 @@ type OperationPrice={id:string|null;termYears:number;supplierCost:number|null;ma
 type Product={id:string;name:string;slug:string;tld:string;active:boolean;currency:string;retailPrice:number;operations:Record<Operation,OperationPrice>};
 type Draft={termYears:string;supplierCost:string;markupPct:string};
 type TldCoverage={status:'live_verified'|'unverified';count?:number;tlds:string[];message:string};
+type QuoteCheck={operation:string;verified:boolean;price:number|null;message:string|null};
 type HistoryItem={id:string;product_id:string;supplier_cost:number|null;retail_price:number;starts_at:string;ends_at:string|null;active:boolean;notes:string|null;metadata:Record<string,unknown>};
 const operationLabels:Record<Operation,string>={register:'Registration',renew:'Renewal',transfer:'Transfer'};
 const money=(n:number|null)=>n===null?'Not configured':'₦'+Math.round(n).toLocaleString('en-NG');
@@ -24,7 +25,7 @@ export function DomainPricingPanel(){
  const [coverage,setCoverage]=useState<TldCoverage|null>(null);
  const [drafts,setDrafts]=useState<Record<string,Draft>>({});
  const [loading,setLoading]=useState(true);const [saving,setSaving]=useState<string|null>(null);
- const [newTld,setNewTld]=useState('');const [verificationDomain,setVerificationDomain]=useState('');const [newMarkup,setNewMarkup]=useState('');const [adding,setAdding]=useState(false);
+ const [newTld,setNewTld]=useState('');const [verificationDomain,setVerificationDomain]=useState('');const [newMarkup,setNewMarkup]=useState('');const [adding,setAdding]=useState(false);const [quoteFailures,setQuoteFailures]=useState<QuoteCheck[]>([]);
  const load=useCallback(async()=>{
   setLoading(true);
   try{
@@ -52,8 +53,9 @@ export function DomainPricingPanel(){
   setAdding(true);
   try{
    const response=await fetch('/api/admin/billing/domain-pricing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tld:newTld,domain:verificationDomain,markupPct:markup})});
-   const result=await response.json() as {error?:string;tld?:string;domain?:string;quotes?:Array<{operation:string;verified:boolean;price:number|null;message:string|null}>};
-   if(!response.ok)throw new Error(result.error||'Unable to add this extension.');
+   const result=await response.json() as {error?:string;tld?:string;domain?:string;quotes?:QuoteCheck[]};
+   if(!response.ok){setQuoteFailures(result.quotes??[]);throw new Error(result.error||'Unable to add this extension.');}
+   setQuoteFailures([]);
    toast.success(`${result.tld} supplier prices verified for ${result.domain}. Registration, renewal and transfer are configured.`);
    setNewTld('');setVerificationDomain('');
    await load();
@@ -91,7 +93,7 @@ export function DomainPricingPanel(){
       const selectedTerm=item.configuredTerms?.find(row=>row.termYears===Number(draft.termYears));
       const cost=Number(draft.supplierCost);const markup=Number(draft.markupPct);const estimate=cost>0&&Number.isFinite(markup)?retail(cost,markup):null;
       return <div key={operation} className="rounded-lg bg-muted/20 p-3">
-       <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{operationLabels[operation]}</p><span className="flex items-center gap-1.5 text-xs text-muted-foreground">{item.liveSupplierCost!==null?<><CheckCircle2 className="h-3.5 w-3.5 text-success"/>Live quote returned</>:<><AlertCircle className="h-3.5 w-3.5 text-warning"/>Live quote unavailable</>}</span></div>
+       <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{operationLabels[operation]}</p><span className="flex items-center gap-1.5 text-xs text-muted-foreground">{item.liveSupplierCost!==null?<><CheckCircle2 className="h-3.5 w-3.5 text-success"/>Live quote returned</>:<><AlertCircle className="h-3.5 w-3.5 text-warning"/>Not checked in this list</>}</span></div>
        {item.quoteMessage&&<p className="mt-1 text-xs text-muted-foreground">{item.quoteMessage}</p>}
        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div><Label>Term (years)</Label><Input className="mt-1" type="number" min="1" max="10" step="1" value={draft.termYears} onChange={e=>{const term=Number(e.target.value);const saved=item.configuredTerms?.find(row=>row.termYears===term);setDrafts(old=>({...old,[key]:{termYears:e.target.value,supplierCost:saved?String(saved.supplierCost):term===1&&item.liveSupplierCost!==null?String(item.liveSupplierCost):'',markupPct:saved?String(saved.markupPct):'0'}}));}}/></div>
@@ -105,7 +107,7 @@ export function DomainPricingPanel(){
     </div>
    </section>)}
    {products.length===0&&<p className="py-6 text-center text-sm text-muted-foreground">No domain products are configured.</p>}
-   <div className="border-t pt-4"><h3 className="flex items-center gap-2 font-semibold">Verify supplier coverage / add extension</h3><p className="mt-1 text-sm text-muted-foreground">Use a real domain name you searched for or control. HostSuite checks registration, renewal and transfer separately and only activates checkout when all three quotes are verified.</p><div className="mt-3 grid gap-3 sm:grid-cols-3"><div><Label>Extension</Label><Input className="mt-1" value={newTld} onChange={e=>setNewTld(e.target.value)} placeholder=".com.ng"/></div><div><Label>Real domain for supplier quote</Label><Input className="mt-1" value={verificationDomain} onChange={e=>setVerificationDomain(e.target.value)} placeholder="yourbusiness.com.ng"/></div><div><Label>Markup (%)</Label><Input className="mt-1" type="number" min="0" max="500" value={newMarkup} onChange={e=>setNewMarkup(e.target.value)}/></div></div><Button className="mt-3" disabled={adding} onClick={()=>void addExtension()}>{adding?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<CheckCircle2 className="mr-2 h-4 w-4"/>}Verify all supplier prices</Button></div>
+   <div className="border-t pt-4"><h3 className="flex items-center gap-2 font-semibold">Verify supplier coverage / add extension</h3><p className="mt-1 text-sm text-muted-foreground">Use a real domain name you searched for or control. HostSuite checks registration, renewal and transfer separately and only activates checkout when all three quotes are verified.</p><div className="mt-3 grid gap-3 sm:grid-cols-3"><div><Label>Extension</Label><Input className="mt-1" value={newTld} onChange={e=>setNewTld(e.target.value)} placeholder=".com.ng"/></div><div><Label>Real domain for supplier quote</Label><Input className="mt-1" value={verificationDomain} onChange={e=>setVerificationDomain(e.target.value)} placeholder="yourbusiness.com.ng"/></div><div><Label>Markup (%)</Label><Input className="mt-1" type="number" min="0" max="500" value={newMarkup} onChange={e=>setNewMarkup(e.target.value)}/></div></div><Button className="mt-3" disabled={adding} onClick={()=>void addExtension()}>{adding?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<CheckCircle2 className="mr-2 h-4 w-4"/>}Verify all supplier prices</Button>{quoteFailures.length>0&&<div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3"><p className="text-sm font-semibold">Supplier quote diagnostics</p><p className="mt-1 text-xs text-muted-foreground">The provider response for each operation is shown below. No failed quote has been saved as a supplier cost.</p><div className="mt-3 space-y-2">{quoteFailures.map((item)=><div key={item.operation} className="rounded-md border bg-background p-2 text-sm"><p className="font-medium">{operationLabels[item.operation as Operation]??item.operation}: {item.verified?'Verified':'Not verified'}</p><p className="mt-1 text-xs text-muted-foreground">{item.verified&&item.price!==null?money(item.price):item.message||'The provider did not return a usable price.'}</p></div>)}</div></div>}</div>
    <div className="border-t pt-4"><h3 className="flex items-center gap-2 font-semibold"><History className="h-4 w-4"/>Recent price changes</h3>
     {history.length===0?<p className="mt-2 text-sm text-muted-foreground">No versioned domain price changes yet.</p>:<div className="mt-3 space-y-2">{history.slice(0,12).map(item=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-medium">{String(item.metadata.domain_operation??'Domain')} · {String(item.metadata.term_years??1)} year(s)</p><p className="text-xs text-muted-foreground">{new Date(item.starts_at).toLocaleString()} · {item.active?'Current':'Previous'}</p></div><div className="text-right"><p className="font-semibold">{money(Number(item.retail_price))}</p><p className="text-xs text-muted-foreground">Supplier {money(item.supplier_cost===null?null:Number(item.supplier_cost))}</p></div></div>)}</div>}
    </div>
