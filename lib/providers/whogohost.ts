@@ -378,10 +378,10 @@ export async function getWhoGoHostAvailableTlds(): Promise<ProviderResult<WhoGoH
   if (!result.ok) return result;
 
   const found = new Set<string>();
-  const valid = /^(?:[a-z0-9-]+\\.)*[a-z]{2,63}$/i;
+  const valid = /^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/i;
   const add = (candidate: unknown) => {
     if (typeof candidate !== 'string') return;
-    const normalized = candidate.trim().toLowerCase().replace(/^\\.+/, '');
+    const normalized = candidate.trim().toLowerCase().replace(/^\.+/, '');
     if (valid.test(normalized)) found.add(`.${normalized}`);
   };
   const visit = (value: unknown, depth = 0) => {
@@ -391,8 +391,8 @@ export async function getWhoGoHostAvailableTlds(): Promise<ProviderResult<WhoGoH
     if (typeof value !== 'object') return;
     const object = value as Record<string, unknown>;
     for (const [key, child] of Object.entries(object)) {
-      const normalizedKey = key.trim().toLowerCase().replace(/^\\.+/, '');
-      if (/^(?:[a-z0-9-]+\\.)*[a-z]{2,63}$/.test(normalizedKey) && (typeof child === 'boolean' || typeof child === 'number')) add(normalizedKey);
+      const normalizedKey = key.trim().toLowerCase().replace(/^\.+/, '');
+      if (/^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(normalizedKey) && (typeof child === 'boolean' || typeof child === 'number')) add(normalizedKey);
     }
     for (const key of ['tld', 'extension', 'suffix', 'domain_extension']) add(object[key]);
     for (const key of ['tlds', 'extensions', 'available_tlds', 'availableTlds', 'data', 'result']) {
