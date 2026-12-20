@@ -23,7 +23,7 @@ const tabs: { id: Tab; label: string; icon: typeof Inbox; description: string }[
   { id: 'operations', label: 'Operations Center', icon: Wrench, description: 'Customers, orders, services, domains and billing' },
   { id: 'leads', label: 'Lead Inbox', icon: Inbox, description: 'Diagnostic submissions and lead pipeline' },
   { id: 'tickets', label: 'Client Requests', icon: Ticket, description: 'Support tickets from the client portal' },
-  { id: 'content', label: 'Content Editor', icon: Settings2, description: 'Homepage text, banners and pricing' },
+  { id: 'content', label: 'Services & Pricing', icon: Settings2, description: 'Domains, hosting, managed-care pricing and website content' },
   { id: 'blog', label: 'Blog Studio', icon: Newspaper, description: 'Publish articles and case studies' },
   { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen, description: 'Documentation guides and FAQs' },
 ];
