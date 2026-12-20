@@ -173,8 +173,11 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       query,
-      results: results.filter((result): result is NonNullable<typeof result> =>
-        result !== null && (result.status === 'available' || result.status === 'pricing_unavailable' || result.isExactMatch)),
+      // Return every checked extension for a bare-name search. Previously the
+      // route discarded registered and indeterminate candidates, so a registry
+      // timeout/rate limit across candidates produced a misleading empty result.
+      // Exact-domain searches already contain a single candidate and must remain visible.
+      results: results.filter((result): result is NonNullable<typeof result> => result !== null),
 
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
