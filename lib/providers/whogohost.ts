@@ -400,7 +400,7 @@ export async function getWhoGoHostAvailableTlds(): Promise<ProviderResult<WhoGoH
     }
   };
   visit(result.data);
-  const tlds = [...found].sort((a, b) => a.localeCompare(b));
+  const tlds = Array.from(found).sort((a, b) => a.localeCompare(b));
   if (!tlds.length) return {
     ok: false,
     code: 'PROVIDER_ERROR',
