@@ -85,7 +85,7 @@ export function DomainSearch() {
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
                   <p className="font-semibold tabular-nums">{item.price === null ? '—' : `₦${item.price.toLocaleString('en-NG')}`}<span className="block text-right text-xs font-normal text-[#6B6071]">{item.priceEstimated ? 'estimated / first year' : '/ first year'}</span></p>
-                  {item.available && item.productId && item.checkoutAvailable !== false ? <Button asChild size="sm" className="bg-[#542477] text-white hover:bg-[#43205F]"><Link href={`/domains/checkout?plan=${encodeURIComponent(item.productId)}&domain=${encodeURIComponent(item.domain)}`}>Continue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button> : item.available && item.productId ? <span className="max-w-40 text-right text-xs text-[#6B6071]">{item.checkoutMessage || 'Registration temporarily unavailable'}</span> : item.available && item.priceEstimated ? <span className="max-w-40 text-right text-xs text-[#6B6071]">Checkout setup pending</span> : item.available ? <span className="text-xs text-[#6B6071]">Live price unavailable</span> : null}
+                  {item.available === true ? <Button asChild size="sm" className="bg-[#542477] text-white hover:bg-[#43205F]"><Link href={`/domains/checkout?domain=${encodeURIComponent(item.domain)}${item.productId ? `&plan=${encodeURIComponent(item.productId)}` : ''}`}>Continue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button> : null}
                 </div>
               </div>
               </div>
