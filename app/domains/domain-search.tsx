@@ -75,7 +75,7 @@ export function DomainSearch() {
                 <div className="min-w-0">
                   <p className="break-all font-semibold">{item.domain}</p>
                   <p className="mt-1 flex items-center gap-1.5 text-sm text-[#6B6071]">
-                    {item.status === 'available' ? <><CheckCircle2 className="h-4 w-4 text-emerald-600" />Available · verified for checkout</> :
+                    {item.status === 'available' ? <><CheckCircle2 className="h-4 w-4 text-emerald-600" />Available · registry confirmed</> :
                      item.status === 'registered' ? <><XCircle className="h-4 w-4 text-amber-700" />Taken</> :
                      item.status === 'pricing_unavailable' ? <>Supplier quote returned · checkout not configured</> :
                      item.status === 'indeterminate' ? <>Availability or supplier pricing could not be verified</> : null}
