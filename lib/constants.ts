@@ -42,9 +42,11 @@ export const FOOTER_LINKS = {
     { label: 'Knowledge Center', href: '/knowledge' },
     { label: 'Blog & Guides', href: '/blog' },
     { label: 'Pricing', href: '/#pricing' },
+    { label: 'Individual Services', href: '/individual-services' },
     { label: 'Client Portal', href: '/portal' },
   ],
   Legal: [
+    { label: 'Managed Service Policy', href: '/service-policy' },
     { label: 'Terms of Service', href: '/terms' },
     { label: 'Privacy Policy', href: '/privacy' },
   ],
