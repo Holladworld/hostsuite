@@ -45,7 +45,7 @@ export async function GET() {
   try {
     const admin = createAdminSupabaseClient();
     const { data, error } = await admin.from('service_instances')
-      .select('id,user_id,order_id,service_name,status,configuration,provider,created_at,paid_at,fulfilment_stage')
+      .select('id,user_id,order_id,service_name,status,configuration,provider,provider_resource_id,control_panel_url,renewal_due_at,created_at,paid_at,fulfilment_stage')
       .eq('service_type', 'hosting')
       .or('status.in.(paid,provisioning_failed),and(status.in.(active,provisioning),provider.eq.manual,fulfilment_stage.neq.completed)')
       .order('paid_at', { ascending: true })
@@ -83,6 +83,9 @@ export async function GET() {
         purchasedAt: record?.purchased_at ? String(record.purchased_at).slice(0, 10) : '',
         internalNotes: record?.internal_notes ?? '',
         internalFailureReason: record?.internal_failure_reason ?? '',
+        username: service.provider_resource_id ?? '',
+        controlPanelUrl: service.control_panel_url ?? '',
+        renewalDueAt: service.renewal_due_at ?? '',
       };
     }) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
