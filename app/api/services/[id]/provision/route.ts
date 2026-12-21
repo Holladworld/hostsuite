@@ -36,5 +36,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (instance.user_id !== user.id) return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
 
   const result = await provisionServiceInstance(id);
-  return NextResponse.json(result, { status: result.ok ? 200 : 409 });
+  if (!result.ok) {
+    console.error('HostSuite service provisioning failed:', { serviceId: id, userId: user.id, result });
+    return NextResponse.json({ ok: false, status: result.status, message: 'Your service could not be set up just yet. Please try again or contact HostSuite support.' }, { status: 409 });
+  }
+  return NextResponse.json(result, { status: 200 });
 }
