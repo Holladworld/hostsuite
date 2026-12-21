@@ -16,6 +16,8 @@ type Product = {
   billing_mode: string;
   interval?: string | null;
   resources?: Resources;
+  checkoutAvailable?: boolean;
+  checkoutMessage?: string | null;
 };
 
 const resourceLabel = (value: number, singular: string, plural = singular + 's') =>
@@ -93,7 +95,7 @@ export function PublicHostingStorefront() {
                       <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />Hosting order managed through your HostSuite account</li>
                     </ul>
                   </div>
-                  <Button asChild className="mt-7 w-full"><Link href={`/hosting/checkout?plan=${encodeURIComponent(product.id)}`}>Choose plan <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+                  {product.checkoutAvailable === false ? <Button disabled className="mt-7 w-full">Temporarily unavailable</Button> : <Button asChild className="mt-7 w-full"><Link href={`/hosting/checkout?plan=${encodeURIComponent(product.id)}`}>Choose plan <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>}
                 </article>
               );
             })}
