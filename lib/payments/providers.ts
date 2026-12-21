@@ -46,10 +46,14 @@ class PaystackProvider implements PaymentProvider {
     });
     const rawResponse = await response.text();
     const result = parseProviderResponse(rawResponse);
-    if (!response.ok || !result.status || !result.data?.authorization_url) {
+    const data = result.data && typeof result.data === 'object'
+      ? result.data as Record<string, unknown>
+      : {};
+    const authorizationUrl = typeof data.authorization_url === 'string' ? data.authorization_url : '';
+    if (!response.ok || !result.status || !authorizationUrl) {
       throw providerResponseError('Paystack', response.status, result);
     }
-    return { authorizationUrl: result.data.authorization_url };
+    return { authorizationUrl };
   }
 }
 
