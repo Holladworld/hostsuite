@@ -8,21 +8,6 @@ import { getWhoGoHostTldPricingForExtension } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { customerMessages } from '@/lib/customer-messages';
 
-function getDebugError(error: unknown) {
-  if (error instanceof Error) {
-    const detail = error as Error & { code?: unknown; details?: unknown; hint?: unknown };
-    return {
-      name: detail.name,
-      message: detail.message,
-      stack: detail.stack,
-      code: detail.code,
-      details: detail.details,
-      hint: detail.hint,
-    };
-  }
-  return { value: error };
-}
-
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
   paymentProvider: z.enum(['paystack', 'flutterwave']).optional(),
@@ -47,7 +32,7 @@ export async function POST(request: Request) {
     if (!provider.isConfigured()) return NextResponse.json({ error: customerMessages.paymentUnavailable }, { status: 503 });
     const admin = createAdminSupabaseClient();
     const { data: selectedProducts, error: selectedProductsError } = await admin.from('billing_products')
-      .select('id,product_type,billing_mode,metadata')
+      .select('id,slug,product_type,billing_mode,metadata')
       .in('id', parsed.data.productIds)
       .eq('active', true);
     if (selectedProductsError) throw selectedProductsError;
@@ -77,7 +62,19 @@ export async function POST(request: Request) {
         ? { ...rawConfiguration, setupKind: product.metadata?.setupKind }
         : rawConfiguration;
       const configuration = validateCheckoutItemConfiguration(product.product_type, quantity, validationConfiguration);
-      if (!configuration.ok) return NextResponse.json({ error: 'Please check the details you entered and try again.' }, { status: 400 });
+      if (!configuration.ok) {
+        // Internal diagnostics deliberately exclude submitted metadata and all customer contact values.
+        console.error('Checkout item configuration rejected', {
+          stage: 'item_configuration',
+          productId: product.id,
+          productSlug: product.slug,
+          productType: product.product_type,
+          rule: configuration.diagnostic.rule,
+          issueCodes: configuration.diagnostic.issueCodes ?? [],
+          issuePaths: configuration.diagnostic.issuePaths ?? [],
+        });
+        return NextResponse.json({ error: 'Please check the details you entered and try again.' }, { status: 400 });
+      }
       normalizedMetadata[productId] = configuration.metadata;
       if (product.product_type === 'managed_service') {
         const setupKind = String(product.metadata?.setupKind ?? '');
@@ -251,12 +248,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
     } catch (providerError) {
       console.error('Payment provider initialization failed', providerError);
-      const debug = getDebugError(providerError);
-      return NextResponse.json({ error: JSON.stringify(debug, null, 2), debug }, { status: 502 });
+        return NextResponse.json({ error: customerMessages.paymentUnavailable }, { status: 502 });
     }
   } catch (error) {
     console.error('Billing initialization failed', error);
-    const debug = getDebugError(error);
-    return NextResponse.json({ error: JSON.stringify(debug, null, 2), debug }, { status: 500 });
+    return NextResponse.json({ error: 'We could not start checkout. Please try again shortly.' }, { status: 500 });
   }
 }
