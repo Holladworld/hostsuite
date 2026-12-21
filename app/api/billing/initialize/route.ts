@@ -4,7 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getPaymentProvider } from '@/lib/payments/providers';
 import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
-import { getWhoGoHostTldPricingCatalogue } from '@/lib/providers/whogohost';
+import { getWhoGoHostTldPricingForExtension } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { customerMessages } from '@/lib/customer-messages';
 
@@ -126,12 +126,12 @@ export async function POST(request: Request) {
             // payment-time recheck. The per-domain pricing endpoint is not
             // enabled for this reseller account and must not block checkout.
             const requestedTld = String(product.metadata?.tld ?? '').trim().toLowerCase();
-            const supplierCatalogue = await getWhoGoHostTldPricingCatalogue({ offset: 0, limit: 100 });
-            if (!supplierCatalogue.ok) {
-              console.error('Domain registration price recheck failed:', { domain: requestedDomain, result: supplierCatalogue });
+            const supplierQuote = await getWhoGoHostTldPricingForExtension(requestedTld);
+            if (!supplierQuote.ok) {
+              console.error('Domain registration price recheck failed:', { domain: requestedDomain, result: supplierQuote });
               return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
             }
-            const supplierTld = supplierCatalogue.data.rows.find((row) => row.tld === requestedTld);
+            const supplierTld = supplierQuote.data;
             const supplierRegistrationCost = supplierTld?.prices.register;
             if (typeof supplierRegistrationCost !== 'number' || !Number.isFinite(supplierRegistrationCost) || supplierRegistrationCost <= 0) {
               console.error('Domain registration price missing from supplier catalogue:', { domain: requestedDomain, tld: requestedTld });
