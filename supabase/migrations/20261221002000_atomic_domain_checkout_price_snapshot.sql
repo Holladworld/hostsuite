@@ -66,7 +66,7 @@ BEGIN
     RETURN;
   END IF;
 
-  FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+  FOR item IN SELECT value FROM jsonb_array_elements(p_items) AS entries(value) ORDER BY value->>'product_id' LOOP
     IF jsonb_typeof(item) IS DISTINCT FROM 'object' THEN
       RAISE EXCEPTION 'INVALID_CHECKOUT_ITEM';
     END IF;
@@ -240,7 +240,7 @@ BEGIN
     RETURN;
   END IF;
 
-  FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+  FOR item IN SELECT value FROM jsonb_array_elements(p_items) AS entries(value) ORDER BY value->>'product_id' LOOP
     SELECT * INTO product FROM public.billing_products
     WHERE id = (item->>'product_id')::uuid AND active = true;
     qty := (item->>'quantity')::numeric;
