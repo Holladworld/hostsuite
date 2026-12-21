@@ -114,7 +114,6 @@ export async function POST(request: Request) {
               retailPrice: currentRetailPrice,
               quoteStatus: 'live_verified',
               currency: 'NGN',
-              verifiedAt: new Date().toISOString(),
             },
           };
         }
