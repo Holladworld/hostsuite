@@ -93,7 +93,7 @@ export async function POST(request: Request) {
             .select('markup_pct,supplier_cost,retail_price,quote_status,verified_at')
             .eq('product_id', productId).eq('operation', 'register').eq('term_years', 1).eq('active', true).maybeSingle();
           if (savedPriceError) throw savedPriceError;
-          if (!isLiveVerifiedDomainRegistrationPrice(registrationPrice)) {
+          if (!registrationPrice || !isLiveVerifiedDomainRegistrationPrice(registrationPrice)) {
             return NextResponse.json({ error: 'Registration pricing for this extension has not been verified with the supplier. No payment has been started.' }, { status: 409 });
           }
           const markupPct = Number(registrationPrice.markup_pct);
