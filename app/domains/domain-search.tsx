@@ -93,7 +93,7 @@ export function DomainSearch() {
           </div>
         </div>
       )}
-      {results.length > 0 && !domain.includes('.') && <p className="mt-3 text-xs leading-5 text-white/70">Showing a shortlist of popular extensions first. Search a full domain name to check any specific extension.</p>}
+      {results.length > 0 && !domain.includes('.') && <p className="mt-3 text-xs leading-5 text-white/70">Showing up to 12 popular extensions first. You can continue with any option marked available when its registration price is verified. Search a full domain name to check a specific extension.</p>}
       <p className="mt-3 text-xs leading-5 text-white/70">Availability can change until registration is completed. Searching does not reserve a domain.</p>
     </div>
   );
