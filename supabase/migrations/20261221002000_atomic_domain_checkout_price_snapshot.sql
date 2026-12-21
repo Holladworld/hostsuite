@@ -165,7 +165,7 @@ BEGIN
         domain_supplier_cost := (domain_snapshot->>'supplierCost')::numeric;
         domain_markup_pct := (domain_snapshot->>'markupPct')::numeric;
         domain_retail_price := (domain_snapshot->>'retailPrice')::numeric;
-        domain_verified_at := (domain_snapshot->>'verifiedAt')::timestamptz;
+        domain_verified_at := now();
       EXCEPTION WHEN others THEN
         RAISE EXCEPTION 'INVALID_DOMAIN_LIVE_PRICE_SNAPSHOT';
       END;
