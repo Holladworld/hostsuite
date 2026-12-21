@@ -1,0 +1,16 @@
+/**
+ * Short, customer-safe messages shared by checkout and service flows.
+ * Technical causes belong in server logs, never in these messages.
+ */
+export const customerMessages = {
+  plansUnavailable: 'Plans are temporarily unavailable. Please try again shortly.',
+  domainUnavailable: 'This domain is no longer available. Please choose another domain.',
+  domainCheckFailed: 'We could not confirm availability right now. Please try again shortly.',
+  domainPriceUnavailable: 'We could not confirm the current registration price. Please try again shortly.',
+  domainNotForSale: 'This domain extension is not available for online registration yet.',
+  domainPriceChanged: 'The domain price has changed. Please return to domain search and review the new price before continuing.',
+  checkoutUnavailable: 'This service is temporarily unavailable for online checkout. Please try again later.',
+  paymentUnavailable: 'Payment is temporarily unavailable. Please try again shortly.',
+  paymentStartFailed: 'We could not start your payment. Please try again shortly.',
+  paymentPageFailed: 'We could not open the payment page. Your order is saved. Please try again.',
+} as const;
