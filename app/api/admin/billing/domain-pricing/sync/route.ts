@@ -22,7 +22,7 @@ type ExistingPrice = {
 };
 
 function slugFor(tld: string) {
-  return `domain-${tld.replace(/^\\./, '').replace(/\\./g, '-')}-registration-1y`;
+  return `domain-${tld.replace(/^\./, '').replace(/\./g, '-')}-registration-1y`;
 }
 
 function retail(cost: number, markup: number) {
