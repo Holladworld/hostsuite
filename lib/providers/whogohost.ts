@@ -445,7 +445,7 @@ export async function getWhoGoHostTldPricingCatalogue(): Promise<ProviderResult<
   // Use the reseller's existing TLD inventory and the individual operation
   // pricing routes. Do not depend on an undocumented bulk /tlds/pricing route.
   const inventory = await getWhoGoHostAvailableTlds();
-  if (!inventory.ok) return inventory;
+  if (!inventory.ok) return { ok: false, code: inventory.code, message: inventory.message };
 
   const rows: WhoGoHostTldPriceRow[] = new Array(inventory.data.tlds.length);
   let cursor = 0;
