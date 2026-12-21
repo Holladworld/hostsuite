@@ -169,3 +169,50 @@ ALTER TABLE public.service_instances
 ALTER TABLE public.service_instances
   ADD CONSTRAINT service_instances_status_check
   CHECK (status IN ('pending_payment','paid','provisioning','processing','active','provisioning_failed','suspended','cancelled'));
+
+-- Track the purchased service period for monthly backup/monitoring products
+-- without enabling automatic renewal.
+CREATE OR REPLACE FUNCTION public.set_individual_service_expiry()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  service_period text;
+  period_start timestamptz;
+BEGIN
+  IF NEW.service_type <> 'other' OR NEW.product_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT metadata->>'service_period'
+  INTO service_period
+  FROM public.billing_products
+  WHERE id = NEW.product_id
+    AND metadata->>'catalogue_group' = 'individual';
+
+  period_start := COALESCE(NEW.paid_at, now());
+  IF service_period = 'one_month' THEN
+    NEW.expires_at := period_start + interval '1 month';
+    NEW.renewal_due_at := NEW.expires_at;
+    NEW.auto_renew := false;
+    NEW.renewal_status := 'not_scheduled';
+  ELSIF service_period = 'one_year' THEN
+    NEW.expires_at := period_start + interval '1 year';
+    NEW.renewal_due_at := NEW.expires_at;
+    NEW.auto_renew := false;
+    NEW.renewal_status := 'not_scheduled';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS individual_service_expiry ON public.service_instances;
+CREATE TRIGGER individual_service_expiry
+  BEFORE INSERT ON public.service_instances
+  FOR EACH ROW
+  EXECUTE FUNCTION public.set_individual_service_expiry();
+
+REVOKE ALL ON FUNCTION public.set_individual_service_expiry() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.set_individual_service_expiry() TO service_role;
