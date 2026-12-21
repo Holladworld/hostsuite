@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { SUPPORT_PROBLEM_TYPES, getSupportPriorityLabel, type SupportProblemType } from '@/lib/support';
 import { supabase, useAuth } from '@/lib/supabase-client';
 import { toast } from 'sonner';
+import { customerMessages } from '@/lib/customer-messages';
 
 type TicketRow = {
   id: string;
@@ -95,10 +96,11 @@ export default function SupportPage() {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       const result = await response.json() as { error?: string; authorizationUrl?: string };
-      if (!response.ok || !result.authorizationUrl) throw new Error(result.error ?? 'Unable to start payment.');
+      if (!response.ok || !result.authorizationUrl) throw new Error(customerMessages.supportPaymentFailed);
       window.location.assign(result.authorizationUrl);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to start payment.');
+      console.error('[HostSuite] Support quote payment failed:', error);
+      toast.error(customerMessages.supportPaymentFailed);
       setPayingTicketId(null);
     }
   }
