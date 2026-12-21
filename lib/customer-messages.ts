@@ -22,4 +22,7 @@ export const customerMessages = {
   renewalUpdateFailed: 'We could not update your renewal settings. Please try again.',
   paymentMethodFailed: 'We could not open the payment settings. Please try again.',
   supportPaymentFailed: 'We could not start payment for this request. Please try again.',
+  websiteProjectFailed: 'We could not open your website project. Please try again.',
+  websiteSaveFailed: 'We could not save your website details. Please try again.',
+  websiteGenerateFailed: 'We could not create your website draft. Please try again.'
 } as const;
