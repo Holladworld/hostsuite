@@ -49,20 +49,29 @@ export function DomainPricingPanel(){
  async function syncCatalogue(){
   setSyncing(true);setSyncReport(null);
   try{
-   const response=await fetch('/api/admin/billing/domain-pricing/sync',{method:'POST',headers:{'Content-Type':'application/json'}});
-   const body=await response.text();
-   let result:{success?:boolean;discovered?:number;operationChecks?:number;changed?:number;refreshed?:number;unavailable?:number;failed?:number;errors?:string[];message?:string;error?:string;stage?:string;details?:unknown}={};
-   try{result=body?JSON.parse(body):{};}catch{
-    const detail=body.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim().slice(0,240);
-    throw new Error(detail||`Supplier sync returned an empty or non-JSON response (HTTP ${response.status}).`);
+   let offset=0;let complete=false;let discovered=0;let changed=0;let refreshed=0;let unavailable=0;let failed=0;let firstIssue:string|undefined;
+   while(!complete){
+    const response=await fetch('/api/admin/billing/domain-pricing/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offset})});
+    const body=await response.text();
+    let result:{success?:boolean;discovered?:number;batchDiscovered?:number;nextOffset?:number;complete?:boolean;changed?:number;refreshed?:number;unavailable?:number;failed?:number;errors?:string[];message?:string;error?:string;stage?:string;details?:unknown}={};
+    try{result=body?JSON.parse(body):{};}catch{
+     const detail=body.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim().slice(0,240);
+     throw new Error(detail||`Supplier sync returned an empty or non-JSON response (HTTP ${response.status}).`);
+    }
+    if(!body.trim())throw new Error(`Supplier sync returned an empty response (HTTP ${response.status}).`);
+    if(!response.ok&&response.status!==207){
+     const detail=typeof result.details==='string'?result.details:result.details&&typeof result.details==='object'?JSON.stringify(result.details):null;
+     throw new Error([result.message||result.error||'Supplier catalogue sync failed.',result.stage?'Stage: '+result.stage:null,detail].filter(Boolean).join(' — '));
+    }
+    discovered=result.discovered??discovered;changed+=result.changed??0;refreshed+=result.refreshed??0;unavailable+=result.unavailable??0;failed+=result.failed??0;
+    firstIssue=firstIssue??result.errors?.[0];
+    complete=result.complete??true;
+    offset=result.nextOffset??offset;
+    setSyncReport('Synchronising supplier catalogue… '+String(Math.min(offset,discovered))+' of '+String(discovered)+' extensions processed.');
+    if(!complete&&offset<=0)throw new Error('Supplier sync did not return a valid continuation offset.');
    }
-   if(!body.trim())throw new Error(`Supplier sync returned an empty response (HTTP ${response.status}).`);
-   if(!response.ok&&response.status!==207){
-    const detail=typeof result.details==='string'?result.details:result.details&&typeof result.details==='object'?JSON.stringify(result.details):null;
-    throw new Error([result.message||result.error||'Supplier catalogue sync failed.',result.stage?'Stage: '+result.stage:null,detail].filter(Boolean).join(' — '));
-   }
-   setSyncReport((result.message||'Sync finished.')+' '+String(result.discovered??0)+' extensions discovered; '+String(result.changed??0)+' prices changed; '+String(result.refreshed??0)+' refreshed; '+String(result.unavailable??0)+' unavailable; '+String(result.failed??0)+' failures.'+(result.errors?.length?' First issue: '+result.errors[0]:''));
-   if(result.success)toast.success('Supplier catalogue synchronised.');
+   setSyncReport('Supplier catalogue sync finished. '+String(discovered)+' extensions discovered; '+String(changed)+' prices changed; '+String(refreshed)+' refreshed; '+String(unavailable)+' unavailable; '+String(failed)+' failures.'+(firstIssue?' First issue: '+firstIssue:''));
+   if(failed===0)toast.success('Supplier catalogue synchronised.');
    else toast.warning('Catalogue sync completed with some failures. Review the report.');
    await load();
   }catch(error){toast.error(error instanceof Error?error.message:'Supplier catalogue sync failed.');}
