@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/lib/supabase-client';
 import { toast } from 'sonner';
 import { calculateCheckoutFee, type CheckoutFeeRule } from '@/lib/billing/checkout-fee';
+import { customerMessages } from '@/lib/customer-messages';
 
 type Product = { id: string; name: string; description: string | null; product_type: string; billing_mode: string; currency: string; price: number; interval?: string | null; checkoutAvailable?: boolean; checkoutMessage?: string | null };
 
@@ -58,7 +59,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       try {
         const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
         const result = await response.json() as { products?: Product[]; availabilityMessage?: string | null; checkoutAvailabilityMessage?: string | null; checkoutFee?: CheckoutFeeRule; error?: string };
-        if (!response.ok) throw new Error('We could not load the available plans. Please try again.');
+        if (!response.ok) throw new Error(customerMessages.plansUnavailable);
         const loadedProducts = result.products ?? [];
         // A domain search has already selected one exact extension. Keep that
         // product attached to the requested domain instead of showing the
@@ -68,14 +69,14 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
           : loadedProducts;
         const pricedProducts = relevantProducts.map((item) => item.id === initialPlanId && initialPrice !== undefined ? { ...item, price: initialPrice } : item);
         setProducts(pricedProducts);
-        setCatalogMessage('Plans are temporarily unavailable. Please try again shortly.');
+        setCatalogMessage(customerMessages.plansUnavailable);
         setCheckoutFeeRule(result.checkoutFee ?? null);
         if (initialPlanId) {
           setSelected(pricedProducts.find((item) => item.id === initialPlanId) ?? null);
           if (service === 'domain') setStep(2);
         }
       } catch {
-        toast.error('We could not load the available plans. Please try again.');
+        toast.error(customerMessages.plansUnavailable);
       }
     })();
   }, [service, initialPlanId, initialPrice]);
@@ -93,13 +94,13 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     try {
       const response = await fetch(`/api/domains/search?domain=${encodeURIComponent(value)}`, { cache: 'no-store' });
       const result = await response.json() as { results?: Array<{ domain: string; available: boolean | null; message: string | null }>; error?: string; message?: string };
-      if (!response.ok) throw new Error('We could not check this domain right now. Please try again.');
+      if (!response.ok) throw new Error(customerMessages.domainCheckFailed);
       const exact = result.results?.find((item) => item.domain.toLowerCase() === value);
-      if (!exact || typeof exact.available !== 'boolean') throw new Error('We could not confirm this domain right now. Please try again.');
+      if (!exact || typeof exact.available !== 'boolean') throw new Error(customerMessages.domainCheckFailed);
       if (service === 'domain' && exact.available === true) {
         const quoteResponse = await fetch(`/api/domains/checkout-quote?domain=${encodeURIComponent(value)}`, { cache: 'no-store' });
         const quote = await quoteResponse.json() as { purchaseReady?: boolean; product?: Product; message?: string };
-        if (!quoteResponse.ok || !quote.purchaseReady || !quote.product) throw new Error('We could not confirm the registration price. Please try again shortly.');
+        if (!quoteResponse.ok || !quote.purchaseReady || !quote.product) throw new Error(customerMessages.domainPriceUnavailable);
         setDomainQuotedPrice(quote.product.price);
         setProducts((current) => current.map((item) => item.id === quote.product!.id ? { ...item, price: quote.product!.price } : item));
         setSelected((current) => current?.id === quote.product!.id ? { ...current, price: quote.product!.price } : current);
@@ -107,7 +108,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       setAvailability(exact.available);
     } catch {
       if (service === 'domain') setAvailability(null);
-      setAvailabilityError('We could not confirm this domain right now. Please try again shortly.');
+      setAvailabilityError(customerMessages.domainCheckFailed);
     }
   }
 
@@ -170,10 +171,10 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       const result = await response.json() as { authorizationUrl?: string; error?: string; orderId?: string };
       if (!response.ok || !result.authorizationUrl) {
         if (response.status === 502) checkoutIdempotency.current = null;
-        throw new Error('We could not start your payment. Please try again.');
+        throw new Error(customerMessages.paymentStartFailed);
       }
       window.location.assign(result.authorizationUrl);
-    } catch { toast.error('We could not start your payment. Please try again.'); setBusy(false); }
+    } catch { toast.error(customerMessages.paymentStartFailed); setBusy(false); }
   }
 
   function next() {
