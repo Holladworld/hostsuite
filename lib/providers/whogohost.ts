@@ -434,6 +434,7 @@ export type WhoGoHostTldPriceRow = {
   years: number[];
   currency: string;
   prices: Record<WhoGoHostDomainPriceType, number | null>;
+  errors: Partial<Record<WhoGoHostDomainPriceType, string>>;
 };
 
 /**
@@ -468,12 +469,13 @@ export async function getWhoGoHostTldPricingCatalogue(): Promise<ProviderResult<
         renew: renew.ok ? renew.data.amount : null,
         transfer: transfer.ok ? transfer.data.amount : null,
       };
-      // A failed operation lookup is not evidence that the operation is
-      // unavailable. Keep the TLD only when at least one live price was read;
-      // the sync route must leave other existing operation prices untouched.
-      if (Object.values(prices).some((value) => value !== null)) {
-        rows.push({ tld, years: [1], currency: 'NGN', prices });
-      }
+      const errors: Partial<Record<WhoGoHostDomainPriceType, string>> = {};
+      if (!register.ok) errors.register = register.message;
+      if (!renew.ok) errors.renew = renew.message;
+      if (!transfer.ok) errors.transfer = transfer.message;
+      // Keep every inventoried TLD, including those whose three price requests
+      // failed. A failed quote is reported as a failure, never converted to zero.
+      rows.push({ tld, years: [1], currency: 'NGN', prices, errors });
     }
   }));
 
@@ -481,7 +483,7 @@ export async function getWhoGoHostTldPricingCatalogue(): Promise<ProviderResult<
     return {
       ok: false,
       code: 'PROVIDER_ERROR',
-      message: 'WhoGoHost returned its TLD inventory, but no registration, renewal, or transfer prices could be verified through the individual pricing endpoints. No catalogue changes were made.',
+      message: 'WhoGoHost returned an empty TLD inventory. No catalogue changes were made.',
     };
   }
 
