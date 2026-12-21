@@ -227,7 +227,9 @@ export async function lookupDomainAvailability(
         : result.status === 'registered' ? REGISTERED_CACHE_TTL_MS : INDETERMINATE_CACHE_TTL_MS;
       availabilityCache.set(normalized, { expiresAt: Date.now() + ttl, value: result });
       if (availabilityCache.size > 2_000) {
-        for (const [key, entry] of availabilityCache) if (entry.expiresAt <= Date.now()) availabilityCache.delete(key);
+        availabilityCache.forEach((entry, key) => {
+          if (entry.expiresAt <= Date.now()) availabilityCache.delete(key);
+        });
       }
       await writeSharedCache(cacheKey, result, ttl);
     }
