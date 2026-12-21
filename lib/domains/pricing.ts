@@ -14,5 +14,7 @@ export function calculateDomainRetailPrice(supplierCost: number, markupPct: numb
     || !Number.isFinite(markupPct) || markupPct < 0 || markupPct > 500) {
     throw new Error('INVALID_DOMAIN_PRICING_INPUT');
   }
-  return Math.round((supplierCost * (1 + markupPct / 100)) / 100) * 100;
+  const roundedRetail = Math.round((supplierCost * (1 + markupPct / 100)) / 100) * 100;
+  const breakEvenFloor = Math.ceil(supplierCost / 100) * 100;
+  return Math.max(roundedRetail, breakEvenFloor);
 }
