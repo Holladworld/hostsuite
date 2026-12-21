@@ -34,16 +34,20 @@ export async function GET() {
       .order('paid_at', { ascending: true })
       .limit(100);
     if (error) throw error;
-    return NextResponse.json({ services: (data ?? []).map((service) => ({
-      id: service.id,
-      userId: service.user_id,
-      orderId: service.order_id,
-      name: service.service_name,
-      status: service.status,
-      domain: typeof service.configuration?.domain === 'string' ? service.configuration.domain : '',
-      createdAt: service.created_at,
-      paidAt: service.paid_at,
-    })) }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ services: (data ?? []).map((service) => {
+      const configuration = service.configuration && typeof service.configuration === 'object'
+        ? service.configuration as Record<string, unknown> : {};
+      return {
+        id: service.id,
+        userId: service.user_id,
+        orderId: service.order_id,
+        name: service.service_name,
+        status: service.status,
+        domain: typeof configuration.domain === 'string' ? configuration.domain : '',
+        createdAt: service.created_at,
+        paidAt: service.paid_at,
+      };
+    }) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Manual hosting fulfilment queue could not load:', error);
     return NextResponse.json({ error: 'Unable to load hosting orders for fulfilment.' }, { status: 500 });
