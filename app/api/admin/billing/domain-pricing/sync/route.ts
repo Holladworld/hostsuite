@@ -1,0 +1,213 @@
+import { NextResponse } from 'next/server';
+import { verifyAdmin } from '@/lib/supabase-server';
+import { createAdminSupabaseClient } from '@/lib/supabase-admin';
+import { getWhoGoHostTldPricingCatalogue, type WhoGoHostTldPriceRow, type WhoGoHostDomainPriceType } from '@/lib/providers/whogohost';
+import { defaultDomainMarkup, calculateDomainRetailPrice } from '@/lib/domains/pricing';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
+
+type Operation = WhoGoHostDomainPriceType;
+type ExistingPrice = {
+  id: string;
+  product_id: string;
+  operation: Operation;
+  term_years: number;
+  supplier_cost: number;
+  retail_price: number;
+  markup_pct: number;
+  quote_status: string;
+  verified_at: string | null;
+};
+
+function slugFor(tld: string) {
+  return `domain-${tld.replace(/^\\./, '').replace(/\\./g, '-')}-registration-1y`;
+}
+
+function retail(cost: number, markup: number) {
+  return cost > 0 ? calculateDomainRetailPrice(cost, markup) : 0;
+}
+
+async function runWithConcurrency<T>(items: T[], concurrency: number, task: (item: T) => Promise<void>) {
+  let cursor = 0;
+  const errors: string[] = [];
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (true) {
+      const index = cursor++;
+      if (index >= items.length) return;
+      try { await task(items[index]); }
+      catch (error) { errors.push(error instanceof Error ? error.message : 'Unknown catalogue update error.'); }
+    }
+  }));
+  return errors;
+}
+
+export async function POST(request: Request) {
+  const cronSecret = process.env.DOMAIN_CATALOGUE_CRON_SECRET;
+  const suppliedSecret = request.headers.get('x-domain-catalogue-secret');
+  const cronAuthorized = Boolean(cronSecret && suppliedSecret && suppliedSecret === cronSecret);
+  if (!cronAuthorized && !(await verifyAdmin())) {
+    return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
+  }
+
+  const supplier = await getWhoGoHostTldPricingCatalogue();
+  if (!supplier.ok) {
+    return NextResponse.json({
+      success: false,
+      supplier: 'whogohost',
+      message: supplier.message,
+      synced: 0,
+    }, { status: 502 });
+  }
+
+  const admin = createAdminSupabaseClient();
+  const [{ data: products, error: productsError }, { data: prices, error: pricesError }] = await Promise.all([
+    admin.from('billing_products')
+      .select('id,name,slug,price,metadata,active')
+      .eq('product_type', 'domain')
+      .eq('billing_mode', 'one_time'),
+    admin.from('billing_domain_operation_prices')
+      .select('id,product_id,operation,term_years,supplier_cost,retail_price,markup_pct,quote_status,verified_at')
+      .eq('active', true),
+  ]);
+  if (productsError) throw productsError;
+  if (pricesError) throw pricesError;
+
+  const productByTld = new Map<string, { id: string; slug: string; metadata: Record<string, unknown> }>();
+  for (const product of products ?? []) {
+    const metadata = (product.metadata ?? {}) as Record<string, unknown>;
+    if (typeof metadata.tld === 'string') productByTld.set(metadata.tld.toLowerCase(), {
+      id: product.id, slug: product.slug, metadata,
+    });
+  }
+
+  const missing = supplier.data.rows.filter((row) => !productByTld.has(row.tld));
+  if (missing.length) {
+    const inserts = missing.map((row) => ({
+      name: `${row.tld.toUpperCase()} Domain Registration`,
+      slug: slugFor(row.tld),
+      description: `One-year ${row.tld.toUpperCase()} domain registration.`,
+      product_type: 'domain',
+      billing_mode: 'one_time',
+      currency: 'NGN',
+      price: 0,
+      interval: null,
+      active: false,
+      metadata: {
+        provider: 'whogohost',
+        tld: row.tld,
+        term_years: 1,
+        pricing_source: 'supplier_catalogue_sync',
+      },
+    }));
+    const { data: inserted, error: insertError } = await admin.from('billing_products')
+      .insert(inserts).select('id,slug,metadata');
+    if (insertError) {
+      // A second sync may have created the same TLD between the initial read and insert.
+      const { data: refreshed, error: refreshError } = await admin.from('billing_products')
+        .select('id,slug,metadata').eq('product_type', 'domain').eq('billing_mode', 'one_time');
+      if (refreshError) throw refreshError;
+      for (const product of refreshed ?? []) {
+        const metadata = (product.metadata ?? {}) as Record<string, unknown>;
+        if (typeof metadata.tld === 'string') productByTld.set(metadata.tld.toLowerCase(), {
+          id: product.id, slug: product.slug, metadata,
+        });
+      }
+      if (missing.some((row) => !productByTld.has(row.tld))) throw insertError;
+    } else {
+      for (const product of inserted ?? []) {
+        const metadata = (product.metadata ?? {}) as Record<string, unknown>;
+        if (typeof metadata.tld === 'string') productByTld.set(metadata.tld.toLowerCase(), {
+          id: product.id, slug: product.slug, metadata,
+        });
+      }
+    }
+  }
+
+  const existingByKey = new Map<string, ExistingPrice>();
+  for (const row of (prices ?? []) as ExistingPrice[]) {
+    existingByKey.set(`${row.product_id}:${row.operation}:${row.term_years}`, row);
+  }
+
+  const jobs: Array<{ row: WhoGoHostTldPriceRow; operation: Operation; years: number; productId: string }> = [];
+  for (const row of supplier.data.rows) {
+    const product = productByTld.get(row.tld);
+    if (!product) continue;
+    for (const operation of ['register', 'renew', 'transfer'] as Operation[]) {
+      for (const years of row.years) jobs.push({ row, operation, years, productId: product.id });
+    }
+  }
+
+  let changed = 0;
+  let refreshed = 0;
+  let unavailable = 0;
+  const errors = await runWithConcurrency(jobs, 8, async (job) => {
+    const product = productByTld.get(job.row.tld)!;
+    const key = `${job.productId}:${job.operation}:${job.years}`;
+    const existing = existingByKey.get(key);
+    const markup = existing ? Number(existing.markup_pct) : defaultDomainMarkup(job.row.tld);
+    const cost = job.row.prices[job.operation] ?? 0;
+    const isAvailable = cost > 0;
+    const status = isAvailable ? 'live_verified' : 'unavailable';
+    const customerPrice = retail(cost, markup);
+    const unchanged = existing
+      && Number(existing.supplier_cost) === cost
+      && Number(existing.markup_pct) === markup
+      && Number(existing.retail_price) === customerPrice
+      && existing.quote_status === status;
+
+    if (unchanged) {
+      const { error } = await admin.from('billing_domain_operation_prices')
+        .update({ verified_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq('id', existing.id);
+      if (error) throw error;
+      refreshed++;
+      return;
+    }
+
+    const { error } = await admin.rpc('admin_upsert_domain_operation_price', {
+      p_product_id: job.productId,
+      p_operation: job.operation,
+      p_term_years: job.years,
+      p_supplier_cost: cost,
+      p_markup_pct: markup,
+      p_retail_price: customerPrice,
+      p_quote_status: status,
+      p_verified_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(`${job.row.tld} ${job.operation} (${job.years}y): ${error.message}`);
+    changed++;
+    if (!isAvailable) unavailable++;
+  });
+
+  // Registration must have a verified one-year price before the product can be sold.
+  const activationUpdates = supplier.data.rows.map(async (row) => {
+    const product = productByTld.get(row.tld);
+    if (!product) return;
+    const registrationAvailable = row.years.includes(1) && (row.prices.register ?? 0) > 0;
+    const { error } = await admin.from('billing_products').update({
+      active: registrationAvailable,
+      ...(registrationAvailable ? {} : {}),
+    }).eq('id', product.id);
+    if (error) throw error;
+  });
+  await Promise.all(activationUpdates);
+
+  const failed = errors.length;
+  return NextResponse.json({
+    success: failed === 0,
+    supplier: 'whogohost',
+    discovered: supplier.data.rows.length,
+    rawSupplierRows: supplier.data.rawCount,
+    operationChecks: jobs.length,
+    changed,
+    refreshed,
+    unavailable,
+    failed,
+    errors: errors.slice(0, 20),
+    syncedAt: new Date().toISOString(),
+    message: failed
+      ? 'The catalogue was partially synchronised. Failed entries were not marked verified.'
+      : 'Supplier TLD catalogue and available operation prices synchronised.',
+  }, { status: failed ? 207 : 200, headers: { 'Cache-Control': 'no-store' } });
+}
