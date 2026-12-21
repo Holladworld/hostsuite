@@ -3,6 +3,7 @@
 import { createBrowserClient } from '@supabase/ssr';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState, useCallback } from 'react';
+import { customerMessages } from '@/lib/customer-messages';
 
 let supabaseInstance: SupabaseClient | null = null;
 
@@ -65,7 +66,7 @@ export function useAuth() {
     try {
       client = getSupabaseClient();
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Supabase browser client could not be initialized.';
+      const message = customerMessages.accountConnectionFailed;
       console.error('[HostSuite] Supabase browser client initialization failed:', error);
       if (mounted) {
         setAuthError(message);
@@ -93,7 +94,8 @@ export function useAuth() {
       if (error) {
         setSession(null);
         setUser(null);
-        setAuthError(error.message);
+        console.error('[HostSuite] Session restore failed:', error);
+        setAuthError(customerMessages.accountConnectionFailed);
       } else {
         setAuthError(null);
         setSession(data.session);
@@ -104,11 +106,12 @@ export function useAuth() {
         );
       }
       setLoading(false);
-    }).catch(() => {
+    }).catch((error) => {
+      console.error('[HostSuite] Session restore failed:', error);
       if (!mounted) return;
       setSession(null);
       setUser(null);
-      setAuthError('Unable to restore your Supabase session. Check the browser connection and try again.');
+      setAuthError(customerMessages.accountConnectionFailed);
       setLoading(false);
     });
 
