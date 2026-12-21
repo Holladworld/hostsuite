@@ -64,10 +64,6 @@ export function DomainSearch() {
       {error && <p role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">{error}</p>}
       {results.length > 0 && (
         <div aria-live="polite" className="mt-4 overflow-hidden rounded-2xl border border-white/25 bg-white text-[#281A32] shadow-xl">
-          <div className="border-b border-[#E9E3ED] px-5 py-4">
-            <p className="font-semibold">Domain search results</p>
-            <p className="mt-1 text-sm text-[#6B6071]">We check whether a domain is available and confirm its registration price before checkout. Renewal and transfer prices are shown separately when available.</p>
-          </div>
           <div className="divide-y divide-[#E9E3ED]">
             {results.map((item, index) => (
               <div key={item.domain}>
@@ -80,9 +76,8 @@ export function DomainSearch() {
                     {item.status === 'available' ? <><CheckCircle2 className="h-4 w-4 text-emerald-600" />Available</> :
                      item.status === 'registered' ? <><XCircle className="h-4 w-4 text-amber-700" />Taken</> :
                      item.status === 'pricing_unavailable' ? <>Not available for registration yet</> :
-                     item.status === 'indeterminate' ? <>We couldn't confirm availability just now</> : null}
+                     item.status === 'indeterminate' ? <>Not available</> : null}
                   </p>
-                  {item.priceMessage && <p className="mt-1 max-w-sm text-xs text-[#6B6071]">{item.priceMessage}</p>}
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
                   <p className="font-semibold tabular-nums">{item.price === null ? '—' : `₦${item.price.toLocaleString('en-NG')}`}<span className="block text-right text-xs font-normal text-[#6B6071]">{item.priceEstimated ? 'estimated / first year' : '/ first year'}</span></p>
