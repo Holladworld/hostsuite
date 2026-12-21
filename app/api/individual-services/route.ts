@@ -8,7 +8,7 @@ export async function GET() {
   try {
     const admin = createAdminSupabaseClient();
     const { data, error } = await admin.from('billing_products')
-      .select('id,name,description,price,currency,metadata')
+      .select('id,name,description,price,currency,product_type,metadata')
       .eq('active', true)
       .eq('metadata->>catalogue_group', 'individual')
       .eq('metadata->>fulfilment', 'manual')
@@ -23,6 +23,9 @@ export async function GET() {
         description: product.description,
         price: Number(product.price),
         currency: product.currency,
+        productType: product.product_type,
+        setupKind: typeof product.metadata?.setupKind === 'string' ? product.metadata.setupKind : null,
+        accountLimit: typeof product.metadata?.accountLimit === 'number' ? product.metadata.accountLimit : null,
         group: String(product.metadata?.service_group ?? 'other'),
         servicePeriod: typeof product.metadata?.service_period === 'string' ? product.metadata.service_period : null,
       })),
