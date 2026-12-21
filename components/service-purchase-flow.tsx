@@ -60,11 +60,20 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
         const result = await response.json() as { products?: Product[]; availabilityMessage?: string | null; checkoutAvailabilityMessage?: string | null; checkoutFee?: CheckoutFeeRule; error?: string };
         if (!response.ok) throw new Error(result.error ?? 'We could not load the available plans.');
         const loadedProducts = result.products ?? [];
-        const pricedProducts = loadedProducts.map((item) => item.id === initialPlanId && initialPrice !== undefined ? { ...item, price: initialPrice } : item);
+        // A domain search has already selected one exact extension. Keep that
+        // product attached to the requested domain instead of showing the
+        // entire catalogue of unrelated TLDs on the next page.
+        const relevantProducts = service === 'domain' && initialPlanId
+          ? loadedProducts.filter((item) => item.id === initialPlanId)
+          : loadedProducts;
+        const pricedProducts = relevantProducts.map((item) => item.id === initialPlanId && initialPrice !== undefined ? { ...item, price: initialPrice } : item);
         setProducts(pricedProducts);
         setCatalogMessage(result.availabilityMessage ?? result.checkoutAvailabilityMessage ?? '');
         setCheckoutFeeRule(result.checkoutFee ?? null);
-        if (initialPlanId) setSelected(pricedProducts.find((item) => item.id === initialPlanId) ?? null);
+        if (initialPlanId) {
+          setSelected(pricedProducts.find((item) => item.id === initialPlanId) ?? null);
+          if (service === 'domain') setStep(2);
+        }
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'We could not load the available plans.');
       }
