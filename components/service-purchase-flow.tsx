@@ -85,7 +85,6 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       if (!response.ok) throw new Error(result.error ?? result.message ?? 'We could not verify this domain.');
       const exact = result.results?.find((item) => item.domain.toLowerCase() === value);
       if (!exact || typeof exact.available !== 'boolean') throw new Error(exact?.message ?? 'The registry could not confirm this domain. Please try again.');
-      setAvailability(exact.available);
       if (service === 'domain' && exact.available === true) {
         const quoteResponse = await fetch(`/api/domains/checkout-quote?domain=${encodeURIComponent(value)}`, { cache: 'no-store' });
         const quote = await quoteResponse.json() as { purchaseReady?: boolean; product?: Product; message?: string };
@@ -93,7 +92,9 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
         setDomainQuotedPrice(quote.product.price);
         setSelected((current) => current?.id === quote.product!.id ? { ...current, price: quote.product!.price } : current);
       }
+      setAvailability(exact.available);
     } catch (error) {
+      if (service === 'domain') setAvailability(null);
       setAvailabilityError(error instanceof Error ? error.message : 'We could not verify this domain.');
     }
   }
@@ -152,7 +153,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
         checkoutIdempotency.current = { fingerprint, key: crypto.randomUUID() };
       }
       const headers: Record<string, string> = { 'Content-Type': 'application/json', 'idempotency-key': checkoutIdempotency.current.key };
-      if (service === 'domain' && initialPrice !== undefined) headers['x-domain-quoted-price'] = String(initialPrice);
+      if (service === 'domain' && domainQuotedPrice !== undefined) headers['x-domain-quoted-price'] = String(domainQuotedPrice);
       const response = await fetch('/api/billing/initialize', { method: 'POST', headers, body: JSON.stringify(checkoutInput) });
       const result = await response.json() as { authorizationUrl?: string; error?: string; orderId?: string };
       if (!response.ok || !result.authorizationUrl) {
