@@ -619,14 +619,13 @@ REVOKE ALL ON FUNCTION public.create_billing_checkout_order(uuid,text,text,text,
 GRANT EXECUTE ON FUNCTION public.create_billing_checkout_order(uuid,text,text,text,text,jsonb) TO service_role;
 
 
--- Create service instances for manual individual catalogue products as well as
--- provider-provisioned domain, hosting and email products. Manual items are routed
--- to paid setup tickets and are deliberately skipped by provider provisioning.
+-- Extend the latest provider-routing implementation without changing supplier
+-- selection for domain, hosting or email orders.
 CREATE OR REPLACE FUNCTION public.create_service_instances_for_order(p_order_id uuid)
 RETURNS SETOF public.service_instances
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   order_row public.billing_orders%ROWTYPE;
@@ -643,7 +642,30 @@ BEGIN
     order_row.user_id, item.order_id, item.id, item.product_id,
     product.product_type, item.product_name, 'paid',
     COALESCE(item.metadata, '{}'::jsonb),
-    CASE WHEN product.product_type IN ('domain','hosting','email') THEN 'whogohost' ELSE NULL END,
+    COALESCE(item.provider,
+      CASE product.product_type
+        WHEN 'domain' THEN
+          CASE lower(COALESCE(NULLIF(btrim(product.metadata->>'domainProvider'), ''), 'whogohost'))
+            WHEN 'whogohost' THEN 'whogohost'
+            WHEN 'go54' THEN 'go54'
+            WHEN 'truehost' THEN 'truehost'
+            WHEN 'mock' THEN 'mock'
+            ELSE 'unconfigured'
+          END
+        WHEN 'hosting' THEN
+          CASE lower(COALESCE(NULLIF(btrim(product.metadata->>'hostingProvider'), ''), 'unconfigured'))
+            WHEN 'truehost' THEN 'truehost'
+            WHEN 'mock' THEN 'mock'
+            ELSE 'unconfigured'
+          END
+        WHEN 'email' THEN
+          CASE lower(COALESCE(NULLIF(btrim(product.metadata->>'emailProvider'), ''), 'unconfigured'))
+            WHEN 'truehost' THEN 'truehost'
+            WHEN 'mock' THEN 'mock'
+            ELSE 'unconfigured'
+          END
+        ELSE NULL
+      END),
     order_row.paid_at
   FROM public.billing_order_items item
   JOIN public.billing_products product ON product.id = item.product_id
@@ -666,5 +688,4 @@ $$;
 
 REVOKE ALL ON FUNCTION public.create_service_instances_for_order(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_service_instances_for_order(uuid) TO service_role;
-
 
