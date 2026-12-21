@@ -1,0 +1,55 @@
+import { LegalLayout } from '@/components/legal-layout';
+import { BRAND } from '@/lib/constants';
+
+export default function ServicePolicyPage() {
+  return (
+    <LegalLayout
+      title="Managed Service Policy"
+      lastUpdated="December 2026"
+      sections={[
+        { heading: 'What the subscriptions cover', body: [
+          'Starter Ops and Managed Growth cover one managed website on a supported website platform or standard managed hosting environment. The service is operational website care, not an unlimited development retainer.',
+          'Starter Ops includes up to five corporate email accounts, weekly backup service, migration assessment for compatible environments, SSL certificate management where supported, basic website health checks, and email and ticket support.',
+          'Managed Growth includes up to fifteen corporate email accounts where the selected hosting or email arrangement supports that capacity, daily backup service, migration support subject to the stated credit arrangement, SSL certificate management where supported, website availability monitoring, monthly security and health reviews, scoped performance optimization, an initial Website & Business Audit, Google Analytics 4 setup, Google Search Console setup, and priority WhatsApp support.',
+          'An email allowance does not override mailbox or storage limits imposed by a hosting or email provider. If a different email arrangement or hosting upgrade is needed, we will explain any additional cost before proceeding.'
+        ]},
+        { heading: 'Supported environments and exclusions', body: [
+          'Standard subscriptions are intended for supported website platforms and ordinary managed hosting, including compatible WordPress, Shopify, Wix, Squarespace, Webflow and similar environments.',
+          'VPS, dedicated servers, customer-managed cloud instances, AWS, Azure, Google Cloud, Kubernetes and environments requiring server-level administration are not included in Starter Ops or Managed Growth. These require a separate assessment and written Custom Infrastructure Management quotation.',
+          'Custom application development, major redesigns, new features, large content projects, emergency recovery beyond the agreed scope, third-party licence fees, hosting fees and domain registration or renewal fees are not included unless expressly stated in a written quotation.'
+        ]},
+        { heading: 'Environment declaration and onboarding', body: [
+          'Before purchasing a standard subscription, you must confirm that your website uses a supported website platform or standard managed hosting arrangement and does not require server-level infrastructure administration.',
+          'If you use a VPS, dedicated server or cloud infrastructure, or you do not know how your website is hosted, contact HostSuite for an assessment before payment.',
+          'We verify the website platform and hosting arrangement during onboarding. If the actual environment materially differs from the information supplied, we will explain the issue and offer either a custom-scope upgrade quotation or a refund under the applicable refund terms. We will not automatically upgrade your plan or charge an additional amount without your approval.'
+        ]},
+        { heading: 'Fair use and additional work', body: [
+          'Subscriptions cover the recurring operational tasks and allowances stated in the package description and agreed onboarding scope. They do not include unlimited development, redesigns, content production, integrations or third-party services.',
+          'Work outside the agreed scope will be described and quoted separately. We will obtain your approval before beginning chargeable additional work.'
+        ]},
+        { heading: 'Backups, monitoring and third parties', body: [
+          'Backup frequency and monitoring coverage depend on the selected package, website platform and hosting provider. Backup storage, retention, off-site copies and restoration limits will be confirmed during onboarding; do not assume a backup is a guarantee against every form of data loss.',
+          'Availability monitoring can identify certain outages or service failures, but it does not guarantee uninterrupted uptime or automatic resolution. Third-party providers, platforms, registrars and payment services remain subject to their own terms and availability.',
+          'We will explain any material platform limitation or additional third-party cost before proceeding.'
+        ]},
+        { heading: 'Support and response', body: [
+          'Starter Ops support is provided through email and the HostSuite ticket system. Managed Growth includes priority WhatsApp support. A response or acknowledgement target is not a guarantee that an issue will be resolved within that time. Support hours and any applicable service-level commitments will be stated in the customer service schedule or written agreement.'
+        ]},
+        { heading: 'Migration and service credits', body: [
+          'Migration is subject to platform compatibility, access, data integrity and a reasonable assessment of the source environment. Managed Growth migration credits are calculated and confirmed in writing before migration; they do not automatically cover domain, hosting or third-party subscription charges.'
+        ]},
+        { heading: 'Individual services', body: [
+          'One-time setup services and defined-period services are listed separately in the HostSuite Individual Services Catalogue. A defined-period purchase, such as one month of backup or monitoring, does not automatically renew unless a separate recurring-payment consent is expressly obtained.',
+          'Google Analytics, Search Console and Google Business Profile are third-party products. HostSuite charges for setup work, not for the third-party product itself. Google controls eligibility, account approval, indexing and verification outcomes.'
+        ]},
+        { heading: 'Custom infrastructure engagements', body: [
+          'Custom Infrastructure Management is not a fixed-price catalogue item or standard subscription. Each engagement requires technical assessment, a written scope, a separate onboarding fee where applicable, a recurring management fee where agreed, and separately quoted projects or emergency work.',
+          'Cloud, hosting, software licence and third-party provider charges are separate from Vobels management fees unless a written quotation expressly says otherwise.'
+        ]},
+        { heading: 'Contact', body: [
+          `For questions about service scope or eligibility, contact ${BRAND.supportEmail}.`
+        ]}
+      ]}
+    />
+  );
+}
