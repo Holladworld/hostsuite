@@ -105,7 +105,7 @@ export async function POST(request: Request) {
       .eq('id', input.serviceId).maybeSingle();
     if (serviceError) throw serviceError;
     if (!service || service.service_type !== 'hosting') return NextResponse.json({ error: 'Hosting order not found.' }, { status: 404 });
-    const canContinueConnected = service.status === 'active' && service.provider === 'manual' && service.fulfilment_stage === 'connected';
+    const canContinueConnected = service.status === 'active' && service.provider === 'manual' && service.fulfilment_stage !== 'completed';
     if (!['paid', 'provisioning_failed'].includes(service.status) && !canContinueConnected) {
       return NextResponse.json({ error: 'This order is not waiting for manual fulfilment.' }, { status: 409 });
     }
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
       ...(isComplete && input.renewalDueAt
         ? { renewal_due_at: input.renewalDueAt, expires_at: input.renewalDueAt, renewal_status: 'scheduled' }
         : {}),
-    }).eq('id', service.id).or('status.in.(paid,provisioning_failed),and(status.eq.active,provider.eq.manual,fulfilment_stage.eq.connected)').select('id').maybeSingle();
+    }).eq('id', service.id).or('status.in.(paid,provisioning_failed),and(status.eq.active,provider.eq.manual,fulfilment_stage.neq.completed)').select('id').maybeSingle();
     if (update.error) throw update.error;
     if (!update.data) return NextResponse.json({ error: 'This order changed while it was being updated. Refresh and try again.' }, { status: 409 });
     const { error: eventError } = await admin.from('hosting_fulfilment_events').insert({
