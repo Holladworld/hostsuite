@@ -94,13 +94,14 @@ export async function POST(request: Request) {
           // Self-service hosting remains purchasable when reseller automation is
           // unavailable. The paid service is then routed to the admin manual-
           // fulfilment queue instead of rejecting the customer's order.
-          const providerReady = await verifyHostingProductPlan(providerName, product.metadata);
+          const managedByVobels = normalizedMetadata[productId]?.managementMode === 'hostsuite';
+          const providerReady = managedByVobels ? false : await verifyHostingProductPlan(providerName, product.metadata);
           const metadata = product.metadata && typeof product.metadata === 'object'
             ? product.metadata as Record<string, unknown> : {};
           const plans = metadata.providerPlans && typeof metadata.providerPlans === 'object'
             ? metadata.providerPlans as Record<string, unknown> : {};
           const hasManualPackageMapping = typeof plans.truehost === 'string' && plans.truehost.trim().length > 0;
-          if (!providerReady && !hasManualPackageMapping) {
+          if (!managedByVobels && !providerReady && !hasManualPackageMapping) {
             return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please contact HostSuite for assistance.' }, { status: 409 });
           }
         } else {
