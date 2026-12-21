@@ -58,7 +58,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       try {
         const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
         const result = await response.json() as { products?: Product[]; availabilityMessage?: string | null; checkoutAvailabilityMessage?: string | null; checkoutFee?: CheckoutFeeRule; error?: string };
-        if (!response.ok) throw new Error(result.error ?? 'We could not load the available plans.');
+        if (!response.ok) throw new Error('We could not load the available plans. Please try again.');
         const loadedProducts = result.products ?? [];
         // A domain search has already selected one exact extension. Keep that
         // product attached to the requested domain instead of showing the
@@ -68,14 +68,14 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
           : loadedProducts;
         const pricedProducts = relevantProducts.map((item) => item.id === initialPlanId && initialPrice !== undefined ? { ...item, price: initialPrice } : item);
         setProducts(pricedProducts);
-        setCatalogMessage(result.availabilityMessage ?? result.checkoutAvailabilityMessage ?? '');
+        setCatalogMessage('Plans are temporarily unavailable. Please try again shortly.');
         setCheckoutFeeRule(result.checkoutFee ?? null);
         if (initialPlanId) {
           setSelected(pricedProducts.find((item) => item.id === initialPlanId) ?? null);
           if (service === 'domain') setStep(2);
         }
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'We could not load the available plans.');
+      } catch {
+        toast.error('We could not load the available plans. Please try again.');
       }
     })();
   }, [service, initialPlanId, initialPrice]);
@@ -93,21 +93,21 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     try {
       const response = await fetch(`/api/domains/search?domain=${encodeURIComponent(value)}`, { cache: 'no-store' });
       const result = await response.json() as { results?: Array<{ domain: string; available: boolean | null; message: string | null }>; error?: string; message?: string };
-      if (!response.ok) throw new Error(result.error ?? result.message ?? 'We could not verify this domain.');
+      if (!response.ok) throw new Error('We could not check this domain right now. Please try again.');
       const exact = result.results?.find((item) => item.domain.toLowerCase() === value);
-      if (!exact || typeof exact.available !== 'boolean') throw new Error(exact?.message ?? 'The registry could not confirm this domain. Please try again.');
+      if (!exact || typeof exact.available !== 'boolean') throw new Error('We could not confirm this domain right now. Please try again.');
       if (service === 'domain' && exact.available === true) {
         const quoteResponse = await fetch(`/api/domains/checkout-quote?domain=${encodeURIComponent(value)}`, { cache: 'no-store' });
         const quote = await quoteResponse.json() as { purchaseReady?: boolean; product?: Product; message?: string };
-        if (!quoteResponse.ok || !quote.purchaseReady || !quote.product) throw new Error(quote.message || 'Live registration pricing is not ready for this domain.');
+        if (!quoteResponse.ok || !quote.purchaseReady || !quote.product) throw new Error('We could not confirm the registration price. Please try again shortly.');
         setDomainQuotedPrice(quote.product.price);
         setProducts((current) => current.map((item) => item.id === quote.product!.id ? { ...item, price: quote.product!.price } : item));
         setSelected((current) => current?.id === quote.product!.id ? { ...current, price: quote.product!.price } : current);
       }
       setAvailability(exact.available);
-    } catch (error) {
+    } catch {
       if (service === 'domain') setAvailability(null);
-      setAvailabilityError(error instanceof Error ? error.message : 'We could not verify this domain.');
+      setAvailabilityError('We could not confirm this domain right now. Please try again shortly.');
     }
   }
 
@@ -170,10 +170,10 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       const result = await response.json() as { authorizationUrl?: string; error?: string; orderId?: string };
       if (!response.ok || !result.authorizationUrl) {
         if (response.status === 502) checkoutIdempotency.current = null;
-        throw new Error(result.error ?? 'Unable to start payment.');
+        throw new Error('We could not start your payment. Please try again.');
       }
       window.location.assign(result.authorizationUrl);
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to start payment.'); setBusy(false); }
+    } catch { toast.error('We could not start your payment. Please try again.'); setBusy(false); }
   }
 
   function next() {
@@ -199,7 +199,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     <Link href={service === 'hosting' ? '/hosting' : service === 'domain' ? '/domains' : '/portal/services'} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Back</Link>
     <div className="mt-8 flex items-start gap-4"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Icon className="h-6 w-6" /></div><div><p className="text-sm font-medium text-primary">HostSuite {info.title.toLowerCase()}</p><h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{info.title}</h1><p className="mt-2 max-w-2xl text-muted-foreground">{info.subtitle}</p><Badge variant="outline" className="mt-3">{managementLabel}</Badge></div></div>
     <div className="mt-8 flex items-center gap-2 text-xs font-medium text-muted-foreground"><Badge variant={step >= 1 ? 'default' : 'outline'}>1 Plan</Badge><span>→</span><Badge variant={step >= 2 ? 'default' : 'outline'}>2 Configure</Badge><span>→</span><Badge variant={step >= 3 ? 'default' : 'outline'}>3 Review & pay</Badge></div>
-    {step === 1 && <section className="mt-6"><Card><CardHeader><CardTitle>Choose your plan</CardTitle><CardDescription>These prices come from the active HostSuite catalogue. Supplier plan references stay server-side.</CardDescription></CardHeader><CardContent><div className="grid gap-4 sm:grid-cols-2">{products.map((product) => <button key={product.id} type="button" onClick={() => setSelected(product)} className={`rounded-2xl border p-5 text-left transition ${selected?.id === product.id ? 'border-primary ring-2 ring-primary/20' : 'border-border hover:border-primary/40'}`}><div className="flex items-start justify-between gap-4"><div><p className="font-semibold">{product.name}</p><p className="mt-1 text-sm text-muted-foreground">{product.description}</p></div>{selected?.id === product.id && <Check className="h-5 w-5 text-primary" />}</div><p className="mt-5 text-2xl font-bold">{product.currency} {Number(product.price).toLocaleString()}<span className="text-sm font-normal text-muted-foreground">{product.billing_mode === 'subscription' ? ` / ${product.interval}` : ''}</span></p>{product.checkoutAvailable === false && <p className="mt-3 text-sm text-amber-700">{product.checkoutMessage || 'Online checkout is temporarily unavailable for this product.'}</p>}</button>)}</div>{products.length === 0 && <div className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">{catalogMessage || `No active ${service} products are configured yet. Add the product in the HostSuite billing catalogue before selling this service.`}</div>}<Button className="mt-6 gap-2" disabled={!selected || selected.checkoutAvailable === false} onClick={next}>Continue <ArrowRight className="h-4 w-4" /></Button></CardContent></Card></section>}
+    {step === 1 && <section className="mt-6"><Card><CardHeader><CardTitle>Choose your plan</CardTitle><CardDescription>Choose the plan that best suits your needs.</CardDescription></CardHeader><CardContent><div className="grid gap-4 sm:grid-cols-2">{products.map((product) => <button key={product.id} type="button" onClick={() => setSelected(product)} className={`rounded-2xl border p-5 text-left transition ${selected?.id === product.id ? 'border-primary ring-2 ring-primary/20' : 'border-border hover:border-primary/40'}`}><div className="flex items-start justify-between gap-4"><div><p className="font-semibold">{product.name}</p><p className="mt-1 text-sm text-muted-foreground">{product.description}</p></div>{selected?.id === product.id && <Check className="h-5 w-5 text-primary" />}</div><p className="mt-5 text-2xl font-bold">{product.currency} {Number(product.price).toLocaleString()}<span className="text-sm font-normal text-muted-foreground">{product.billing_mode === 'subscription' ? ` / ${product.interval}` : ''}</span></p>{product.checkoutAvailable === false && <p className="mt-3 text-sm text-amber-700">{'Online checkout is temporarily unavailable for this plan.'}</p>}</button>)}</div>{products.length === 0 && <div className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">{catalogMessage || `There are no ${service} plans available right now. Please check back shortly.`}</div>}<Button className="mt-6 gap-2" disabled={!selected || selected.checkoutAvailable === false} onClick={next}>Continue <ArrowRight className="h-4 w-4" /></Button></CardContent></Card></section>}
     {step === 2 && <section className="mt-6 space-y-5"><Card><CardHeader><CardTitle>{service === 'domain' ? (initialPlanId && initialDomain ? 'Your selected domain' : 'Find your domain') : 'Connect your domain'}</CardTitle><CardDescription>{service === 'domain' ? (initialPlanId && initialDomain ? 'You chose this domain from the available options. We have confirmed its current availability and registration price.' : 'Search for the domain you want to register.') : 'Connect a domain that is already registered. If you need one, register it separately first.'}</CardDescription></CardHeader><CardContent>{service === 'domain' ? (initialPlanId && initialDomain ? <div className="rounded-xl border p-4"><div className="flex items-center gap-2 text-sm font-medium text-emerald-700"><Check className="h-4 w-4" /> Availability and registration price confirmed</div><p className="mt-2 break-all text-lg font-semibold">{initialDomain}</p><p className="mt-1 text-sm text-muted-foreground">You can now enter the contact details for registration.</p></div> : <><div className="flex gap-2"><Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="mybusiness.com"/><Button type="button" variant="outline" onClick={() => void checkAvailability()} disabled={!query.trim()}><Search className="mr-2 h-4 w-4" /> Check availability</Button></div>{searched && <div className={`mt-4 rounded-xl border p-4 text-sm ${availability === true ? 'border-emerald-500/30 bg-emerald-500/5' : availability === false ? 'border-amber-500/30 bg-amber-500/5' : 'border-border bg-muted/30'}`}><p className="font-medium">{availability === true ? `${domain} appears available.` : availability === false ? `${domain} is not available.` : 'We could not confirm availability.'}</p><p className="mt-1 text-muted-foreground">{availabilityError || 'This result comes from the registry. Registration is subject to registrar rules and final confirmation.'}</p></div>}{suggestions.length > 0 && <div className="mt-5"><p className="text-sm font-medium">Other suggestions</p><div className="mt-2 flex flex-wrap gap-2">{suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => { setQuery(suggestion); setDomain(suggestion); setAvailability(null); setSearched(false); }} className="rounded-full border px-3 py-1.5 text-sm hover:border-primary">{suggestion}</button>)}</div><p className="mt-2 text-xs text-muted-foreground">Suggestions are generated names. Check each one before selecting it.</p></div>}</>) : <><div className="grid gap-3 sm:grid-cols-2"><button type="button" onClick={() => setDomainMode('existing')} className={`rounded-xl border p-4 text-left ${domainMode === 'existing' ? 'border-primary ring-2 ring-primary/20' : ''}`}><p className="font-semibold">I already have a domain</p><p className="mt-1 text-xs text-muted-foreground">Use an existing domain with this service.</p></button><Link href="/domains" className="rounded-xl border p-4 text-left transition hover:border-primary/50"><p className="font-semibold">Need a domain?</p><p className="mt-1 text-xs text-muted-foreground">Register it separately, then return here to connect it.</p></Link></div><div className="mt-4"><label className="text-sm font-medium">Domain name</label><Input className="mt-2" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="mybusiness.com" /></div></>}</CardContent></Card>
       {service === 'domain' && availability === true && <Card><CardHeader><CardTitle>Your contact details</CardTitle><CardDescription>Please fill in your details for domain registration. We will use this information to register the domain after your payment is confirmed.</CardDescription></CardHeader><CardContent><div className="grid gap-3 sm:grid-cols-2">{contactInput('firstname', 'First name')}{contactInput('lastname', 'Last name')}{contactInput('email', 'Email address')}{contactInput('phonenumber', 'Phone number')}{contactInput('address1', 'Street address')}{contactInput('address2', 'Address line 2 (optional)')}{contactInput('city', 'City')}{contactInput('state', 'State')}{contactInput('zipcode', 'Postal code')}{contactInput('country', 'Country')}</div></CardContent></Card>}
       {service === 'email' && <Card><CardHeader><CardTitle>Which email addresses do you need?</CardTitle><CardDescription>For example, hello@yourbusiness.com or sales@yourbusiness.com.</CardDescription></CardHeader><CardContent><div className="space-y-2">{emailAddresses.map((address, index) => <Input key={index} value={address} onChange={(e) => setEmailAddresses((current) => current.map((item, i) => i === index ? e.target.value : item))} placeholder="hello@yourbusiness.com" />)}</div><Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEmailAddresses((current) => [...current, ''])}>Add another address</Button></CardContent></Card>}
