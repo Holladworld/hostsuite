@@ -442,58 +442,97 @@ export type WhoGoHostTldPriceRow = {
  * The Domains Reseller price-list endpoint returns one row per TLD/currency,
  * including operation prices and supported registration periods.
  */
-export async function getWhoGoHostTldPricingCatalogue(options: { offset?: number; limit?: number } = {}): Promise<ProviderResult<{ rows: WhoGoHostTldPriceRow[]; rawCount: number; nextOffset: number; complete: boolean }>> {
-  // Use the documented inventory endpoint, then the existing per-operation
-  // pricing endpoints. Do not depend on an assumed bulk /tlds/pricing route.
-  const inventory = await getWhoGoHostAvailableTlds();
+export async function getWhoGoHostTldPricingCatalogue(_options: { offset?: number; limit?: number } = {}): Promise<ProviderResult<{ rows: WhoGoHostTldPriceRow[]; rawCount: number; nextOffset: number; complete: boolean }>> {
+  // The reseller returns the full catalogue as an array from /tlds/pricing.
+  // Do not fan out into per-domain pricing requests: those return HTTP 400
+  // for this account and are unnecessary when the bulk catalogue is available.
+  const [inventory, catalogue] = await Promise.all([
+    getWhoGoHostAvailableTlds(),
+    request<unknown>(`${baseUrl()}/tlds/pricing`, {
+      method: 'GET',
+      headers: { accept: 'application/json' },
+    }),
+  ]);
   if (!inventory.ok) return inventory;
+  if (!catalogue.ok) return catalogue;
 
-  const rows: WhoGoHostTldPriceRow[] = [];
-  const allTlds = inventory.data.tlds;
-  const offset = Math.max(0, Math.floor(options.offset ?? 0));
-  const limit = Math.max(1, Math.min(4, Math.floor(options.limit ?? 4)));
-  const tlds = allTlds.slice(offset, offset + limit);
-  let cursor = 0;
-  const concurrency = 2;
-
-  await Promise.all(Array.from({ length: Math.min(concurrency, tlds.length) }, async () => {
-    while (true) {
-      const index = cursor++;
-      if (index >= tlds.length) return;
-      const tld = tlds[index];
-      const sampleDomain = `hostsuite${tld}`;
-      const [register, renew, transfer] = await Promise.all([
-        getWhoGoHostDomainPricing(sampleDomain, 'register'),
-        getWhoGoHostDomainPricing(sampleDomain, 'renew'),
-        getWhoGoHostDomainPricing(sampleDomain, 'transfer'),
-      ]);
-      const prices = {
-        register: register.ok ? register.data.amount : null,
-        renew: renew.ok ? renew.data.amount : null,
-        transfer: transfer.ok ? transfer.data.amount : null,
-      };
-      const errors: Partial<Record<WhoGoHostDomainPriceType, string>> = {};
-      if (!register.ok) errors.register = register.message;
-      if (!renew.ok) errors.renew = renew.message;
-      if (!transfer.ok) errors.transfer = transfer.message;
-      // Keep every inventoried TLD, including those whose three price requests
-      // failed. A failed quote is reported as a failure, never converted to zero.
-      rows.push({ tld, years: [1], currency: 'NGN', prices, errors });
-    }
-  }));
-
-  if (!rows.length) {
+  const parseAmount = (value: unknown): number | null => {
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    const parsed = Number(typeof value === 'string' ? value.replace(/[,\\s₦]/g, '') : value);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  };
+  const normalizeTld = (value: unknown): string | null => {
+    if (typeof value !== 'string') return null;
+    const normalized = value.trim().toLowerCase().replace(/^\\.+/, '');
+    return /^(?:[a-z0-9-]+\\.)*[a-z]{2,63}$/.test(normalized) ? `.${normalized}` : null;
+  };
+  const root = catalogue.data;
+  const rowsValue = Array.isArray(root)
+    ? root
+    : record(root).data ?? record(root).tlds ?? record(root).pricing ?? record(root).result;
+  if (!Array.isArray(rowsValue)) {
     return {
       ok: false,
       code: 'PROVIDER_ERROR',
-      message: 'WhoGoHost returned an empty TLD inventory. No catalogue changes were made.',
+      message: 'WhoGoHost /tlds/pricing did not return the expected pricing list. No catalogue prices were changed.',
     };
   }
 
-  rows.sort((a, b) => a.tld.localeCompare(b.tld));
-  return { ok: true, data: { rows, rawCount: allTlds.length, nextOffset: offset + tlds.length, complete: offset + tlds.length >= allTlds.length } };
-}
+  const ngnPrices = new Map<string, {
+    years: number[];
+    register: number | null;
+    renew: number | null;
+    transfer: number | null;
+  }>();
+  for (const item of rowsValue) {
+    const value = record(item);
+    const tld = normalizeTld(value.tld ?? value.extension);
+    const currency = typeof value.currencyCode === 'string' ? value.currencyCode.trim().toUpperCase()
+      : typeof value.currency === 'string' ? value.currency.trim().toUpperCase() : '';
+    if (!tld || currency !== 'NGN') continue;
+    const years = Array.isArray(value.years)
+      ? Array.from(new Set(value.years.map(Number).filter((year) => Number.isInteger(year) && year >= 1 && year <= 10)))
+      : [];
+    ngnPrices.set(tld, {
+      // The catalogue exposes one operation price per currency, not a
+      // separate amount per term. Only the one-year price is safe to apply.
+      years: years.includes(1) ? [1] : [],
+      register: parseAmount(value.registrationPrice ?? value.registerPrice),
+      renew: parseAmount(value.renewalPrice ?? value.renewPrice),
+      transfer: parseAmount(value.transferPrice),
+    });
+  }
 
+  const rows: WhoGoHostTldPriceRow[] = inventory.data.tlds.map((tld) => {
+    const price = ngnPrices.get(tld);
+    const errors: Partial<Record<WhoGoHostDomainPriceType, string>> = {};
+    const prices = {
+      register: price?.years.includes(1) ? price.register : null,
+      renew: price?.years.includes(1) ? price.renew : null,
+      transfer: price?.years.includes(1) ? price.transfer : null,
+    };
+    if (!price || !price.years.includes(1)) {
+      for (const operation of ['register', 'renew', 'transfer'] as WhoGoHostDomainPriceType[]) {
+        errors[operation] = 'WhoGoHost did not provide a verified NGN one-year price for this extension.';
+      }
+    } else {
+      if (prices.register === null) errors.register = 'WhoGoHost registration price is missing or invalid.';
+      if (prices.renew === null) errors.renew = 'WhoGoHost renewal price is missing or invalid.';
+      if (prices.transfer === null) errors.transfer = 'WhoGoHost transfer price is missing or invalid.';
+    }
+    return { tld, years: [1], currency: 'NGN', prices, errors };
+  });
+
+  return {
+    ok: true,
+    data: {
+      rows,
+      rawCount: inventory.data.rawCount,
+      nextOffset: inventory.data.rawCount,
+      complete: true,
+    },
+  };
+}
 
 /**
  * Read-only probe for the reseller's bulk TLD pricing endpoint.
