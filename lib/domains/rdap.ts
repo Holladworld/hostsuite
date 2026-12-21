@@ -106,7 +106,7 @@ export async function queryRdapDomain(
     const response = await fetcher(endpoint.toString(), {
       headers: { Accept: 'application/rdap+json, application/json' },
       cache: 'no-store',
-      redirect: 'manual',
+      redirect: 'follow',
       signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
     });
     if (response.status === 404) return { status: 'available', source: 'rdap' };

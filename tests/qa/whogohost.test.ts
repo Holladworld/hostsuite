@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { whogohostProvider } from '../../lib/providers/whogohost';
+import { getWhoGoHostTldPricingCatalogue, whogohostProvider } from '../../lib/providers/whogohost';
 import type { DomainRegistrationInput } from '../../lib/providers/types';
 
 const input: DomainRegistrationInput = {
@@ -17,6 +17,39 @@ const input: DomainRegistrationInput = {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+describe('WhoGoHost bulk catalogue pricing', () => {
+  it('returns the requested full TLD catalogue page from the supported bulk endpoint', async () => {
+    vi.stubEnv('WHOGOHOST_API_EMAIL', 'reseller@example.test');
+    vi.stubEnv('WHOGOHOST_API_KEY', 'test-key');
+    vi.stubEnv('WHOGOHOST_API_BASE_URL', 'https://reseller.example.test/api');
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith('/tlds')) {
+        return new Response(JSON.stringify(['com', 'com.ng']), { status: 200 });
+      }
+      if (url.endsWith('/tlds/pricing')) {
+        return new Response(JSON.stringify([
+          { tld: 'com', currencyCode: 'NGN', years: [1], registrationPrice: 14999, renewalPrice: 14999, transferPrice: 14999 },
+          { tld: 'com.ng', currencyCode: 'NGN', years: [1], registrationPrice: 3000, renewalPrice: 3000, transferPrice: 3000 },
+        ]), { status: 200 });
+      }
+      throw new Error('Unexpected individual pricing endpoint: ' + url);
+    }));
+
+    const result = await getWhoGoHostTldPricingCatalogue({ offset: 0, limit: 100 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.rows).toHaveLength(2);
+    expect(result.data.rows.find((row) => row.tld === '.com')?.prices.register).toBe(14999);
+    expect(result.data.rows.find((row) => row.tld === '.com.ng')?.prices.register).toBe(3000);
+    expect(result.data.complete).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(calls.some((url) => url.includes('/order/pricing/domains/'))).toBe(false);
+  });
 });
 
 describe('WhoGoHost domain registration safety', () => {

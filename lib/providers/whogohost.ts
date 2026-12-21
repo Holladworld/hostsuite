@@ -528,7 +528,7 @@ export async function getWhoGoHostTldPricingCatalogue(options: { offset?: number
   // Four TLDs per invocation keeps the three operation-price writes per TLD
   // comfortably below the Worker subrequest ceiling.
   const offset = Math.max(0, Math.floor(options.offset ?? 0));
-  const limit = Math.min(4, Math.max(1, Math.floor(options.limit ?? 4)));
+  const limit = Math.min(100, Math.max(1, Math.floor(options.limit ?? 4)));
   const batch = rows.slice(offset, offset + limit);
   const nextOffset = offset + batch.length;
 

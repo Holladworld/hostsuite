@@ -92,7 +92,10 @@ export async function GET(request: Request) {
       operationPricesByProduct.set(row.product_id, byOperation);
     }
 
-    const priorityOrder = ['.com', '.com.ng', '.ng', '.net', '.org', '.africa', '.online', '.org.ng', '.co.uk', '.io'];
+    const priorityOrder = [
+      '.com', '.com.ng', '.name.ng', '.mobi.ng', '.net.ng', '.edu.ng',
+      '.ng', '.org.ng', '.africa', '.net', '.org', '.co', '.online', '.io',
+    ];
     const candidates = query.includes('.')
       ? Array.from(new Set([
           query,
@@ -105,7 +108,7 @@ export async function GET(request: Request) {
             return suffix ? priorityOrder.indexOf(suffix) : priorityOrder.length;
           };
           return rank(a) - rank(b);
-        }).slice(0, 6);
+        }).slice(0, 8);
 
     const results = await mapWithConcurrency(candidates, 2, async (domain) => {
       const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
