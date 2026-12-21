@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
-import { getWhoGoHostTldPricingCatalogue } from '@/lib/providers/whogohost';
+import { getWhoGoHostTldPricingForExtension } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
 import { customerMessages } from '@/lib/customer-messages';
@@ -57,15 +57,15 @@ export async function GET(request: Request) {
     // This reseller account's supported source of truth is the bulk TLD
     // catalogue. Its individual /order/pricing/domains/* endpoint returns
     // HTTP 400 for this account, so checkout must re-read the bulk catalogue.
-    const supplierCatalogue = await getWhoGoHostTldPricingCatalogue({ offset: 0, limit: 100 });
-    if (!supplierCatalogue.ok) {
-      console.error('Domain registration price lookup failed:', { domain, result: supplierCatalogue });
+    const supplierQuote = await getWhoGoHostTldPricingForExtension(tld);
+    if (!supplierQuote.ok) {
+      console.error('Domain registration price lookup failed:', { domain, result: supplierQuote });
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
           message: customerMessages.domainPriceUnavailable,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
-    const supplierTld = supplierCatalogue.data.rows.find((row) => row.tld === tld);
+    const supplierTld = supplierQuote.data;
     const supplierCost = supplierTld?.prices.register;
     if (typeof supplierCost !== 'number' || !Number.isFinite(supplierCost) || supplierCost <= 0) {
       return NextResponse.json({
