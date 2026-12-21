@@ -77,7 +77,10 @@ export async function POST(request: Request) {
           if (!availability.ok) return NextResponse.json({ error: 'We could not confirm this domain is available. Please return to domain search and try again.' }, { status: 409 });
           if (providerName === 'whogohost' || providerName === 'go54') {
             const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
-            if (!supplierQuote.ok) return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
+            if (!supplierQuote.ok) {
+              console.error('Domain registration price recheck failed:', { domain: requestedDomain, result: supplierQuote });
+              return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
+            }
             const expectedPriceRaw = request.headers.get('x-domain-quoted-price');
             const expectedPriceFromMetadata = parsed.data.metadata?.[productId]?.expectedDomainPrice;
             const expectedPrice = expectedPriceRaw !== null
