@@ -71,7 +71,11 @@ export async function POST(request: Request) {
       }
 
       const quantity = parsed.data.quantities?.[productId] ?? 1;
-      const configuration = validateCheckoutItemConfiguration(product.product_type, quantity, parsed.data.metadata?.[productId] ?? {});
+      const rawConfiguration = parsed.data.metadata?.[productId] ?? {};
+      const validationConfiguration = product.product_type === 'managed_service'
+        ? { ...rawConfiguration, setupKind: product.metadata?.setupKind }
+        : rawConfiguration;
+      const configuration = validateCheckoutItemConfiguration(product.product_type, quantity, validationConfiguration);
       if (!configuration.ok) return NextResponse.json({ error: 'Please check the details you entered and try again.' }, { status: 400 });
       normalizedMetadata[productId] = configuration.metadata;
       if (product.product_type === 'managed_service') {
