@@ -429,9 +429,14 @@ function ActionGrid({ actions }: { actions: ServiceAction[] }) {
         if (action.href) {
           return (
             <Button key={action.label} asChild>
-              {action.href.startsWith('/') ? <Link href={action.href}>{action.label}</Link> : <a href={action.href} target="_blank" rel="noreferrer">
-                {action.href.startsWith('/') ? null : <><span>{action.label}</span><ExternalLink className="ml-2 h-4 w-4" /></>}
-              </a>}
+              {action.href.startsWith('/') ? (
+                <Link href={action.href}>{action.label}</Link>
+              ) : (
+                <a href={action.href} target="_blank" rel="noreferrer">
+                  {action.label}
+                  <ExternalLink className="ml-2 h-4 w-4" />
+                </a>
+              )}
             </Button>
           );
         }
