@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { supabase, useAuth } from '@/lib/supabase-client';
 import { BRAND, waLink } from '@/lib/constants';
 import { toast } from 'sonner';
+import { customerMessages } from '@/lib/customer-messages';
 
 export default function PortalLoginPage() {
   return (
@@ -46,7 +47,7 @@ function PortalLoginInner() {
   useEffect(() => {
     const errorParam = searchParams.get('error');
     if (errorParam === 'unauthorized') {
-      toast.error('Unauthorized access. Admin only.');
+      toast.error(customerMessages.accessDenied);
     }
   }, [searchParams]);
 
@@ -111,7 +112,8 @@ function PortalLoginInner() {
       }
       setAuthenticating(true);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Authentication failed.');
+      console.error('[HostSuite] Account sign-in or registration failed:', err);
+      toast.error(customerMessages.signInFailed);
     } finally {
       setBusy(false);
     }
@@ -174,9 +176,8 @@ function PortalLoginInner() {
 
             {authError && (
               <div role="alert" className="mt-5 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                <p className="font-semibold">Portal authentication could not initialize.</p>
-                <p className="mt-1 break-words">{authError}</p>
-                <p className="mt-2 text-xs text-muted-foreground">Please share this message with HostSuite support. Do not share your password or authentication tokens.</p>
+                <p className="font-semibold">Your account connection is temporarily unavailable.</p>
+                <p className="mt-1">Please refresh the page or try again shortly.</p>
               </div>
             )}
 
@@ -251,7 +252,7 @@ function PortalLoginInner() {
 
             <div className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-center text-xs text-muted-foreground">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-secondary" />
-              Secured by Supabase authentication
+              Your account is protected by HostSuite
             </div>
 
             <p className="mt-5 text-center text-sm text-muted-foreground">
