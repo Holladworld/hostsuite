@@ -90,10 +90,25 @@ export async function POST(request: Request) {
 
       if (['domain', 'hosting', 'email', 'website'].includes(product.product_type)) {
         const providerName = getProductProviderName(product.product_type, product.metadata);
-        const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
-        if (providerBlock) return NextResponse.json({ error: customerMessages.checkoutUnavailable }, { status: 409 });
-        if (product.product_type === 'hosting' && !(await verifyHostingProductPlan(providerName, product.metadata))) {
-          return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please choose another plan or try again later.' }, { status: 409 });
+        if (product.product_type === 'hosting') {
+          // Self-service hosting remains purchasable when reseller automation is
+          // unavailable. The paid service is then routed to the admin manual-
+          // fulfilment queue instead of rejecting the customer's order.
+          const providerReady = await verifyHostingProductPlan(providerName, product.metadata);
+          const metadata = product.metadata && typeof product.metadata === 'object'
+            ? product.metadata as Record<string, unknown> : {};
+          const plans = metadata.providerPlans && typeof metadata.providerPlans === 'object'
+            ? metadata.providerPlans as Record<string, unknown> : {};
+          const hasManualPackageMapping = typeof plans.truehost === 'string' && plans.truehost.trim().length > 0;
+          if (!providerReady && !hasManualPackageMapping) {
+            return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please contact HostSuite for assistance.' }, { status: 409 });
+          }
+          if (!providerReady) {
+            normalizedMetadata[productId] = { ...normalizedMetadata[productId], fulfillmentMode: 'manual' };
+          }
+        } else {
+          const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
+          if (providerBlock) return NextResponse.json({ error: customerMessages.checkoutUnavailable }, { status: 409 });
         }
         if (product.product_type === 'domain') {
           const requestedDomain = typeof configuration.metadata.requestedDomain === 'string'
