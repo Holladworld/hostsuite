@@ -109,6 +109,15 @@ BEGIN
     RAISE EXCEPTION 'Domain operation pricing table or atomic price-history function is missing';
   END IF;
 
+  IF has_column_privilege('anon', 'public.service_instances', 'provider', 'SELECT')
+    OR has_column_privilege('authenticated', 'public.service_instances', 'provider', 'SELECT')
+    OR has_column_privilege('anon', 'public.billing_order_items', 'provider', 'SELECT')
+    OR has_column_privilege('authenticated', 'public.billing_order_items', 'provider', 'SELECT')
+    OR NOT has_column_privilege('authenticated', 'public.service_instances', 'id', 'SELECT')
+    OR NOT has_column_privilege('authenticated', 'public.billing_order_items', 'id', 'SELECT') THEN
+    RAISE EXCEPTION 'Supplier provider columns remain accessible or customer-safe columns lost SELECT access';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_class
     WHERE oid='public.hosting_supplier_records'::regclass AND relrowsecurity
@@ -205,8 +214,8 @@ BEGIN
   SELECT count(*) INTO migration_count
   FROM supabase_migrations.schema_migrations;
 
-  IF migration_count <> 38 THEN
-    RAISE EXCEPTION 'Expected 38 migrations after full replay; found %', migration_count;
+  IF migration_count <> 39 THEN
+    RAISE EXCEPTION 'Expected 39 migrations after full replay; found %', migration_count;
   END IF;
 
   RAISE NOTICE 'HostSuite migration assertions passed: % migrations, required billing/customer-care schema, RLS and RPC permissions verified', migration_count;
