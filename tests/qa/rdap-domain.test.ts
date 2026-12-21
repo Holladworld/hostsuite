@@ -53,6 +53,27 @@ describe('RDAP domain availability', () => {
       .resolves.toEqual({ status: 'available', source: 'rdap' });
   });
 
+  it('retries a transient registry gateway failure without weakening availability checks', async () => {
+    let calls = 0;
+    const fetcher: typeof fetch = async () => {
+      calls += 1;
+      return calls === 1
+        ? new Response('', { status: 502 })
+        : new Response('', { status: 404 });
+    };
+    await expect(queryRdapDomain('example.com.ng', 'https://rdap.nic.net.ng/', fetcher))
+      .resolves.toEqual({ status: 'available', source: 'rdap' });
+    expect(calls).toBe(2);
+
+    let failedCalls = 0;
+    const stillUnavailable: typeof fetch = async () => {
+      failedCalls += 1;
+      return new Response('', { status: 502 });
+    };
+    expect((await queryRdapDomain('example.com.ng', 'https://rdap.nic.net.ng/', stillUnavailable)).status).toBe('indeterminate');
+    expect(failedCalls).toBe(2);
+  });
+
   it('treats a valid domain object as registered', async () => {
     const fetcher: typeof fetch = async () => new Response(JSON.stringify({
       objectClassName: 'domain',
