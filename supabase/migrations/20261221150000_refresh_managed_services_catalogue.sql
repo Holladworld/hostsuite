@@ -292,9 +292,9 @@ CREATE TRIGGER paid_setup_ticket_service_status
 REVOKE ALL ON FUNCTION public.sync_paid_setup_ticket_service_status() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.sync_paid_setup_ticket_service_status() TO service_role;
 
--- Allow the existing one-time WordPress/email setup catalogue items through the
--- generic payment RPC while keeping managed-plan subscriptions on their dedicated
--- terms-aware checkout route.
+-- Preserve verified domain-price snapshots, idempotent checkout-fee validation and
+-- the existing 7.5% fee rules while allowing only the existing one-time manual
+-- WordPress/email setup products through the generic payment RPC.
 CREATE OR REPLACE FUNCTION public.create_billing_checkout_order(
   p_user_id uuid,
   p_provider text,
@@ -315,9 +315,22 @@ DECLARE
   qty numeric;
   item_metadata jsonb;
   order_total numeric(14,2) := 0;
+  fee_pct numeric(7,4) := 0;
+  fee_fixed numeric(14,2) := 0;
+  fee_cap numeric(14,2);
+  fee_pass boolean := false;
+  fee_amount numeric(14,2) := 0;
+  final_total numeric(14,2) := 0;
   new_order_id uuid;
   fingerprint text;
   item_count integer := 0;
+  domain_snapshot jsonb;
+  domain_supplier_cost numeric(14,2);
+  domain_markup_pct numeric(7,3);
+  domain_retail_price numeric(14,2);
+  domain_verified_at timestamptz;
+  item_unit_price numeric(14,2);
+  existing_domain_price public.billing_domain_operation_prices%ROWTYPE;
 BEGIN
   IF p_user_id IS NULL OR p_provider IS NULL OR p_provider NOT IN ('paystack','flutterwave')
     OR NULLIF(trim(p_idempotency_key),'') IS NULL
@@ -346,6 +359,23 @@ BEGIN
       OR existing_order.request_fingerprint IS DISTINCT FROM fingerprint THEN
       RAISE EXCEPTION 'IDEMPOTENCY_KEY_CONFLICT';
     END IF;
+    SELECT rule.percentage_fee,rule.fixed_fee,rule.fee_cap,rule.pass_to_customer
+    INTO fee_pct,fee_fixed,fee_cap,fee_pass
+    FROM public.billing_payment_fee_rules AS rule
+    WHERE rule.provider=p_provider AND rule.currency=existing_order.currency AND rule.active=true
+      AND rule.starts_at<=now() AND (rule.ends_at IS NULL OR rule.ends_at>now())
+    ORDER BY rule.starts_at DESC,rule.created_at DESC LIMIT 1;
+
+    fee_amount := 0;
+    IF COALESCE(fee_pass,false) THEN
+      fee_amount := round(existing_order.subtotal * COALESCE(fee_pct,0) / 100 + COALESCE(fee_fixed,0),2);
+      IF fee_cap IS NOT NULL THEN fee_amount := least(fee_amount,fee_cap); END IF;
+    END IF;
+    IF existing_order.payment_fee_total <> fee_amount
+      OR existing_order.total <> existing_order.subtotal + fee_amount THEN
+      RAISE EXCEPTION 'CHECKOUT_TOTAL_CHANGED_RESTART';
+    END IF;
+
     RETURN QUERY
       SELECT existing_order.id, existing_order.total, existing_order.currency,
         (SELECT i.invoice_number FROM public.billing_invoices i WHERE i.order_id = existing_order.id ORDER BY i.created_at LIMIT 1),
@@ -353,7 +383,7 @@ BEGIN
     RETURN;
   END IF;
 
-  FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+  FOR item IN SELECT value FROM jsonb_array_elements(p_items) AS entries(value) ORDER BY value->>'product_id' LOOP
     IF jsonb_typeof(item) IS DISTINCT FROM 'object' THEN
       RAISE EXCEPTION 'INVALID_CHECKOUT_ITEM';
     END IF;
@@ -393,7 +423,7 @@ BEGIN
     END IF;
     IF EXISTS (
       SELECT 1 FROM jsonb_object_keys(item_metadata) AS keys(key)
-      WHERE key NOT IN ('domain','requestedDomain','domainContact','emailAddresses','serviceType','managementMode','mode','domainSource','searchQuery')
+      WHERE key NOT IN ('domain','requestedDomain','domainContact','emailAddresses','serviceType','managementMode','mode','domainSource','searchQuery','domainPriceSnapshot')
     ) THEN
       RAISE EXCEPTION 'INVALID_PRODUCT_CONFIGURATION';
     END IF;
@@ -447,7 +477,62 @@ BEGIN
       END IF;
     END IF;
 
-    order_total := order_total + product.price * qty;
+    IF product.product_type = 'domain' THEN
+      domain_snapshot := item_metadata->'domainPriceSnapshot';
+      IF jsonb_typeof(domain_snapshot) IS DISTINCT FROM 'object'
+        OR domain_snapshot->>'operation' IS DISTINCT FROM 'register'
+        OR domain_snapshot->>'termYears' IS DISTINCT FROM '1'
+        OR domain_snapshot->>'quoteStatus' IS DISTINCT FROM 'live_verified'
+        OR domain_snapshot->>'currency' IS DISTINCT FROM 'NGN' THEN
+        RAISE EXCEPTION 'DOMAIN_LIVE_PRICE_SNAPSHOT_REQUIRED';
+      END IF;
+      BEGIN
+        domain_supplier_cost := (domain_snapshot->>'supplierCost')::numeric;
+        domain_markup_pct := (domain_snapshot->>'markupPct')::numeric;
+        domain_retail_price := (domain_snapshot->>'retailPrice')::numeric;
+        domain_verified_at := now();
+      EXCEPTION WHEN others THEN
+        RAISE EXCEPTION 'INVALID_DOMAIN_LIVE_PRICE_SNAPSHOT';
+      END;
+      IF domain_supplier_cost <= 0 OR domain_markup_pct < 0 OR domain_markup_pct > 500
+        OR domain_retail_price <= 0 OR domain_verified_at IS NULL THEN
+        RAISE EXCEPTION 'INVALID_DOMAIN_LIVE_PRICE_SNAPSHOT';
+      END IF;
+      IF abs(domain_retail_price - greatest(
+        round((domain_supplier_cost * (1 + domain_markup_pct / 100)) / 100) * 100,
+        ceil(domain_supplier_cost / 100) * 100
+      )) >= 0.01 THEN
+        RAISE EXCEPTION 'INVALID_DOMAIN_RETAIL_PRICE';
+      END IF;
+      -- Lock the product row first so concurrent quotes for the same TLD
+      -- serialize. Only create a new price-history version when the actual
+      -- supplier cost or retail calculation changed.
+      PERFORM 1 FROM public.billing_products WHERE id = product.id FOR UPDATE;
+      SELECT * INTO existing_domain_price
+      FROM public.billing_domain_operation_prices
+      WHERE product_id = product.id AND operation = 'register' AND term_years = 1 AND active = true
+      FOR UPDATE;
+      IF FOUND
+        AND existing_domain_price.quote_status = 'live_verified'
+        AND existing_domain_price.supplier_cost = domain_supplier_cost
+        AND existing_domain_price.markup_pct = domain_markup_pct
+        AND existing_domain_price.retail_price = domain_retail_price THEN
+        UPDATE public.billing_domain_operation_prices
+        SET verified_at = domain_verified_at, updated_at = now()
+        WHERE id = existing_domain_price.id;
+        UPDATE public.billing_products
+        SET price = domain_retail_price, updated_at = now()
+        WHERE id = product.id;
+      ELSE
+        PERFORM public.admin_upsert_domain_operation_price(
+          product.id, 'register', 1, domain_supplier_cost, domain_markup_pct,
+          domain_retail_price, 'live_verified', domain_verified_at
+        );
+      END IF;
+      order_total := order_total + domain_retail_price * qty;
+    ELSE
+      order_total := order_total + product.price * qty;
+    END IF;
     item_count := item_count + 1;
   END LOOP;
 
@@ -455,12 +540,31 @@ BEGIN
     RAISE EXCEPTION 'INVALID_CHECKOUT_TOTAL';
   END IF;
 
+  SELECT rule.percentage_fee,rule.fixed_fee,rule.fee_cap,rule.pass_to_customer
+  INTO fee_pct,fee_fixed,fee_cap,fee_pass
+  FROM public.billing_payment_fee_rules AS rule
+  WHERE rule.provider=p_provider AND rule.currency='NGN' AND rule.active=true
+    AND rule.starts_at<=now() AND (rule.ends_at IS NULL OR rule.ends_at>now())
+  ORDER BY rule.starts_at DESC,rule.created_at DESC
+  LIMIT 1;
+
+  IF COALESCE(fee_pass,false) THEN
+    fee_amount := round(order_total * COALESCE(fee_pct,0) / 100 + COALESCE(fee_fixed,0),2);
+    IF fee_cap IS NOT NULL THEN fee_amount := least(fee_amount,fee_cap); END IF;
+  END IF;
+  final_total := order_total + fee_amount;
+
   INSERT INTO public.billing_orders(
-    user_id,status,currency,subtotal,total,provider,provider_reference,
+    user_id,status,currency,subtotal,total,payment_fee_total,pricing_snapshot,provider,provider_reference,
     idempotency_key,request_fingerprint,metadata
   ) VALUES (
-    p_user_id,'pending','NGN',order_total,order_total,p_provider,
-    p_provider_reference,p_idempotency_key,fingerprint,
+    p_user_id,'pending','NGN',order_total,final_total,fee_amount,
+    jsonb_build_object(
+      'subtotal',order_total,
+      'checkout_fee',jsonb_build_object('rate_pct',COALESCE(fee_pct,0),'fixed_fee',COALESCE(fee_fixed,0),'amount',fee_amount),
+      'total',final_total
+    ),
+    p_provider,p_provider_reference,p_idempotency_key,fingerprint,
     jsonb_build_object('source','portal')
   ) ON CONFLICT (idempotency_key) DO NOTHING
   RETURNING id INTO new_order_id;
@@ -480,31 +584,39 @@ BEGIN
     RETURN;
   END IF;
 
-  FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+  FOR item IN SELECT value FROM jsonb_array_elements(p_items) AS entries(value) ORDER BY value->>'product_id' LOOP
     SELECT * INTO product FROM public.billing_products
     WHERE id = (item->>'product_id')::uuid AND active = true;
     qty := (item->>'quantity')::numeric;
+    item_unit_price := product.price;
+    IF product.product_type = 'domain' THEN
+      item_unit_price := (item->'metadata'->'domainPriceSnapshot'->>'retailPrice')::numeric;
+    END IF;
     INSERT INTO public.billing_order_items(
       order_id,product_id,product_name,quantity,unit_price,total,metadata
     ) VALUES (
-      new_order_id,product.id,product.name,qty,product.price,
-      product.price * qty,COALESCE(item->'metadata','{}'::jsonb)
+      new_order_id,product.id,product.name,qty,item_unit_price,
+      item_unit_price * qty,COALESCE(item->'metadata','{}'::jsonb)
     );
   END LOOP;
 
   INSERT INTO public.billing_invoices(
-    user_id,order_id,invoice_number,status,currency,subtotal,total
+    user_id,order_id,invoice_number,status,currency,subtotal,total,payment_fee_total,pricing_snapshot
   ) VALUES (
-    p_user_id,new_order_id,p_invoice_number,'open','NGN',order_total,order_total
+    p_user_id,new_order_id,p_invoice_number,'open','NGN',order_total,final_total,fee_amount,
+    jsonb_build_object(
+      'subtotal',order_total,
+      'checkout_fee',jsonb_build_object('rate_pct',COALESCE(fee_pct,0),'fixed_fee',COALESCE(fee_fixed,0),'amount',fee_amount),
+      'total',final_total
+    )
   );
 
-  RETURN QUERY SELECT new_order_id,order_total,'NGN'::text,p_invoice_number,true;
+  RETURN QUERY SELECT new_order_id,final_total,'NGN'::text,p_invoice_number,true;
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.create_billing_checkout_order(uuid,text,text,text,text,jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_billing_checkout_order(uuid,text,text,text,text,jsonb) TO service_role;
-
 
 
 -- Create service instances for manual individual catalogue products as well as
