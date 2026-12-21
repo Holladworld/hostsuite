@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyAdmin } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getWhoGoHostDomainPricing, type WhoGoHostDomainPriceType } from '@/lib/providers/whogohost';
+import { getWhoGoHostTldPricingCatalogue } from '@/lib/providers/whogohost';
 import { defaultDomainMarkup, calculateDomainRetailPrice } from '@/lib/domains/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -93,10 +93,25 @@ export async function POST(request: Request) {
     return NextResponse.json({error:'The verification domain must be a valid full domain ending with the selected extension.'},{status:400});
   }
   try {
-    const quotes = await Promise.all(operations.map(async (operation) => ({
-      operation,
-      quote: await getWhoGoHostDomainPricing(domain, operation as WhoGoHostDomainPriceType),
-    })));
+    // Use the same supported bulk supplier catalogue as checkout and sync.
+    // The per-domain pricing endpoint is not enabled for this reseller account.
+    const supplierCatalogue = await getWhoGoHostTldPricingCatalogue({ offset: 0, limit: 100 });
+    if (!supplierCatalogue.ok) {
+      return NextResponse.json({
+        error:'WhoGoHost did not return its supplier price catalogue. Registration checkout remains disabled.',
+        domain,tld,
+      },{status:502});
+    }
+    const supplierRow = supplierCatalogue.data.rows.find((row) => row.tld === tld);
+    const quotes = operations.map((operation) => {
+      const amount = supplierRow?.prices[operation] ?? null;
+      return {
+        operation,
+        quote: typeof amount === 'number' && Number.isFinite(amount) && amount > 0
+          ? { ok: true as const, data: { amount, currency: 'NGN', priceType: operation } }
+          : { ok: false as const, code: 'PROVIDER_ERROR', message: supplierRow?.errors[operation] ?? 'WhoGoHost has no verified one-year price for this extension.' },
+      };
+    });
     const registrationQuote = quotes.find((item) => item.operation === 'register');
     if (!registrationQuote?.quote.ok) {
       return NextResponse.json({
