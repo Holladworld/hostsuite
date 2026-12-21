@@ -51,19 +51,32 @@ export { domainCandidates } from '@/lib/domains/domain-candidates';
 
 
 export async function GET(request: Request) {
-  const query = normalizeQuery(new URL(request.url).searchParams.get('domain') ?? '');
+  const params = new URL(request.url).searchParams;
+  const query = normalizeQuery(params.get('domain') ?? '');
+  const offset = Math.max(0, Math.min(8, Number.parseInt(params.get('offset') ?? '0', 10) || 0));
+  const requestedLimit = Number.parseInt(params.get('limit') ?? '4', 10) || 4;
+  const limit = Math.max(1, Math.min(8, requestedLimit));
   if (!query || query.length > 253) {
     return NextResponse.json({ error: 'Enter a valid name, such as yourbusiness, or a supported domain such as yourbusiness.com.' }, { status: 400 });
   }
 
   try {
     const admin = createAdminSupabaseClient();
-    const { data: products, error } = await admin.from('billing_products')
+    const productsQuery = admin.from('billing_products')
       .select('id,name,price,currency,metadata')
       .eq('product_type', 'domain')
       .eq('billing_mode', 'one_time')
       .eq('active', true);
+    const pricesQuery = admin.from('billing_domain_operation_prices')
+      .select('product_id,operation,supplier_cost,retail_price,quote_status,verified_at')
+      .eq('term_years', 1)
+      .eq('active', true);
+    const [{ data: products, error }, { data: registrationPrices, error: registrationPriceError }] = await Promise.all([
+      productsQuery,
+      pricesQuery,
+    ]);
     if (error) throw error;
+    if (registrationPriceError) throw registrationPriceError;
 
     const productByTld = new Map();
     for (const product of products ?? []) {
@@ -91,10 +104,6 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
     }
 
-    const { data: registrationPrices, error: registrationPriceError } = await admin.from('billing_domain_operation_prices')
-      .select('product_id,operation,supplier_cost,retail_price,quote_status,verified_at')
-      .eq('term_years',1).eq('active',true);
-    if (registrationPriceError) throw registrationPriceError;
     const operationPricesByProduct = new Map<string, Map<string, {supplier_cost:number;retail_price:number;quote_status:string;verified_at:string|null}>>();
     for (const row of registrationPrices ?? []) {
       const byOperation = operationPricesByProduct.get(row.product_id) ?? new Map();
@@ -110,10 +119,11 @@ export async function GET(request: Request) {
     });
     // Both search modes use the same seven ranked alternatives; exact searches
     // simply keep the user's requested domain at the top.
-    const candidates = requestedTld
+    const allCandidates = requestedTld
       ? [query, ...rankedCandidates.filter((domain) => domain !== query).slice(0, 7)]
       : rankedCandidates.slice(0, 8);
-    const results = await mapWithConcurrency(candidates, 8, async (domain) => {
+    const candidates = allCandidates.slice(offset, offset + limit);
+    const results = await mapWithConcurrency(candidates, 4, async (domain) => {
       const tld = suffixesLongestFirst.find((suffix) => domain.endsWith(suffix))
         ?? `.${domain.split('.').pop()}`;
       const product = productByTld.get(tld);
@@ -161,12 +171,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       query,
-      // Return every checked extension for a bare-name search. Previously the
-      // route discarded registered and indeterminate candidates, so a registry
-      // timeout/rate limit across candidates produced a misleading empty result.
-      // Exact-domain searches already contain a single candidate and must remain visible.
       results: results.filter((result): result is NonNullable<typeof result> => result !== null),
-
+      nextOffset: offset + candidates.length < allCandidates.length ? offset + candidates.length : null,
+      totalResults: allCandidates.length,
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Domain search failed', error);
