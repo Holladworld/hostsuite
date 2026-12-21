@@ -44,6 +44,8 @@ async function runWithConcurrency<T>(items: T[], concurrency: number, task: (ite
 }
 
 export async function POST(request: Request) {
+  let stage = 'authorization';
+  try {
   let cronSecret = process.env.DOMAIN_CATALOGUE_CRON_SECRET;
   try {
     const runtime = getCloudflareContext().env as unknown as Record<string, string | undefined>;
@@ -55,6 +57,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
   }
 
+  stage = 'supplier_catalogue_fetch';
   const supplier = await getWhoGoHostTldPricingCatalogue();
   if (!supplier.ok) {
     return NextResponse.json({
@@ -65,7 +68,9 @@ export async function POST(request: Request) {
     }, { status: 502 });
   }
 
+  stage = 'database_client';
   const admin = createAdminSupabaseClient();
+  stage = 'database_read';
   const [{ data: products, error: productsError }, { data: prices, error: pricesError }] = await Promise.all([
     admin.from('billing_products')
       .select('id,name,slug,price,metadata,active')
@@ -86,6 +91,7 @@ export async function POST(request: Request) {
     });
   }
 
+  stage = 'catalogue_insert';
   const missing = supplier.data.rows.filter((row) => !productByTld.has(row.tld));
   if (missing.length) {
     const inserts = missing.map((row) => ({
@@ -146,6 +152,7 @@ export async function POST(request: Request) {
     }
   }
 
+  stage = 'price_upsert';
   let changed = 0;
   let refreshed = 0;
   let unavailable = 0;
@@ -195,6 +202,7 @@ export async function POST(request: Request) {
   // successfully persisted. Never deactivate an existing product because a
   // supplier lookup or database write failed; search and checkout independently
   // require a live-verified registration record.
+  stage = 'product_activation';
   const activationUpdates = supplier.data.rows.map(async (row) => {
     const product = productByTld.get(row.tld);
     if (!product || !row.years.includes(1) || !verifiedRegistrationProducts.has(product.id)) return;
@@ -211,6 +219,7 @@ export async function POST(request: Request) {
       .map((operation) => `${row.tld} ${operation}: ${row.errors[operation]}`),
   );
   const failed = errors.length + supplierLookupErrors.length;
+  stage = 'complete';
   return NextResponse.json({
     success: failed === 0,
     supplier: 'whogohost',
@@ -228,4 +237,17 @@ export async function POST(request: Request) {
       ? 'The catalogue was partially synchronised. Failed entries were not marked verified.'
       : 'Supplier TLD catalogue and available operation prices synchronised.',
   }, { status: failed ? 207 : 200, headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    const safeMessage = rawMessage
+      .replace(/(authorization|token|api[_ -]?key|secret|password)(\\s*[:=]\\s*)[^\\s,;]+/gi, '$1$2[redacted]')
+      .slice(0, 500);
+    console.error('[domain-pricing-sync] failed', { stage, error: safeMessage });
+    return NextResponse.json({
+      success: false,
+      error: 'Supplier catalogue sync failed.',
+      stage,
+      details: safeMessage || 'An unexpected server error occurred.',
+    }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
+  }
 }

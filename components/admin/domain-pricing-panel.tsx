@@ -51,13 +51,13 @@ export function DomainPricingPanel(){
   try{
    const response=await fetch('/api/admin/billing/domain-pricing/sync',{method:'POST',headers:{'Content-Type':'application/json'}});
    const body=await response.text();
-   let result:{success?:boolean;discovered?:number;operationChecks?:number;changed?:number;refreshed?:number;unavailable?:number;failed?:number;errors?:string[];message?:string;error?:string}={};
+   let result:{success?:boolean;discovered?:number;operationChecks?:number;changed?:number;refreshed?:number;unavailable?:number;failed?:number;errors?:string[];message?:string;error?:string;stage?:string;details?:string}={};
    try{result=body?JSON.parse(body):{};}catch{
     const detail=body.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim().slice(0,240);
     throw new Error(detail||`Supplier sync returned an empty or non-JSON response (HTTP ${response.status}).`);
    }
    if(!body.trim())throw new Error(`Supplier sync returned an empty response (HTTP ${response.status}).`);
-   if(!response.ok&&response.status!==207)throw new Error(result.message||result.error||'Supplier catalogue sync failed.');
+   if(!response.ok&&response.status!==207)throw new Error([result.message||result.error||'Supplier catalogue sync failed.',result.stage?'Stage: '+result.stage:null,result.details].filter(Boolean).join(' — '));
    setSyncReport((result.message||'Sync finished.')+' '+String(result.discovered??0)+' extensions discovered; '+String(result.changed??0)+' prices changed; '+String(result.refreshed??0)+' refreshed; '+String(result.unavailable??0)+' unavailable; '+String(result.failed??0)+' failures.'+(result.errors?.length?' First issue: '+result.errors[0]:''));
    if(result.success)toast.success('Supplier catalogue synchronised.');
    else toast.warning('Catalogue sync completed with some failures. Review the report.');
