@@ -76,7 +76,7 @@ export function DomainSearch() {
                     {item.status === 'available' ? <><CheckCircle2 className="h-4 w-4 text-emerald-600" />Available</> :
                      item.status === 'registered' ? <><XCircle className="h-4 w-4 text-amber-700" />Taken</> :
                      item.status === 'pricing_unavailable' ? <>Not available for registration yet</> :
-                     item.status === 'indeterminate' ? <>Not available</> : null}
+                     item.status === 'indeterminate' ? <>Could not verify</> : null}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
