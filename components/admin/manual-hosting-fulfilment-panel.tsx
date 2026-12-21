@@ -76,7 +76,7 @@ export function ManualHostingFulfilmentPanel() {
 
   async function save(id: string) {
     const draft = drafts[id];
-    if (!draft || !draft.supplierName.trim()) {
+    if (!draft || (draft.stage !== 'failed' && !draft.supplierName.trim()) || (draft.stage === 'failed' && !draft.internalFailureReason.trim())) {
       toast.error('Enter the hosting supplier before saving.');
       return;
     }
@@ -142,7 +142,7 @@ export function ManualHostingFulfilmentPanel() {
             {draft.stage === 'failed' && <div className="sm:col-span-2"><Label>Failure reason (admin only, required)</Label><Input value={draft.internalFailureReason} onChange={(e) => change(order.id, 'internalFailureReason', e.target.value)} placeholder="Record what went wrong for the internal team"/></div>}
             <div className="sm:col-span-2"><Label>Internal fulfilment notes (admin only)</Label><Input value={draft.internalNotes} onChange={(e) => change(order.id, 'internalNotes', e.target.value)} placeholder="Purchase details, setup notes, supplier contact reference…"/></div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><p className="max-w-xl text-xs text-muted-foreground">Never enter passwords here. Supplier name, purchase costs, references and internal notes are not shown to customers.</p><Button onClick={() => void save(order.id)} disabled={saving !== null || !draft.supplierName.trim()}>{saving === order.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Save className="mr-2 h-4 w-4"/>}Save progress</Button></div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><p className="max-w-xl text-xs text-muted-foreground">Never enter passwords here. Supplier name, purchase costs, references and internal notes are not shown to customers.</p><Button onClick={() => void save(order.id)} disabled={saving !== null || (draft.stage !== 'failed' && !draft.supplierName.trim()) || (draft.stage === 'failed' && !draft.internalFailureReason.trim())}>{saving === order.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Save className="mr-2 h-4 w-4"/>}Save progress</Button></div>
         </div>;
       })}
     </CardContent>
