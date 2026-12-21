@@ -159,30 +159,31 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
 
   async function checkout() {
     if (!selected) return;
+    const metadata = buildCheckoutMetadata();
+    const selectedSetup = setupOptions.filter((product) => product.id === emailSetupId || product.id === wordpressSetupId);
+    const productIds = [selected.id, ...(hostingId ? [hostingId] : []), ...selectedSetup.map((product) => product.id)];
+    const itemMetadata: Record<string, Record<string, unknown>> = { [selected.id]: { ...metadata, ...(helpRequested ? { managementMode: 'help' } : {}) } };
+    if (hostingId) itemMetadata[hostingId] = { serviceType: 'hosting', managementMode: helpRequested ? 'help' : 'self', mode: 'new', domain: domain.trim().toLowerCase() };
+    for (const product of selectedSetup) {
+      const setupMeta: Record<string, unknown> = { domain: domain.trim().toLowerCase(), managementMode: helpRequested ? 'help' : 'self' };
+      if (product.setupKind === 'email_setup') setupMeta.emailAddresses = emailSetupAddresses.split(/[\\n,;]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
+      itemMetadata[product.id] = setupMeta;
+    }
+
     if (!user) {
       try {
         const current = JSON.parse(sessionStorage.getItem('hostsuite:commerce-cart') || '[]') as Array<{ productId: string }>;
-        const item = { productId: selected.id, service, metadata: buildCheckoutMetadata() };
-        sessionStorage.setItem('hostsuite:commerce-cart', JSON.stringify([...current.filter((entry) => entry?.productId !== selected.id), item]));
+        const additions = productIds.map((productId) => ({ productId, service: 'domain', metadata: itemMetadata[productId] }));
+        const next = [...current.filter((entry) => !productIds.includes(entry?.productId)), ...additions];
+        sessionStorage.setItem('hostsuite:commerce-cart', JSON.stringify(next));
         router.push(`/portal?next=${encodeURIComponent('/checkout')}`);
       } catch {
-        toast.error('We could not preserve your checkout. Please try adding the service to your basket.');
+        toast.error('We could not preserve your checkout. Please try again.');
       }
       return;
     }
     setBusy(true);
-    const metadata = buildCheckoutMetadata();
-
     try {
-      const selectedSetup = setupOptions.filter((product) => product.id === emailSetupId || product.id === wordpressSetupId);
-      const productIds = [selected.id, ...(hostingId ? [hostingId] : []), ...selectedSetup.map((product) => product.id)];
-      const itemMetadata: Record<string, Record<string, unknown>> = { [selected.id]: { ...metadata, ...(helpRequested ? { managementMode: 'help' } : {}) } };
-      if (hostingId) itemMetadata[hostingId] = { serviceType: 'hosting', managementMode: helpRequested ? 'help' : 'self', mode: 'new', domain: domain.trim().toLowerCase() };
-      for (const product of selectedSetup) {
-        const setupMeta: Record<string, unknown> = { domain: domain.trim().toLowerCase(), managementMode: helpRequested ? 'help' : 'self' };
-        if (product.setupKind === 'email_setup') setupMeta.emailAddresses = emailSetupAddresses.split(/[\n,;]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
-        itemMetadata[product.id] = setupMeta;
-      }
       const checkoutInput = { productIds, metadata: itemMetadata, paymentProvider };
       const fingerprint = JSON.stringify(checkoutInput);
       if (!checkoutIdempotency.current || checkoutIdempotency.current.fingerprint !== fingerprint) {
