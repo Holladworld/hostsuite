@@ -75,7 +75,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
         setCheckoutFeeRule(result.checkoutFee ?? null);
         const availablePaymentProviders = result.paymentProviders ?? [];
         setPaymentProviders(availablePaymentProviders);
-        if (availablePaymentProviders.length && !availablePaymentProviders.includes(paymentProvider)) setPaymentProvider(availablePaymentProviders[0]);
+        if (availablePaymentProviders.length) setPaymentProvider(availablePaymentProviders[0]);
         if (initialPlanId) {
           setSelected(pricedProducts.find((item) => item.id === initialPlanId) ?? null);
           if (service === 'domain') setStep(2);
