@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getWhoGoHostTldPricingCatalogue, whogohostProvider } from '../../lib/providers/whogohost';
+import { getWhoGoHostTldPricingCatalogue, getWhoGoHostTldPricingForExtension, whogohostProvider } from '../../lib/providers/whogohost';
 import type { DomainRegistrationInput } from '../../lib/providers/types';
 
 const input: DomainRegistrationInput = {
@@ -57,6 +57,33 @@ describe('WhoGoHost bulk catalogue pricing', () => {
     expect(new Set(collected).size).toBe(tlds.length);
     expect(calls.filter((url) => url.endsWith('/tlds'))).toHaveLength(3);
     expect(calls.filter((url) => url.endsWith('/tlds/pricing'))).toHaveLength(3);
+    expect(calls.some((url) => url.includes('/order/pricing/domains/'))).toBe(false);
+  });
+
+  it('finds checkout extensions beyond the first 100 supplier TLDs', async () => {
+    vi.stubEnv('WHOGOHOST_API_EMAIL', 'reseller@example.test');
+    vi.stubEnv('WHOGOHOST_API_KEY', 'test-key');
+    vi.stubEnv('WHOGOHOST_API_BASE_URL', 'https://reseller.example.test/api');
+    const tlds = Array.from({ length: 105 }, (_, index) => 'ext' + String(index).padStart(3, '0'));
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith('/tlds')) return new Response(JSON.stringify(tlds), { status: 200 });
+      if (url.endsWith('/tlds/pricing')) return new Response(JSON.stringify(tlds.map((tld) => ({
+        tld, currencyCode: 'NGN', years: [1], registrationPrice: 5000,
+        renewalPrice: 5500, transferPrice: 4500,
+      }))), { status: 200 });
+      throw new Error('Unexpected individual pricing endpoint: ' + url);
+    }));
+
+    const result = await getWhoGoHostTldPricingForExtension('ext104');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.tld).toBe('.ext104');
+    expect(result.data.prices.register).toBe(5000);
+    expect(calls.filter((url) => url.endsWith('/tlds'))).toHaveLength(2);
+    expect(calls.filter((url) => url.endsWith('/tlds/pricing'))).toHaveLength(2);
     expect(calls.some((url) => url.includes('/order/pricing/domains/'))).toBe(false);
   });
 
