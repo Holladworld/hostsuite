@@ -32,7 +32,7 @@ INSERT INTO public.billing_products
   (name,slug,description,product_type,billing_mode,currency,price,interval,active,metadata)
 VALUES
   ('Website & Business Audit','website-business-audit',
-   'One-time review of your public website and business presence, with practical findings and prioritized recommendations. A live website is required for the website portion.',
+   'Review of your public website and business presence, with practical findings and prioritized recommendations. If you do not have a live website yet, the report focuses on business and market readiness instead.',
    'other','one_time','NGN',25000,NULL,true,
    '{"catalogue_group":"individual","service_group":"visibility","fulfilment":"manual","service_kind":"website_business_audit"}'::jsonb),
   ('Google Analytics 4 Setup','google-analytics-4-setup',
@@ -44,7 +44,7 @@ VALUES
    'other','one_time','NGN',25000,NULL,true,
    '{"catalogue_group":"individual","service_group":"visibility","fulfilment":"manual","service_kind":"search_console_setup"}'::jsonb),
   ('Google Business Profile Setup','google-business-profile-setup',
-   'One-time setup assistance for eligible businesses that meet Google Business Profile requirements. Google controls eligibility and verification.',
+   'One-time setup assistance for eligible in-person customer-contact businesses that meet Google Business Profile requirements. Google controls eligibility and verification.',
    'other','one_time','NGN',25000,NULL,true,
    '{"catalogue_group":"individual","service_group":"visibility","fulfilment":"manual","service_kind":"business_profile_setup"}'::jsonb),
   ('Monthly Website Backup','website-backup-monthly',
@@ -73,7 +73,7 @@ ON CONFLICT (slug) DO UPDATE SET
   interval=EXCLUDED.interval,
   metadata=public.billing_products.metadata || EXCLUDED.metadata,
   active=CASE
-    WHEN EXCLUDED.slug='domain-id-protection' THEN public.billing_products.active
+    WHEN EXCLUDED.slug='domain-id-protection' THEN false
     ELSE true
   END,
   updated_at=now();
