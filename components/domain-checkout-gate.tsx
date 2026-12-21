@@ -27,6 +27,7 @@ type QuoteResponse = {
   message?: string;
   supplierQuotes?: Quote[];
   product?: Product;
+  pricing?: { supplierCost: number; markupPct: number; retailPrice: number; quotedAt: string };
   error?: string;
 };
 
@@ -58,7 +59,7 @@ export function DomainCheckoutGate({ domain, managementMode = 'self' }: { domain
   }, [domain]);
 
   if (result?.purchaseReady && result.product) {
-    return <ServicePurchaseFlow service="domain" managementMode={managementMode} initialPlanId={result.product.id} initialDomain={domain} />;
+    return <ServicePurchaseFlow service="domain" managementMode={managementMode} initialPlanId={result.product.id} initialDomain={domain} initialPrice={result.product.price} />;
   }
 
   return <main className="min-h-screen bg-background px-4 py-10 sm:px-6 lg:px-8"><div className="mx-auto max-w-2xl">
