@@ -103,15 +103,16 @@ export async function GET(request: Request) {
     }
 
     const priorityRank = new Map(priorityOrder.map((tld, index) => [tld, index]));
+    const rankedCandidates = [...candidateList].sort((a, b) => {
+      const getTld = (domain: string) => suffixesLongestFirst.find((suffix) => domain.endsWith(suffix)) ?? '';
+      const rank = (domain: string) => priorityRank.get(getTld(domain)) ?? priorityOrder.length;
+      return rank(a) - rank(b);
+    });
+    // Both search modes use the same seven ranked alternatives; exact searches
+    // simply keep the user's requested domain at the top.
     const candidates = requestedTld
-      ? [query, ...candidateList.filter((domain) => domain !== query)]
-      : candidateList
-        .sort((a, b) => {
-          const getTld = (domain: string) => suffixesLongestFirst.find((suffix) => domain.endsWith(suffix)) ?? '';
-          const rank = (domain: string) => priorityRank.get(getTld(domain)) ?? priorityOrder.length;
-          return rank(a) - rank(b);
-        })
-        .slice(0, 8);
+      ? [query, ...rankedCandidates.filter((domain) => domain !== query).slice(0, 7)]
+      : rankedCandidates.slice(0, 8);
     const results = await mapWithConcurrency(candidates, 8, async (domain) => {
       const tld = suffixesLongestFirst.find((suffix) => domain.endsWith(suffix))
         ?? `.${domain.split('.').pop()}`;
