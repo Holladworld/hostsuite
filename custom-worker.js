@@ -4,7 +4,7 @@ export default {
   fetch: handler.fetch,
 
   async scheduled(controller, env, ctx) {
-    const secret = env.DOMAIN_CATALOGUE_CRON_SECRET;
+    const secret = env.DOMAIN_CATALOGUE_CRON_SECRET || env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
     if (!secret) {
       console.error("[domain-catalogue-sync] Missing DOMAIN_CATALOGUE_CRON_SECRET; scheduled sync skipped.");
       return;
