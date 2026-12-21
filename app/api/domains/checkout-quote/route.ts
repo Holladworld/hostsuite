@@ -7,7 +7,7 @@ import { calculateDomainRetailPrice } from '@/lib/domains/pricing';
 export const dynamic = 'force-dynamic';
 
 function normalizeDomain(value: string): string {
-  return value.trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').split('/')[0].split('?')[0].split('#')[0];
+  return value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].split('?')[0].split('#')[0];
 }
 
 function getTld(domain: string, configuredTlds: string[]): string {
@@ -18,7 +18,7 @@ function getTld(domain: string, configuredTlds: string[]): string {
 
 export async function GET(request: Request) {
   const domain = normalizeDomain(new URL(request.url).searchParams.get('domain') ?? '');
-  if (!domain || domain.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain)) {
+  if (!domain || domain.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
     return NextResponse.json({ error: 'Enter a valid domain name.' }, { status: 400 });
   }
 
