@@ -62,8 +62,17 @@ describe('RDAP domain availability', () => {
       .resolves.toEqual({ status: 'registered', source: 'rdap' });
   });
 
-  it('never treats rate limits, redirects, server errors, or malformed responses as available', async () => {
-    for (const status of [301, 400, 429, 500, 503]) {
+  it('follows registry redirects and still fails closed on inconclusive responses', async () => {
+    let redirectMode: RequestRedirect | undefined;
+    const redirectedFetch: typeof fetch = async (_input, init) => {
+      redirectMode = init?.redirect as RequestRedirect | undefined;
+      return new Response('', { status: 404 });
+    };
+    await expect(queryRdapDomain('example.com', 'https://rdap.verisign.com/com/v1/', redirectedFetch))
+      .resolves.toEqual({ status: 'available', source: 'rdap' });
+    expect(redirectMode).toBe('follow');
+
+    for (const status of [400, 429, 500, 503]) {
       const fetcher: typeof fetch = async () => new Response('', { status });
       const result = await queryRdapDomain('example.com', 'https://rdap.verisign.com/com/v1/', fetcher);
       expect(result.status).toBe('indeterminate');
