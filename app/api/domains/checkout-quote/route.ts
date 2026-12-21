@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       .select('operation,markup_pct,supplier_cost,retail_price,quote_status,verified_at')
       .eq('product_id', product.id).eq('operation', 'register').eq('term_years', 1).eq('active', true).maybeSingle();
     if (savedError) throw savedError;
-    if (!isLiveVerifiedDomainRegistrationPrice(savedRows)) {
+    if (!savedRows || !isLiveVerifiedDomainRegistrationPrice(savedRows)) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
         supplierQuotes: [{ operation: 'register', amount: registrationQuote.data.amount, verified: false }],
