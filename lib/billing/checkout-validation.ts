@@ -32,6 +32,7 @@ const configSchema = z.object({
   domainSource: z.enum(['existing', 'new']).optional(),
   searchQuery: z.string().trim().max(253).optional(),
   requestedDomain: domainSchema.optional(),
+  expectedDomainPrice: z.number().positive().max(100000000).optional(),
   domainContact: contactSchema.optional(),
   emailAddresses: z.array(z.string().trim().email().max(254)).max(25).optional(),
 }).strict();
