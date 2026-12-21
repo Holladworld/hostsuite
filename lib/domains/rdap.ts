@@ -115,7 +115,7 @@ async function getBootstrap(fetcher: typeof fetch): Promise<Bootstrap> {
       const value = await response.json() as Bootstrap;
       if (!value || !Array.isArray(value.services)) throw new Error('IANA RDAP bootstrap response was invalid.');
       bootstrapCache = { expiresAt: Date.now() + BOOTSTRAP_TTL_MS, value };
-      void writeSharedCache('rdap/iana-bootstrap-v1', value, BOOTSTRAP_TTL_MS);
+      await writeSharedCache('rdap/iana-bootstrap-v1', value, BOOTSTRAP_TTL_MS);
       return value;
     })().catch((error) => {
       console.error('[RDAP] IANA bootstrap request failed', {
@@ -229,7 +229,7 @@ export async function lookupDomainAvailability(
       if (availabilityCache.size > 2_000) {
         for (const [key, entry] of availabilityCache) if (entry.expiresAt <= Date.now()) availabilityCache.delete(key);
       }
-      void writeSharedCache(cacheKey, result, ttl);
+      await writeSharedCache(cacheKey, result, ttl);
     }
     return result;
   })();
