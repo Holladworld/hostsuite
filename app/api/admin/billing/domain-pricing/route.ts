@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { verifyAdmin } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getWhoGoHostDomainPricing, type WhoGoHostDomainPriceType } from '@/lib/providers/whogohost';
+import { defaultDomainMarkup, calculateDomainRetailPrice } from '@/lib/domains/pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ const verifySchema = z.object({
   markupPct: z.number().min(0).max(500),
 }).strict();
 
-const retailPrice = (cost: number, markup: number) => Math.ceil(cost * (1 + markup / 100) / 100) * 100;
+const retailPrice = calculateDomainRetailPrice;
 const normalizeTld = (value: string): string | null => {
   const tld=value.trim().toLowerCase().replace(/^\.+/,'');
   return /^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(tld) ? `.${tld}` : null;
@@ -50,7 +51,7 @@ export async function GET() {
           id: row?.id ?? null,
           termYears: row?.term_years ?? 1,
           supplierCost: row ? Number(row.supplier_cost) : legacy ? Number(metadata.supplier_cost ?? 0) : null,
-          markupPct: row ? Number(row.markup_pct) : legacy ? Number(metadata.markup_pct ?? 0) : 0,
+          markupPct: row ? Number(row.markup_pct) : legacy ? Number(metadata.markup_pct ?? defaultDomainMarkup(tld)) : defaultDomainMarkup(tld),
           retailPrice: row ? Number(row.retail_price) : legacy ? Number(product.price) : null,
           quoteStatus: row?.quote_status ?? (legacy ? 'legacy_saved' : 'unconfigured'),
           verifiedAt: row?.verified_at ?? null,
@@ -81,7 +82,7 @@ export async function GET() {
   }
 }
 
-/** Verify all three operation prices using the real domain supplied by an admin. */
+/** Verify supplier operation prices independently; registration alone unlocks registration checkout. */
 export async function POST(request: Request) {
   if (!(await verifyAdmin())) return NextResponse.json({ error:'Admin only.' },{status:403});
   const parsed=verifySchema.safeParse(await request.json().catch(()=>null));
@@ -96,10 +97,10 @@ export async function POST(request: Request) {
       operation,
       quote: await getWhoGoHostDomainPricing(domain, operation as WhoGoHostDomainPriceType),
     })));
-    const failed = quotes.filter((item) => !item.quote.ok);
-    if (failed.length) {
+    const registrationQuote = quotes.find((item) => item.operation === 'register');
+    if (!registrationQuote?.quote.ok) {
       return NextResponse.json({
-        error:'HostSuite could not verify all three supplier prices for this extension. It has not been activated for checkout.',
+        error:'WhoGoHost did not return a verified registration price for this extension. Registration checkout remains disabled.',
         domain,tld,
         quotes:quotes.map((item)=>({operation:item.operation,verified:item.quote.ok,price:item.quote.ok?item.quote.data.amount:null,message:item.quote.ok?null:item.quote.message})),
       },{status:409});
@@ -110,7 +111,7 @@ export async function POST(request: Request) {
       .select('id,name,slug,price,metadata').eq('product_type','domain').contains('metadata',{tld}).maybeSingle();
     if(existingError) throw existingError;
 
-    const registrationCost=quotes[0].quote.ok?quotes[0].quote.data.amount:0;
+    const registrationCost=registrationQuote.quote.data.amount;
     const registrationRetail=retailPrice(registrationCost,parsed.data.markupPct);
     let productId: string;
     if(!existing) {
@@ -133,7 +134,7 @@ export async function POST(request: Request) {
     }
 
     for (const item of quotes) {
-      if(!item.quote.ok) throw new Error('SUPPLIER_QUOTE_NOT_VERIFIED');
+      if(!item.quote.ok) continue;
       const cost=item.quote.data.amount;
       const retail=retailPrice(cost,parsed.data.markupPct);
       const {error:priceError}=await admin.rpc('admin_upsert_domain_operation_price',{
@@ -157,7 +158,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success:true,productId,tld,domain,active:true,
-      quotes:quotes.map((item)=>({operation:item.operation,verified:true,supplierCost:item.quote.ok?item.quote.data.amount:null,retailPrice:item.quote.ok?retailPrice(item.quote.data.amount,parsed.data.markupPct):null})),
+      quotes:quotes.map((item)=>({operation:item.operation,verified:item.quote.ok,supplierCost:item.quote.ok?item.quote.data.amount:null,retailPrice:item.quote.ok?retailPrice(item.quote.data.amount,parsed.data.markupPct):null,message:item.quote.ok?null:item.quote.message})),
     });
   } catch(error) {
     console.error('Admin domain catalogue verification failed',error);
