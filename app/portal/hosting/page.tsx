@@ -108,7 +108,7 @@ export default function HostingPage() {
   }, [loading, user, router]);
 
   const activeCount = useMemo(() => services.filter((service) => service.status === 'active').length, [services]);
-  const attentionCount = useMemo(() => services.filter((service) => ['paid', 'provisioning', 'provisioning_failed', 'attention_needed'].includes(service.status)).length, [services]);
+  const failedCount = useMemo(() => services.filter((service) => customerStatus(service.status, service.fulfilment_stage) === 'Failed').length, [services]);
   const canOpenControlPanel = capabilities.includes('hosting.controlPanel');
 
   if (loading || !user) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
@@ -118,7 +118,7 @@ export default function HostingPage() {
 
     {dataError && <div className="mt-6 flex gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" /><div><p className="font-semibold">We couldn't load your hosting services.</p><p className="mt-1 text-muted-foreground">Please refresh the page or try again shortly.</p></div></div>}
 
-    {!dataError && <section className="mt-7 grid gap-3 sm:grid-cols-3"><Summary label="Hosting services" value={services.length.toString()} /><Summary label="Active" value={activeCount.toString()} /><Summary label="Needs attention" value={attentionCount.toString()} /></section>}
+    {!dataError && <section className="mt-7 grid gap-3 sm:grid-cols-3"><Summary label="Hosting services" value={services.length.toString()} /><Summary label="Active" value={activeCount.toString()} /><Summary label="Failed" value={failedCount.toString()} /></section>}
 
     {!dataError && services.length === 0 && <Card className="mt-7 border-dashed"><CardHeader><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Server className="h-6 w-6" /></div><CardTitle className="mt-2">No HostSuite hosting service yet</CardTitle><CardDescription>Buy a hosting plan or tell us about an existing hosting account. We won't show a service here until it is actually connected to your account.</CardDescription></CardHeader><CardContent className="flex flex-wrap gap-3"><Button asChild><Link href="/portal/hosting/get">Choose a hosting plan <ArrowRight className="ml-2 h-4 w-4" /></Link></Button><Button asChild variant="outline"><Link href="/portal/hosting/get">I already have hosting</Link></Button></CardContent></Card>}
 
