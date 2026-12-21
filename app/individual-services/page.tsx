@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/supabase-client';
 import { formatNaira } from '@/lib/format';
 import { toast } from 'sonner';
 
-type Product = { id: string; name: string; description: string | null; price: number; currency: string; group: string; servicePeriod: string | null };
+type Product = { id: string; name: string; description: string | null; price: number; currency: string; group: string; servicePeriod: string | null; productType: string; setupKind: string | null; accountLimit: number | null };
 type PaymentProvider = 'paystack' | 'flutterwave';
 
 const groupNames: Record<string, string> = {
@@ -45,12 +45,29 @@ export default function IndividualServicesPage() {
       return;
     }
     if (!providers.length) return toast.error('Online payment is temporarily unavailable. Please try again later.');
+    let configuration: Record<string, unknown> = {};
+    if (product.productType === 'managed_service') {
+      const domainInput = window.prompt('Enter the domain for this setup (for example, yourbusiness.com):');
+      if (!domainInput?.trim()) return;
+      const domain = domainInput.trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/\\/$/, '');
+      configuration = { domain };
+      if (product.setupKind === 'email_setup') {
+        const addressesInput = window.prompt('Enter the email addresses to set up, separated by commas:');
+        if (!addressesInput?.trim()) return;
+        const emailAddresses = addressesInput.split(/[,;\\n]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
+        if (!emailAddresses.length || (product.accountLimit && emailAddresses.length > product.accountLimit)) {
+          toast.error('The number of email addresses must fit the selected setup option.');
+          return;
+        }
+        configuration.emailAddresses = emailAddresses;
+      }
+    }
     setBusy(product.id);
     try {
       const response = await fetch('/api/billing/initialize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'idempotency-key': crypto.randomUUID() },
-        body: JSON.stringify({ productIds: [product.id], paymentProvider: selectedProvider, metadata: { [product.id]: {} } }),
+        body: JSON.stringify({ productIds: [product.id], paymentProvider: selectedProvider, metadata: { [product.id]: configuration } }),
       });
       const result = await response.json() as { authorizationUrl?: string; error?: string };
       if (!response.ok || !result.authorizationUrl) throw new Error(result.error || 'We could not start checkout.');
