@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateDomainRetailPrice, defaultDomainMarkup } from '../../lib/domains/pricing';
+import { calculateDomainRetailPrice, defaultDomainMarkup, isLiveVerifiedDomainRegistrationPrice } from '../../lib/domains/pricing';
 
 describe('domain markup policy', () => {
   it('uses the agreed TLD-specific defaults', () => {
@@ -23,5 +23,23 @@ describe('domain markup policy', () => {
   it('rejects invalid supplier costs and markup values', () => {
     expect(() => calculateDomainRetailPrice(0, 22.5)).toThrow('INVALID_DOMAIN_PRICING_INPUT');
     expect(() => calculateDomainRetailPrice(1000, 501)).toThrow('INVALID_DOMAIN_PRICING_INPUT');
+  });
+});
+
+describe('verified domain registration eligibility', () => {
+  it('accepts only positive live-verified one-year price snapshots with a valid timestamp', () => {
+    const verified = {
+      quote_status: 'live_verified',
+      supplier_cost: 9200,
+      retail_price: 12000,
+      verified_at: '2026-12-20T10:00:00.000Z',
+    };
+    expect(isLiveVerifiedDomainRegistrationPrice(verified)).toBe(true);
+    expect(isLiveVerifiedDomainRegistrationPrice({ ...verified, quote_status: 'admin_entered' })).toBe(false);
+    expect(isLiveVerifiedDomainRegistrationPrice({ ...verified, supplier_cost: 0 })).toBe(false);
+    expect(isLiveVerifiedDomainRegistrationPrice({ ...verified, retail_price: 0 })).toBe(false);
+    expect(isLiveVerifiedDomainRegistrationPrice({ ...verified, verified_at: null })).toBe(false);
+    expect(isLiveVerifiedDomainRegistrationPrice({ ...verified, verified_at: 'not-a-date' })).toBe(false);
+    expect(isLiveVerifiedDomainRegistrationPrice(null)).toBe(false);
   });
 });
