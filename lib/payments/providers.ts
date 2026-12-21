@@ -1,10 +1,24 @@
 import type { PaymentInitializeInput, PaymentInitializeResult, PaymentProvider, PaymentProviderName } from './types';
 
-function providerResponseError(provider: string, httpStatus: number, result: any) {
-  const providerMessage = typeof result?.message === 'string'
+function parseProviderResponse(raw: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : { message: raw || 'Empty or invalid JSON response' };
+  } catch {
+    return { message: raw || 'Empty or invalid JSON response' };
+  }
+}
+
+function providerResponseError(provider: string, httpStatus: number, result: Record<string, unknown>) {
+  const data = result.data && typeof result.data === 'object'
+    ? result.data as Record<string, unknown>
+    : {};
+  const providerMessage = typeof result.message === 'string'
     ? result.message
-    : typeof result?.data?.message === 'string' ? result.data.message : 'No error message returned';
-  const providerStatus = typeof result?.status === 'string' ? result.status : String(result?.status ?? 'unknown');
+    : typeof data.message === 'string' ? data.message : 'No error message returned';
+  const providerStatus = typeof result.status === 'string' ? result.status : String(result.status ?? 'unknown');
   return new Error(`${provider.toUpperCase()} initialization failed (HTTP ${httpStatus}; provider status: ${providerStatus}): ${providerMessage}`);
 }
 
@@ -31,8 +45,7 @@ class PaystackProvider implements PaymentProvider {
       cache: 'no-store',
     });
     const rawResponse = await response.text();
-    let result: any;
-    try { result = JSON.parse(rawResponse); } catch { result = { message: rawResponse || 'Empty or invalid JSON response' }; }
+    const result = parseProviderResponse(rawResponse);
     if (!response.ok || !result.status || !result.data?.authorization_url) {
       throw providerResponseError('Paystack', response.status, result);
     }
