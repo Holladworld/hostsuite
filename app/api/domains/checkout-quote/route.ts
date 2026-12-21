@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
-import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
+import { getWhoGoHostTldPricingCatalogue } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -52,19 +52,31 @@ export async function GET(request: Request) {
       return configured === tld || configured === tld.slice(1);
     }) ?? null;
 
-    const registrationQuote = await getWhoGoHostDomainPricing(domain, 'register');
-    if (!registrationQuote.ok) {
+    // This reseller account's supported source of truth is the bulk TLD
+    // catalogue. Its individual /order/pricing/domains/* endpoint returns
+    // HTTP 400 for this account, so checkout must re-read the bulk catalogue.
+    const supplierCatalogue = await getWhoGoHostTldPricingCatalogue({ offset: 0, limit: 100 });
+    if (!supplierCatalogue.ok) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
         supplierQuotes: [{ operation: 'register', amount: null, verified: false }],
-        message: 'The registrar could not confirm the live registration price. No payment will be taken.',
+        message: 'The latest supplier registration price could not be verified. No payment will be taken.',
+      }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+    const supplierTld = supplierCatalogue.data.rows.find((row) => row.tld === tld);
+    const supplierCost = supplierTld?.prices.register;
+    if (typeof supplierCost !== 'number' || !Number.isFinite(supplierCost) || supplierCost <= 0) {
+      return NextResponse.json({
+        domain, tld, available: true, purchaseReady: false,
+        supplierQuotes: [{ operation: 'register', amount: null, verified: false }],
+        message: 'The supplier has not provided a verified one-year registration price for this extension. No payment will be taken.',
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (!product) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: [{ operation: 'register', amount: registrationQuote.data.amount, verified: true }],
+        supplierQuotes: [{ operation: 'register', amount: supplierCost, verified: true }],
         message: 'The registrar returned a price, but this extension is not configured in HostSuite checkout.',
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
@@ -76,13 +88,13 @@ export async function GET(request: Request) {
     if (!savedRows || !isLiveVerifiedDomainRegistrationPrice(savedRows)) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: [{ operation: 'register', amount: registrationQuote.data.amount, verified: false }],
+        supplierQuotes: [{ operation: 'register', amount: supplierCost, verified: true }],
         message: 'Registration pricing has not been verified in HostSuite yet. No payment will be taken.',
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     const markupPct = Number(savedRows.markup_pct);
-    const retailPrice = calculateDomainRetailPrice(registrationQuote.data.amount, markupPct);
+    const retailPrice = calculateDomainRetailPrice(supplierCost, markupPct);
     return NextResponse.json({
       domain, tld, available: true, purchaseReady: true,
       product: {
@@ -90,8 +102,8 @@ export async function GET(request: Request) {
         product_type: product.product_type, billing_mode: product.billing_mode,
         currency: product.currency, price: retailPrice, interval: product.interval,
       },
-      supplierQuotes: [{ operation: 'register', amount: registrationQuote.data.amount, verified: true }],
-      pricing: { supplierCost: registrationQuote.data.amount, markupPct, retailPrice, quotedAt: new Date().toISOString() },
+      supplierQuotes: [{ operation: 'register', amount: supplierCost, verified: true }],
+      pricing: { supplierCost, markupPct, retailPrice, quotedAt: new Date().toISOString() },
       message: 'The live registration price and Vobels markup are verified. The price will be checked again before payment.',
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
