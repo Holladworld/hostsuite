@@ -57,8 +57,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
   }
 
+  let batchOffset = 0;
+  try {
+    const payload = await request.clone().json() as { offset?: unknown };
+    if (typeof payload.offset === 'number' && Number.isFinite(payload.offset)) batchOffset = Math.max(0, Math.floor(payload.offset));
+  } catch { /* First batch may be sent without a JSON body. */ }
+
   stage = 'supplier_catalogue_fetch';
-  const supplier = await getWhoGoHostTldPricingCatalogue();
+  const supplier = await getWhoGoHostTldPricingCatalogue({ offset: batchOffset, limit: 4 });
   if (!supplier.ok) {
     return NextResponse.json({
       success: false,
@@ -223,7 +229,10 @@ export async function POST(request: Request) {
   return NextResponse.json({
     success: failed === 0,
     supplier: 'whogohost',
-    discovered: supplier.data.rows.length,
+    discovered: supplier.data.rawCount,
+    batchDiscovered: supplier.data.rows.length,
+    nextOffset: supplier.data.nextOffset,
+    complete: supplier.data.complete,
     rawSupplierRows: supplier.data.rawCount,
     operationChecks: jobs.length + supplierLookupErrors.length,
     changed,
@@ -235,7 +244,7 @@ export async function POST(request: Request) {
     syncedAt: new Date().toISOString(),
     message: failed
       ? 'The catalogue was partially synchronised. Failed entries were not marked verified.'
-      : 'Supplier TLD catalogue and available operation prices synchronised.',
+      : supplier.data.complete ? 'Supplier TLD catalogue and available operation prices synchronised.' : 'Supplier catalogue batch synchronised; more batches remain.',
   }, { status: failed ? 207 : 200, headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     const errorRecord = error && typeof error === 'object' ? error as Record<string, unknown> : null;
