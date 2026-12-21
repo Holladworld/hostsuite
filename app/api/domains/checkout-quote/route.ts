@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
+import { calculateDomainRetailPrice } from '@/lib/domains/pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,54 +52,47 @@ export async function GET(request: Request) {
       return configured === tld || configured === tld.slice(1);
     }) ?? null;
 
-    const operations = ['register', 'renew', 'transfer'] as const;
-    const liveQuotes = await Promise.all(operations.map((operation) => getWhoGoHostDomainPricing(domain, operation)));
-    const quoteAmounts = liveQuotes.map((quote) => quote.ok ? quote.data.amount : null);
-    if (liveQuotes.some((quote) => !quote.ok)) {
+    const registrationQuote = await getWhoGoHostDomainPricing(domain, 'register');
+    if (!registrationQuote.ok) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: operations.map((operation, index) => ({ operation, amount: quoteAmounts[index], verified: false })),
-        message: 'The domain appears available, but the registrar has not confirmed all required prices. You can enquire about registration; no payment will be taken.',
+        supplierQuotes: [{ operation: 'register', amount: null, verified: false }],
+        message: 'The registrar could not confirm the live registration price. No payment will be taken.',
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (!product) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: operations.map((operation, index) => ({ operation, amount: quoteAmounts[index], verified: true })),
-        message: 'The registrar returned prices, but this extension has not been configured in HostSuite’s checkout catalogue. Please enquire to register it.',
+        supplierQuotes: [{ operation: 'register', amount: registrationQuote.data.amount, verified: true }],
+        message: 'The registrar returned a price, but this extension is not configured in HostSuite checkout.',
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     const { data: savedRows, error: savedError } = await admin.from('billing_domain_operation_prices')
-      .select('operation,supplier_cost,quote_status,verified_at')
-      .eq('product_id', product.id).eq('term_years', 1).eq('active', true);
+      .select('operation,markup_pct,quote_status,verified_at')
+      .eq('product_id', product.id).eq('operation', 'register').eq('term_years', 1).eq('active', true).maybeSingle();
     if (savedError) throw savedError;
-
-    const savedByOperation = new Map((savedRows ?? []).map((row) => [row.operation, row]));
-    const allVerified = operations.every((operation, index) => {
-      const row = savedByOperation.get(operation);
-      return Boolean(row && row.quote_status === 'live_verified' && row.verified_at
-        && Number(row.supplier_cost) > 0 && Math.abs(Number(row.supplier_cost) - Number(quoteAmounts[index])) < 0.01);
-    });
-
-    if (!allVerified) {
+    if (!savedRows || savedRows.quote_status !== 'live_verified' || !savedRows.verified_at) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: operations.map((operation, index) => ({ operation, amount: quoteAmounts[index], verified: false })),
-        message: 'Live supplier prices were returned, but they do not match all three verified catalogue prices yet. HostSuite will not take payment until the catalogue is reconciled.',
+        supplierQuotes: [{ operation: 'register', amount: registrationQuote.data.amount, verified: false }],
+        message: 'Registration pricing has not been verified in HostSuite yet. No payment will be taken.',
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
+    const markupPct = Number(savedRows.markup_pct);
+    const retailPrice = calculateDomainRetailPrice(registrationQuote.data.amount, markupPct);
     return NextResponse.json({
       domain, tld, available: true, purchaseReady: true,
       product: {
         id: product.id, name: product.name, description: product.description,
         product_type: product.product_type, billing_mode: product.billing_mode,
-        currency: product.currency, price: Number(product.price), interval: product.interval,
+        currency: product.currency, price: retailPrice, interval: product.interval,
       },
-      supplierQuotes: operations.map((operation, index) => ({ operation, amount: quoteAmounts[index], verified: true })),
-      message: 'Availability and supplier pricing are verified for checkout.',
+      supplierQuotes: [{ operation: 'register', amount: registrationQuote.data.amount, verified: true }],
+      pricing: { supplierCost: registrationQuote.data.amount, markupPct, retailPrice, quotedAt: new Date().toISOString() },
+      message: 'The live registration price and Vobels markup are verified. The price will be checked again before payment.',
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Domain checkout quote verification failed', error);

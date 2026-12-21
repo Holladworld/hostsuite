@@ -16,7 +16,7 @@ type Product = { id: string; name: string; description: string | null; product_t
 
 type ServiceType = 'hosting' | 'domain' | 'email' | 'website';
 type ManagementMode = 'self' | 'hostsuite' | 'help';
-type Props = { service: ServiceType; managementMode?: ManagementMode; initialPlanId?: string; initialDomain?: string };
+type Props = { service: ServiceType; managementMode?: ManagementMode; initialPlanId?: string; initialDomain?: string; initialPrice?: number };
 
 type DomainContactState = {
   firstname: string; lastname: string; email: string; phonenumber: string;
@@ -31,7 +31,7 @@ const copy: Record<ServiceType, { title: string; subtitle: string; icon: typeof 
   website: { title: 'Start your website', subtitle: 'Choose how you want to build it, then connect a domain when you are ready.', icon: WandSparkles },
 };
 
-export function ServicePurchaseFlow({ service, managementMode = 'self', initialPlanId, initialDomain = '' }: Props) {
+export function ServicePurchaseFlow({ service, managementMode = 'self', initialPlanId, initialDomain = '', initialPrice }: Props) {
   const { user } = useAuth();
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
@@ -39,6 +39,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
   const [checkoutFeeRule, setCheckoutFeeRule] = useState<CheckoutFeeRule | null>(null);
   const [selected, setSelected] = useState<Product | null>(null);
   const [domain, setDomain] = useState(initialDomain);
+  const [domainQuotedPrice, setDomainQuotedPrice] = useState<number | undefined>(initialPrice);
   const [domainMode, setDomainMode] = useState<'existing' | 'new'>('existing');
   const [emailAddresses, setEmailAddresses] = useState<string[]>(['']);
   const [query, setQuery] = useState(initialDomain);
@@ -58,15 +59,17 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
         const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
         const result = await response.json() as { products?: Product[]; availabilityMessage?: string | null; checkoutAvailabilityMessage?: string | null; checkoutFee?: CheckoutFeeRule; error?: string };
         if (!response.ok) throw new Error(result.error ?? 'We could not load the available plans.');
-        setProducts(result.products ?? []);
+        const loadedProducts = result.products ?? [];
+        const pricedProducts = loadedProducts.map((item) => item.id === initialPlanId && initialPrice !== undefined ? { ...item, price: initialPrice } : item);
+        setProducts(pricedProducts);
         setCatalogMessage(result.availabilityMessage ?? result.checkoutAvailabilityMessage ?? '');
         setCheckoutFeeRule(result.checkoutFee ?? null);
-        if (initialPlanId) setSelected((result.products ?? []).find((product) => product.id === initialPlanId) ?? null);
+        if (initialPlanId) setSelected(pricedProducts.find((item) => item.id === initialPlanId) ?? null);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'We could not load the available plans.');
       }
     })();
-  }, [service, initialPlanId]);
+  }, [service, initialPlanId, initialPrice]);
 
   const suggestions = useMemo(() => {
     const raw = query.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
@@ -84,8 +87,17 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       if (!response.ok) throw new Error(result.error ?? result.message ?? 'We could not verify this domain.');
       const exact = result.results?.find((item) => item.domain.toLowerCase() === value);
       if (!exact || typeof exact.available !== 'boolean') throw new Error(exact?.message ?? 'The registry could not confirm this domain. Please try again.');
+      if (service === 'domain' && exact.available === true) {
+        const quoteResponse = await fetch(`/api/domains/checkout-quote?domain=${encodeURIComponent(value)}`, { cache: 'no-store' });
+        const quote = await quoteResponse.json() as { purchaseReady?: boolean; product?: Product; message?: string };
+        if (!quoteResponse.ok || !quote.purchaseReady || !quote.product) throw new Error(quote.message || 'Live registration pricing is not ready for this domain.');
+        setDomainQuotedPrice(quote.product.price);
+        setProducts((current) => current.map((item) => item.id === quote.product!.id ? { ...item, price: quote.product!.price } : item));
+        setSelected((current) => current?.id === quote.product!.id ? { ...current, price: quote.product!.price } : current);
+      }
       setAvailability(exact.available);
     } catch (error) {
+      if (service === 'domain') setAvailability(null);
       setAvailabilityError(error instanceof Error ? error.message : 'We could not verify this domain.');
     }
   }
@@ -102,6 +114,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       emailAddresses: addresses,
       searchQuery: service === 'domain' ? query.trim() : undefined,
       requestedDomain: service === 'domain' ? cleanDomain : undefined,
+      expectedDomainPrice: service === 'domain' ? domainQuotedPrice : undefined,
       domainContact: service === 'domain' ? contact : undefined,
     };
   }
@@ -142,7 +155,9 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       if (!checkoutIdempotency.current || checkoutIdempotency.current.fingerprint !== fingerprint) {
         checkoutIdempotency.current = { fingerprint, key: crypto.randomUUID() };
       }
-      const response = await fetch('/api/billing/initialize', { method: 'POST', headers: { 'Content-Type': 'application/json', 'idempotency-key': checkoutIdempotency.current.key }, body: JSON.stringify(checkoutInput) });
+      const headers: Record<string, string> = { 'Content-Type': 'application/json', 'idempotency-key': checkoutIdempotency.current.key };
+      if (service === 'domain' && domainQuotedPrice !== undefined) headers['x-domain-quoted-price'] = String(domainQuotedPrice);
+      const response = await fetch('/api/billing/initialize', { method: 'POST', headers, body: JSON.stringify(checkoutInput) });
       const result = await response.json() as { authorizationUrl?: string; error?: string; orderId?: string };
       if (!response.ok || !result.authorizationUrl) {
         if (response.status === 502) checkoutIdempotency.current = null;
@@ -180,6 +195,6 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       {service === 'domain' && availability === true && <Card><CardHeader><CardTitle>Registrant details</CardTitle><CardDescription>WhoGoHost requires complete contact details for domain registration. These details are sent server-side to the reseller API after verified payment.</CardDescription></CardHeader><CardContent><div className="grid gap-3 sm:grid-cols-2">{contactInput('firstname', 'First name')}{contactInput('lastname', 'Last name')}{contactInput('email', 'Email address')}{contactInput('phonenumber', 'Phone number')}{contactInput('address1', 'Street address')}{contactInput('address2', 'Address line 2 (optional)')}{contactInput('city', 'City')}{contactInput('state', 'State')}{contactInput('zipcode', 'Postal code')}{contactInput('country', 'Country')}</div></CardContent></Card>}
       {service === 'email' && <Card><CardHeader><CardTitle>Which email addresses do you need?</CardTitle><CardDescription>For example, hello@yourbusiness.com or sales@yourbusiness.com.</CardDescription></CardHeader><CardContent><div className="space-y-2">{emailAddresses.map((address, index) => <Input key={index} value={address} onChange={(e) => setEmailAddresses((current) => current.map((item, i) => i === index ? e.target.value : item))} placeholder="hello@yourbusiness.com" />)}</div><Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEmailAddresses((current) => [...current, ''])}>Add another address</Button></CardContent></Card>}
       <div className="flex gap-3"><Button variant="outline" onClick={() => setStep(1)}>Back</Button><Button onClick={next} className="gap-2">Review <ArrowRight className="h-4 w-4" /></Button></div></section>}
-    {step === 3 && selected && <section className="mt-6"><Card><CardHeader><CardTitle>Review your order</CardTitle><CardDescription>Configuration becomes order-item metadata, then a verified payment creates the durable service instance.</CardDescription></CardHeader><CardContent><div className="space-y-3 rounded-xl border p-4"><div className="flex justify-between gap-4"><span className="text-muted-foreground">Service</span><strong>{selected.name}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Management</span><strong>{managementLabel}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Domain</span><strong>{domain || 'Not specified'}</strong></div>{service === 'domain' && <div><span className="text-muted-foreground">Availability</span><strong className="ml-2">Registry check passed</strong></div>}{service === 'email' && <div><span className="text-muted-foreground">Email addresses</span><div className="mt-2 flex flex-wrap gap-2">{emailAddresses.filter(Boolean).map((address) => <Badge key={address} variant="outline">{address}</Badge>)}</div></div>}<div className="flex justify-between gap-4 border-t pt-3"><span className="text-muted-foreground">Service subtotal</span><strong>{formatAmount(subtotal)}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Checkout fee ({checkoutFeeRule?.percentageFee ?? 0}%)</span><strong>{formatAmount(checkoutFeeAmount)}</strong></div><div className="flex justify-between gap-4 border-t pt-3"><span className="font-semibold">Total payable</span><strong className="text-xl">{formatAmount(payableTotal)}{selected.billing_mode === 'subscription' ? ` / ${selected.interval}` : ''}</strong></div></div><div className="mt-4 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">{user ? 'Payment is handled by Paystack.' : 'Sign in or create your HostSuite account to continue. Your selected plan and domain will be kept for checkout.'} The verified webhook marks the order paid, creates the service instance from its order-item metadata, and invokes provisioning.</div><div className="mt-6 flex flex-col gap-3 sm:flex-row"><Button variant="outline" onClick={() => setStep(2)} disabled={busy}>Back</Button><Button variant="outline" onClick={addToBasket} disabled={busy}>Add to basket</Button><Button onClick={() => void checkout()} disabled={busy} className="gap-2">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{user ? 'Buy this service' : 'Sign in to buy this service'}</Button></div></CardContent></Card></section>}
+    {step === 3 && selected && <section className="mt-6"><Card><CardHeader><CardTitle>Review your order</CardTitle><CardDescription>Configuration becomes order-item metadata, then a verified payment creates the durable service instance.</CardDescription></CardHeader><CardContent><div className="space-y-3 rounded-xl border p-4"><div className="flex justify-between gap-4"><span className="text-muted-foreground">Service</span><strong>{selected.name}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Management</span><strong>{managementLabel}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Domain</span><strong>{domain || 'Not specified'}</strong></div>{service === 'domain' && <div><span className="text-muted-foreground">Availability</span><strong className="ml-2">Registry check passed</strong></div>}{service === 'email' && <div><span className="text-muted-foreground">Email addresses</span><div className="mt-2 flex flex-wrap gap-2">{emailAddresses.filter(Boolean).map((address) => <Badge key={address} variant="outline">{address}</Badge>)}</div></div>}<div className="flex justify-between gap-4 border-t pt-3"><span className="text-muted-foreground">Service subtotal</span><strong>{formatAmount(subtotal)}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Checkout fee ({checkoutFeeRule?.percentageFee ?? 0}%)</span><strong>{formatAmount(checkoutFeeAmount)}</strong></div><div className="flex justify-between gap-4 border-t pt-3"><span className="font-semibold">Total payable</span><strong className="text-xl">{formatAmount(payableTotal)}{selected.billing_mode === 'subscription' ? ` / ${selected.interval}` : ''}</strong></div></div><div className="mt-4 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">{user ? 'Payment is handled by Paystack.' : 'Sign in or create your HostSuite account to continue. Your selected plan and domain will be kept for checkout.'} The verified webhook marks the order paid, creates the service instance from its order-item metadata, and invokes provisioning.</div><div className="mt-6 flex flex-col gap-3 sm:flex-row"><Button variant="outline" onClick={() => setStep(2)} disabled={busy}>Back</Button>{service !== 'domain' && <Button variant="outline" onClick={addToBasket} disabled={busy}>Add to basket</Button>}<Button onClick={() => void checkout()} disabled={busy} className="gap-2">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{user ? 'Buy this service' : 'Sign in to buy this service'}</Button></div></CardContent></Card></section>}
   </div></main>;
 }

@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
-import { getWhoGoHostDomainPricing, getWhoGoHostAvailableTlds } from '@/lib/providers/whogohost';
 import { domainCandidates } from '@/lib/domains/domain-candidates';
 
 export const dynamic = 'force-dynamic';
@@ -58,14 +57,13 @@ export async function GET(request: Request) {
       if (tld && Number.isFinite(Number(product.price)) && Number(product.price) > 0) productByTld.set(tld, product);
     }
     const supportedTlds = Array.from(productByTld.keys()).sort((a, b) => b.length - a.length);
-    // The reseller's live inventory is the authoritative source for bare-name
-    // extension discovery. Fall back to configured catalogue/common RDAP TLDs
-    // when the inventory endpoint is temporarily unavailable.
-    const supplierInventory = await getWhoGoHostAvailableTlds();
-    const supplierTlds = supplierInventory.ok ? supplierInventory.data.tlds : [];
-    const discoveryTlds = Array.from(new Set([...supportedTlds, ...supplierTlds, ...COMMON_RDAP_TLDS]));
-    const candidates = domainCandidates(query, discoveryTlds);
-    if (!candidates) {
+    // Registry discovery must not depend on the reseller inventory API. Keep bare-name
+    // searches to a useful first page so one Worker invocation cannot fan out across
+    // dozens of RDAP requests. Exact-domain searches remain unrestricted.
+    const priorityTlds = ['.com', '.com.ng', '.ng', '.org', '.net', '.africa'];
+    const discoveryTlds = Array.from(new Set([...priorityTlds, ...supportedTlds, ...COMMON_RDAP_TLDS]));
+    const candidateList = domainCandidates(query, discoveryTlds);
+    if (!candidateList) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
     }
 
@@ -80,21 +78,20 @@ export async function GET(request: Request) {
       operationPricesByProduct.set(row.product_id, byOperation);
     }
 
-    // Fetch registrar quotes for every discovered extension, not only extensions
-    // already present in the checkout catalogue. Keep concurrency bounded to
-    // avoid flooding the reseller API when searching a bare name.
-    const defaultMarkup = Number(process.env.HOSTSUITE_DEFAULT_DOMAIN_MARKUP_PCT ?? 25);
-    const fallbackMarkup = Number.isFinite(defaultMarkup) && defaultMarkup >= 0 && defaultMarkup <= 500 ? defaultMarkup : 25;
-    const quoteByDomain = new Map<string, Awaited<ReturnType<typeof getWhoGoHostDomainPricing>> | null>();
-    const quoteQueue = [...candidates];
-    const quoteWorkers = Array.from({ length: Math.min(8, quoteQueue.length) }, async () => {
-      while (quoteQueue.length) {
-        const domain = quoteQueue.shift();
-        if (!domain) continue;
-        quoteByDomain.set(domain, await getWhoGoHostDomainPricing(domain, 'register'));
-      }
-    });
-    await Promise.all(quoteWorkers);
+    const priorityOrder = ['.com', '.com.ng', '.ng', '.net', '.org', '.africa', '.online', '.org.ng', '.co.uk', '.io'];
+    const candidates = query.includes('.')
+      ? Array.from(new Set([
+          query,
+          ...priorityTlds.map((tld) => `${query.split('.')[0]}${tld}`).filter((domain) => domain !== query),
+        ]))
+      : candidateList
+        .sort((a, b) => {
+          const rank = (domain: string) => {
+            const suffix = priorityOrder.find((tld) => domain.endsWith(tld));
+            return suffix ? priorityOrder.indexOf(suffix) : priorityOrder.length;
+          };
+          return rank(a) - rank(b);
+        }).slice(0, 6);
 
     const results = await Promise.all(candidates.map(async (domain) => {
       const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
@@ -103,39 +100,22 @@ export async function GET(request: Request) {
         ?? `.${domain.split('.').pop()}`;
       const product = productByTld.get(tld);
       const [lookup] = await Promise.all([lookupDomainAvailability(domain)]);
-      const liveQuote = quoteByDomain.get(domain) ?? null;
       const isExactMatch = domain === query;
       // Preserve the exact requested domain and all confirmed available alternatives.
       // RDAP availability is independent from registrar catalogue coverage.
 
-      const metadata = (product?.metadata ?? {}) as Record<string, unknown>;
-      const configuredMarkup = Number(metadata.markup_pct);
-      const markupPct = Number.isFinite(configuredMarkup) && configuredMarkup >= 0 ? configuredMarkup : fallbackMarkup;
-      const liveRetail = liveQuote?.ok
-        ? Math.ceil((liveQuote.data.amount * (1 + markupPct / 100)) / 100) * 100
-        : null;
       const savedOperations = product ? operationPricesByProduct.get(product.id) : null;
-      const savedRegistration = savedOperations?.get('register');
-      const allOperationsVerified = ['register','renew','transfer'].every((operation) => {
-        const row = savedOperations?.get(operation);
-        return Boolean(row && row.quote_status === 'live_verified' && row.verified_at && Number(row.supplier_cost) > 0);
-      });
-      const savedSupplierCost = savedRegistration ? Number(savedRegistration.supplier_cost) : 0;
-      const supplierCostMatches = liveQuote?.ok && savedRegistration?.quote_status === 'live_verified'
-        && Boolean(savedRegistration.verified_at) && savedSupplierCost > 0
-        && Math.abs(liveQuote.data.amount - savedSupplierCost) < 0.01;
-      // Registry availability is independent of supplier fulfilment. Keep
-      // pricing and checkout verification separate from the RDAP result.
-      const priceVerified = Boolean(product && allOperationsVerified && supplierCostMatches);
-      const displayedPrice = priceVerified ? Number(product!.price) : null;
+      const registrationPrice = savedOperations?.get('register');
+      const registrationVerified = Boolean(registrationPrice && registrationPrice.quote_status === 'live_verified'
+        && registrationPrice.verified_at && Number(registrationPrice.supplier_cost) > 0 && Number(registrationPrice.retail_price) > 0);
+      // Search uses only the already-verified catalogue snapshot. The checkout
+      // endpoint performs a fresh supplier quote check before any payment step.
+      const priceVerified = Boolean(product && registrationVerified);
+      const displayedPrice = priceVerified ? Number(registrationPrice!.retail_price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
-        ? !liveQuote?.ok
-          ? 'The supplier could not confirm pricing for this extension. It is not offered for online purchase.'
-          : !product
-            ? 'A supplier quote was returned, but this extension has not been configured in the HostSuite catalogue.'
-            : !allOperationsVerified
-              ? 'Registration, renewal and transfer prices are not all live-verified in our catalogue.'
-              : 'The registration price has changed or needs re-verification. Checkout is unavailable.'
+        ? !product
+          ? 'This extension is not configured for HostSuite checkout.'
+          : 'The registration price is not yet verified in our catalogue.'
         : lookup.status === 'indeterminate' ? lookup.message : null;
       return {
         domain,
@@ -149,20 +129,12 @@ export async function GET(request: Request) {
         checkoutAvailable: priceVerified,
         priceEstimated: false,
         priceMessage: verificationMessage,
-        checkoutMessage: !liveQuote?.ok
-          ? 'The supplier has not confirmed this extension for registration.'
-          : !product
-            ? 'Supplier pricing exists, but this extension is not configured for HostSuite checkout.'
-            : !allOperationsVerified
-              ? 'All three operation prices must be live-verified before checkout is enabled.'
-              : !supplierCostMatches
-                ? 'The supplier registration price differs from the verified catalogue cost.'
-                : null,
-        pricingSource: !product ? (liveRetail !== null ? 'whogohost_live_quote_estimate' : 'unconfigured') : liveRetail !== null && liveRetail === Number(product.price)
-          ? 'whogohost_live_quote'
-          : 'catalogue_price',
-        supplierPrice: liveQuote?.ok ? liveQuote.data.amount : null,
-        liveRetailPrice: liveRetail,
+        checkoutMessage: !product
+          ? 'This extension is not configured for HostSuite checkout.'
+          : !registrationVerified
+            ? 'The registration price must be verified before checkout is enabled.'
+            : null,
+        pricingSource: product ? 'verified_catalogue' : 'unconfigured',
         message: null,
         pricingMessage: null,
       };

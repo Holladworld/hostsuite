@@ -64,13 +64,13 @@ export function DomainSearch() {
         <div aria-live="polite" className="mt-4 overflow-hidden rounded-2xl border border-white/25 bg-white text-[#281A32] shadow-xl">
           <div className="border-b border-[#E9E3ED] px-5 py-4">
             <p className="font-semibold">Domain search results</p>
-            <p className="mt-1 text-sm text-[#6B6071]">We check registry availability and supplier pricing separately. An extension is purchasable only when its catalogue product and registration, renewal and transfer prices are all verified.</p>
+            <p className="mt-1 text-sm text-[#6B6071]">We check registry availability and supplier pricing separately. An extension is purchasable when its registration price is verified; renewal and transfer pricing are configured separately.</p>
           </div>
           <div className="divide-y divide-[#E9E3ED]">
             {results.map((item, index) => (
               <div key={item.domain}>
-              {index === 0 && <p className="bg-[#F8F5FA] px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#6B5575]">{item.isExactMatch ? 'Your requested domain' : 'Other extension results'}</p>}
-              {index === 1 && <p className="bg-[#F8F5FA] px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#6B5575]">More extension results</p>}
+              {(index === 0 || (index === 1 && results[0]?.isExactMatch)) && <p className="bg-[#F8F5FA] px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#6B5575]">{index === 0 && item.isExactMatch ? 'Your requested domain' : 'Alternative domains'}</p>}
+              
               <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="break-all font-semibold">{item.domain}</p>
@@ -78,7 +78,7 @@ export function DomainSearch() {
                     {item.status === 'available' ? <><CheckCircle2 className="h-4 w-4 text-emerald-600" />Available · registry confirmed</> :
                      item.status === 'registered' ? <><XCircle className="h-4 w-4 text-amber-700" />Taken</> :
                      item.status === 'pricing_unavailable' ? <>Supplier quote returned · checkout not configured</> :
-                     item.status === 'indeterminate' ? <>Availability or supplier pricing could not be verified</> : null}
+                     item.status === 'indeterminate' ? <>Registry availability could not be confirmed right now</> : null}
                   </p>
                   {item.message && <p className="mt-1 text-xs text-[#6B6071]">{item.message}</p>}
                   {item.priceMessage && <p className="mt-1 max-w-sm text-xs text-[#6B6071]">{item.priceMessage}</p>}
@@ -93,6 +93,7 @@ export function DomainSearch() {
           </div>
         </div>
       )}
+      {results.length > 0 && !domain.includes('.') && <p className="mt-3 text-xs leading-5 text-white/70">Showing a shortlist of popular extensions first. Search a full domain name to check any specific extension.</p>}
       <p className="mt-3 text-xs leading-5 text-white/70">Availability can change until registration is completed. Searching does not reserve a domain.</p>
     </div>
   );
