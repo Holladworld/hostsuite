@@ -209,15 +209,21 @@ export async function POST(request: Request) {
   // supplier lookup or database write failed; search and checkout independently
   // require a live-verified registration record.
   stage = 'product_activation';
-  const activationUpdates = supplier.data.rows.map(async (row) => {
-    const product = productByTld.get(row.tld);
-    if (!product || !row.years.includes(1) || !verifiedRegistrationProducts.has(product.id)) return;
-    const { error } = await admin.from('billing_products').update({
-      active: true,
-    }).eq('id', product.id);
+  const activationProductIds = Array.from(new Set(
+    supplier.data.rows
+      .filter((row) => row.years.includes(1))
+      .map((row) => productByTld.get(row.tld)?.id)
+      .filter((id): id is string => Boolean(id))
+      .filter((id) => verifiedRegistrationProducts.has(id)),
+  ));
+  if (activationProductIds.length) {
+    // Activate all verified products in one database request. Per-product
+    // updates exhausted Cloudflare's subrequest budget on the full inventory.
+    const { error } = await admin.from('billing_products')
+      .update({ active: true })
+      .in('id', activationProductIds);
     if (error) throw error;
-  });
-  await Promise.all(activationUpdates);
+  }
 
   const supplierLookupErrors = supplier.data.rows.flatMap((row) =>
     (['register', 'renew', 'transfer'] as Operation[])
