@@ -22,6 +22,19 @@ function validLabel(value: string): boolean {
     && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(value);
 }
 
+async function mapWithConcurrency<T, R>(items: T[], concurrency: number, task: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (true) {
+      const index = cursor++;
+      if (index >= items.length) return;
+      results[index] = await task(items[index]);
+    }
+  }));
+  return results;
+}
+
 // Broad RDAP discovery list. These extensions can be checked against registry
 // records even before their reseller pricing/checkout products are configured.
 const COMMON_RDAP_TLDS = [
@@ -94,13 +107,13 @@ export async function GET(request: Request) {
           return rank(a) - rank(b);
         }).slice(0, 6);
 
-    const results = await Promise.all(candidates.map(async (domain) => {
+    const results = await mapWithConcurrency(candidates, 2, async (domain) => {
       const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
         .sort((a, b) => b.length - a.length)
         .find((suffix) => domain.endsWith(suffix))
         ?? `.${domain.split('.').pop()}`;
       const product = productByTld.get(tld);
-      const [lookup] = await Promise.all([lookupDomainAvailability(domain)]);
+      const lookup = await lookupDomainAvailability(domain);
       const isExactMatch = domain === query;
       // Preserve the exact requested domain and all confirmed available alternatives.
       // RDAP availability is independent from registrar catalogue coverage.
@@ -126,19 +139,21 @@ export async function GET(request: Request) {
         price: displayedPrice,
         currency: product?.currency ?? 'NGN',
         productId: product?.id ?? null,
-        checkoutAvailable: priceVerified,
+        checkoutAvailable: priceVerified && lookup.status === 'available',
         priceEstimated: false,
         priceMessage: verificationMessage,
-        checkoutMessage: !product
-          ? 'This extension is not configured for HostSuite checkout.'
-          : !registrationVerified
-            ? 'The registration price must be verified before checkout is enabled.'
-            : null,
+        checkoutMessage: lookup.status !== 'available'
+          ? 'Registry availability must be confirmed before checkout is enabled.'
+          : !product
+            ? 'This extension is not configured for HostSuite checkout.'
+            : !registrationVerified
+              ? 'The registration price must be verified before checkout is enabled.'
+              : null,
         pricingSource: product ? 'verified_catalogue' : 'unconfigured',
         message: null,
         pricingMessage: null,
       };
-    }));
+    });
 
     return NextResponse.json({
       query,
