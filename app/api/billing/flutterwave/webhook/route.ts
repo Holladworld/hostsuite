@@ -106,6 +106,9 @@ export async function POST(request: Request) {
       if (eventError) throw eventError;
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
+    const { error: paidSetupTicketError } = await admin.rpc('create_paid_setup_ticket', { p_order_id: order.id });
+    if (paidSetupTicketError) throw paidSetupTicketError;
+
     if (order.metadata?.source === 'managed_plan') {
       const managedPlan = await activateManagedPlanSubscription({ ...order, paid_at: now, provider: 'flutterwave' }, {
         customerEmail: typeof payload.data?.customer?.email === 'string' ? payload.data.customer.email.toLowerCase() : (typeof order.metadata?.customer_email === 'string' ? order.metadata.customer_email : null),
