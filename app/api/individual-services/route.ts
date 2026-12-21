@@ -1,0 +1,32 @@
+import { NextResponse } from 'next/server';
+import { createAdminSupabaseClient } from '@/lib/supabase-admin';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  try {
+    const admin = createAdminSupabaseClient();
+    const { data, error } = await admin.from('billing_products')
+      .select('id,name,description,price,currency,metadata')
+      .eq('active', true)
+      .eq('metadata->>catalogue_group', 'individual')
+      .eq('metadata->>fulfilment', 'manual')
+      .order('price', { ascending: true });
+    if (error) throw error;
+
+    return NextResponse.json({
+      products: (data ?? []).map((product) => ({
+        id: product.id,
+        name: product.name,
+        description: product.description,
+        price: Number(product.price),
+        currency: product.currency,
+        group: String(product.metadata?.service_group ?? 'other'),
+        servicePeriod: typeof product.metadata?.service_period === 'string' ? product.metadata.service_period : null,
+      })),
+    }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    console.error('Individual services catalogue lookup failed', error);
+    return NextResponse.json({ error: 'We could not load individual services right now.' }, { status: 500 });
+  }
+}
