@@ -92,7 +92,7 @@ export function IndividualServiceCataloguePanel() {
                     <Badge variant={product.active ? 'default' : 'outline'}>{product.active ? 'Available' : 'Not for sale'}</Badge>
                   </div>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">{product.description}</p>
-                  {product.metadata?.admin_note && <p className="mt-1 text-xs text-amber-700">{String(product.metadata.admin_note)}</p>}
+                  {typeof product.metadata?.admin_note === 'string' && <p className="mt-1 text-xs text-amber-700">{product.metadata.admin_note}</p>}
                 </div>
                 <Input
                   aria-label={product.name + ' price'}
