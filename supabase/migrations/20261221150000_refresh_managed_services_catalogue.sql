@@ -161,3 +161,11 @@ $$;
 
 REVOKE ALL ON FUNCTION public.create_paid_setup_ticket(uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.create_paid_setup_ticket(uuid) TO service_role;
+
+-- Manual catalogue orders remain in the customer-facing processing state while
+-- the paid setup ticket is worked; they are not sent to provider provisioning.
+ALTER TABLE public.service_instances
+  DROP CONSTRAINT IF EXISTS service_instances_status_check;
+ALTER TABLE public.service_instances
+  ADD CONSTRAINT service_instances_status_check
+  CHECK (status IN ('pending_payment','paid','provisioning','processing','active','provisioning_failed','suspended','cancelled'));
