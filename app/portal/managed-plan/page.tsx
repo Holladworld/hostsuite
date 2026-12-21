@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/supabase-client';
 import { formatNaira } from '@/lib/format';
 
-type Plan = { id: string; name: string; interval: 'monthly' | 'quarterly' | 'yearly'; pricingStage: 'launch' | 'standard'; amount: number; checkoutFeeAmount: number; checkoutFeeRatePct: number; totalAmount: number; currency: string; provider: 'paystack' | 'flutterwave' };
+type Plan = { id: string; name: string; tagline: string; features: string[]; interval: 'monthly' | 'quarterly' | 'yearly'; pricingStage: 'launch' | 'standard'; amount: number; checkoutFeeAmount: number; checkoutFeeRatePct: number; totalAmount: number; currency: string; provider: 'paystack' | 'flutterwave' };
 
 export default function ManagedPlanCheckoutPage() {
   return <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><Loader2 className="h-7 w-7 animate-spin" /></div>}><ManagedPlanCheckout /></Suspense>;
@@ -92,6 +92,8 @@ function ManagedPlanCheckout() {
           <div><p className="text-xs font-semibold uppercase tracking-[0.15em] text-[#5D2A86]">Selected plan</p><h2 className="mt-2 font-display text-3xl">{plan.name}</h2><p className="mt-1 text-sm text-[#555555]">{autoRenew ? `Recurring every ${period} managed care` : `One ${period} of managed care`}</p></div>
           <div className="text-right"><p className="font-mono-data text-3xl font-semibold">{formatNaira(plan.totalAmount)}</p><p className="mt-1 text-xs text-[#666666]">total per {period}</p><p className="mt-2 text-xs text-[#666666]">Plan {formatNaira(plan.amount)} + checkout fee ({plan.checkoutFeeRatePct}%) {formatNaira(plan.checkoutFeeAmount)}</p></div>
         </div>
+        {plan.tagline && <p className="mt-3 max-w-xl text-sm leading-6 text-[#555555]">{plan.tagline}</p>}
+        {plan.features.length > 0 && <ul className="mt-5 grid gap-2 sm:grid-cols-2">{plan.features.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-5 text-[#555555]"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#5D2A86]" />{feature}</li>)}</ul>}
         <div className="my-7 border-t border-[#E5E5E5]" />
         <div className="flex items-start gap-3 text-sm leading-6 text-[#555555]"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#5D2A86]" /><p>Payment is processed securely by {session ? 'HostSuite’s configured payment provider' : 'the payment provider'}. The amount is calculated on the server from HostSuite’s active plan price.</p></div>
 
