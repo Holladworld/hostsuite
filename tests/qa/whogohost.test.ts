@@ -77,10 +77,10 @@ describe('WhoGoHost bulk catalogue pricing', () => {
       throw new Error('Unexpected individual pricing endpoint: ' + url);
     }));
 
-    const result = await getWhoGoHostTldPricingForExtension('extaee');
+    const result = await getWhoGoHostTldPricingForExtension('extaea');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.tld).toBe('.extaee');
+    expect(result.data.tld).toBe('.extaea');
     expect(result.data.prices.register).toBe(5000);
     expect(calls.filter((url) => url.endsWith('/tlds'))).toHaveLength(2);
     expect(calls.filter((url) => url.endsWith('/tlds/pricing'))).toHaveLength(2);
