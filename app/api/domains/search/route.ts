@@ -72,12 +72,21 @@ export async function GET(request: Request) {
       if (tld && Number.isFinite(Number(product.price)) && Number(product.price) > 0) productByTld.set(tld, product);
     }
     const supportedTlds = Array.from(productByTld.keys()).sort((a, b) => b.length - a.length);
-    // Registry discovery must not depend on the reseller inventory API. Keep bare-name
-    // searches to a useful first page so one Worker invocation cannot fan out across
-    // dozens of RDAP requests. Exact-domain searches remain unrestricted.
-    const priorityTlds = ['.com', '.com.ng', '.ng', '.org', '.net', '.africa'];
-    const discoveryTlds = Array.from(new Set([...priorityTlds, ...supportedTlds, ...COMMON_RDAP_TLDS]));
-    const candidateList = domainCandidates(query, discoveryTlds);
+    // Use one ranked extension list for both bare-name and exact-domain searches.
+    // Match the longest known suffix first, so .com.ng/.org.ng/.name.ng are never
+    // mistaken for the generic .ng extension.
+    const priorityOrder = [
+      '.com', '.com.ng', '.org', '.net', '.ng', '.africa',
+      '.org.ng', '.name.ng', '.mobi.ng', '.net.ng', '.edu.ng',
+      '.co', '.online', '.io',
+    ];
+    const rankedTlds = Array.from(new Set([...priorityOrder, ...supportedTlds, ...COMMON_RDAP_TLDS]));
+    const suffixesLongestFirst = [...rankedTlds].sort((a, b) => b.length - a.length);
+    const requestedTld = query.includes('.')
+      ? suffixesLongestFirst.find((suffix) => query.endsWith(suffix)) ?? `.${query.split('.').pop()}`
+      : null;
+    const baseName = requestedTld ? query.slice(0, -requestedTld.length) : query;
+    const candidateList = domainCandidates(baseName, rankedTlds);
     if (!candidateList) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
     }
@@ -93,28 +102,18 @@ export async function GET(request: Request) {
       operationPricesByProduct.set(row.product_id, byOperation);
     }
 
-    const priorityOrder = [
-      '.com', '.com.ng', '.org', '.ng', '.net', '.org.ng', '.name.ng', '.mobi.ng',
-      '.net.ng', '.edu.ng', '.africa', '.co', '.online', '.io',
-    ];
-    const candidates = query.includes('.')
-      ? Array.from(new Set([
-          query,
-          ...priorityTlds.map((tld) => `${query.split('.')[0]}${tld}`).filter((domain) => domain !== query),
-        ]))
+    const priorityRank = new Map(priorityOrder.map((tld, index) => [tld, index]));
+    const candidates = requestedTld
+      ? [query, ...candidateList.filter((domain) => domain !== query)]
       : candidateList
         .sort((a, b) => {
-          const rank = (domain: string) => {
-            const suffix = priorityOrder.find((tld) => domain.endsWith(tld));
-            return suffix ? priorityOrder.indexOf(suffix) : priorityOrder.length;
-          };
+          const getTld = (domain: string) => suffixesLongestFirst.find((suffix) => domain.endsWith(suffix)) ?? '';
+          const rank = (domain: string) => priorityRank.get(getTld(domain)) ?? priorityOrder.length;
           return rank(a) - rank(b);
-        }).slice(0, 8);
-
+        })
+        .slice(0, 8);
     const results = await mapWithConcurrency(candidates, 8, async (domain) => {
-      const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
-        .sort((a, b) => b.length - a.length)
-        .find((suffix) => domain.endsWith(suffix))
+      const tld = suffixesLongestFirst.find((suffix) => domain.endsWith(suffix))
         ?? `.${domain.split('.').pop()}`;
       const product = productByTld.get(tld);
       const lookup = await lookupDomainAvailability(domain);
