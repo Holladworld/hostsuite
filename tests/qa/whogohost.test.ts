@@ -20,6 +20,46 @@ afterEach(() => {
 });
 
 describe('WhoGoHost bulk catalogue pricing', () => {
+  it('covers every supplier extension across bounded sync batches without using per-domain pricing', async () => {
+    vi.stubEnv('WHOGOHOST_API_EMAIL', 'reseller@example.test');
+    vi.stubEnv('WHOGOHOST_API_KEY', 'test-key');
+    vi.stubEnv('WHOGOHOST_API_BASE_URL', 'https://reseller.example.test/api');
+    const tlds = ['com', 'com.ng', 'ng', 'net', 'org', 'co.uk', 'info', 'biz', 'online'];
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith('/tlds')) {
+        return new Response(JSON.stringify(tlds), { status: 200 });
+      }
+      if (url.endsWith('/tlds/pricing')) {
+        return new Response(JSON.stringify(tlds.map((tld) => ({
+          tld, currencyCode: 'NGN', years: [1],
+          registrationPrice: 10000, renewalPrice: 11000, transferPrice: 9000,
+        }))), { status: 200 });
+      }
+      throw new Error('Unexpected individual pricing endpoint: ' + url);
+    }));
+
+    const collected: string[] = [];
+    let offset = 0;
+    let complete = false;
+    while (!complete) {
+      const page = await getWhoGoHostTldPricingCatalogue({ offset, limit: 4 });
+      expect(page.ok).toBe(true);
+      if (!page.ok) return;
+      collected.push(...page.data.rows.map((row) => row.tld));
+      offset = page.data.nextOffset;
+      complete = page.data.complete;
+    }
+
+    expect(collected).toEqual(tlds.map((tld) => '.' + tld).sort((a, b) => a.localeCompare(b)));
+    expect(new Set(collected).size).toBe(tlds.length);
+    expect(calls.filter((url) => url.endsWith('/tlds'))).toHaveLength(3);
+    expect(calls.filter((url) => url.endsWith('/tlds/pricing'))).toHaveLength(3);
+    expect(calls.some((url) => url.includes('/order/pricing/domains/'))).toBe(false);
+  });
+
   it('returns the requested full TLD catalogue page from the supported bulk endpoint', async () => {
     vi.stubEnv('WHOGOHOST_API_EMAIL', 'reseller@example.test');
     vi.stubEnv('WHOGOHOST_API_KEY', 'test-key');
