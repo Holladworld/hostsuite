@@ -59,10 +59,12 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
         const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
         const result = await response.json() as { products?: Product[]; availabilityMessage?: string | null; checkoutAvailabilityMessage?: string | null; checkoutFee?: CheckoutFeeRule; error?: string };
         if (!response.ok) throw new Error(result.error ?? 'We could not load the available plans.');
-        setProducts(result.products ?? []);
+        const loadedProducts = result.products ?? [];
+        const pricedProducts = loadedProducts.map((item) => item.id === initialPlanId && initialPrice !== undefined ? { ...item, price: initialPrice } : item);
+        setProducts(pricedProducts);
         setCatalogMessage(result.availabilityMessage ?? result.checkoutAvailabilityMessage ?? '');
         setCheckoutFeeRule(result.checkoutFee ?? null);
-        if (initialPlanId) { const product = (result.products ?? []).find((item) => item.id === initialPlanId); setSelected(product ? { ...product, price: initialPrice ?? product.price } : null); }
+        if (initialPlanId) setSelected(pricedProducts.find((item) => item.id === initialPlanId) ?? null);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'We could not load the available plans.');
       }
@@ -90,6 +92,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
         const quote = await quoteResponse.json() as { purchaseReady?: boolean; product?: Product; message?: string };
         if (!quoteResponse.ok || !quote.purchaseReady || !quote.product) throw new Error(quote.message || 'Live registration pricing is not ready for this domain.');
         setDomainQuotedPrice(quote.product.price);
+        setProducts((current) => current.map((item) => item.id === quote.product!.id ? { ...item, price: quote.product!.price } : item));
         setSelected((current) => current?.id === quote.product!.id ? { ...current, price: quote.product!.price } : current);
       }
       setAvailability(exact.available);
