@@ -3,7 +3,7 @@
 import { createBrowserClient } from '@supabase/ssr';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState, useCallback } from 'react';
-import { customerMessages } from '@/lib/customer-messages';
+import { customerMessages } from './customer-messages';
 
 let supabaseInstance: SupabaseClient | null = null;
 
