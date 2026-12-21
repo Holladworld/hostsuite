@@ -139,6 +139,9 @@ export async function POST(request: Request) {
     const product = productByTld.get(row.tld);
     if (!product) continue;
     for (const operation of ['register', 'renew', 'transfer'] as Operation[]) {
+      // A failed supplier lookup is not a zero price and must never erase a
+      // previously verified operation price.
+      if (row.prices[operation] === null) continue;
       for (const years of row.years) jobs.push({ row, operation, years, productId: product.id });
     }
   }
@@ -191,9 +194,10 @@ export async function POST(request: Request) {
   // Registration must have a verified one-year price before the product can be sold.
   const activationUpdates = supplier.data.rows.map(async (row) => {
     const product = productByTld.get(row.tld);
-    if (!product) return;
-    const registrationAvailable = row.years.includes(1)
-      && (row.prices.register ?? 0) > 0
+    if (!product || !row.years.includes(1) || row.prices.register === null) return;
+    // Only change storefront activation after an actual registration price
+    // response. A timeout/error on this operation must preserve current state.
+    const registrationAvailable = row.prices.register > 0
       && verifiedRegistrationProducts.has(product.id);
     const { error } = await admin.from('billing_products').update({
       active: registrationAvailable,
