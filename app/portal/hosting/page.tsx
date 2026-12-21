@@ -15,7 +15,7 @@ type CapabilityResponse = { capabilities?: string[] };
 type FulfilmentEvent = { id: string; service_instance_id: string; stage: string; message: string; created_at: string };
 
 function value(input: unknown, fallback = 'Not provided') { return typeof input === 'string' && input.trim() ? input : fallback; }
-function customerStatus(status: string, stage: string | null) { if (status === 'active' || stage === 'connected' || stage === 'completed') return 'Active'; if (status === 'provisioning_failed' || status === 'attention_needed' || stage === 'failed') return 'Failed'; if (status === 'paid' || status === 'pending_setup' || stage === 'awaiting_purchase') return 'Pending'; return 'Processing'; }
+function customerStatus(status: string, stage: string | null) { if (status === 'provisioning_failed' || status === 'attention_needed' || stage === 'failed') return 'Failed'; if (stage === 'awaiting_purchase') return 'Pending'; if (stage === 'purchased' || stage === 'configuring') return 'Processing'; if (status === 'active' || stage === 'connected' || stage === 'completed') return 'Active'; if (status === 'paid' || status === 'pending_setup') return 'Pending'; return 'Processing'; }
 function dateLabel(value: string | null) { return value ? new Date(value).toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : 'Not scheduled'; }
 function fulfilmentLabel(stage: string | null) { return ({ awaiting_purchase: 'Pending', purchased: 'Processing', configuring: 'Processing', connected: 'Active', completed: 'Active', failed: 'Failed' } as Record<string, string>)[stage ?? ''] ?? 'Processing'; }
 function statusClass(status: string) {
