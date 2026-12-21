@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   try {
     const admin = createAdminSupabaseClient();
     const { data: service, error } = await admin.from('service_instances')
-      .select('id,user_id,service_type,status,provider,provider_resource_id')
+      .select('id,user_id,service_type,status,provider,provider_resource_id,control_panel_url')
       .eq('id', parsed.data.serviceId)
       .eq('user_id', user.id)
       .eq('service_type', 'hosting')
@@ -29,6 +29,14 @@ export async function POST(request: Request) {
     if (!service) return NextResponse.json({ error: 'Hosting service not found.' }, { status: 404 });
     if (service.status !== 'active' || !service.provider_resource_id || !service.provider) {
       return NextResponse.json({ error: 'This hosting service is not ready for control-panel access.' }, { status: 409 });
+    }
+
+    if (service.provider === 'manual') {
+      const savedUrl = service.control_panel_url;
+      if (!savedUrl) return NextResponse.json({ error: 'This hosting service does not have a control-panel link yet.' }, { status: 409 });
+      const parsedUrl = new URL(savedUrl);
+      if (parsedUrl.protocol !== 'https:') return NextResponse.json({ error: 'This hosting control-panel link is invalid.' }, { status: 409 });
+      return NextResponse.json({ url: parsedUrl.toString() }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     const provider = getProviderByName(service.provider);
