@@ -13,4 +13,8 @@ export const customerMessages = {
   paymentUnavailable: 'Payment is temporarily unavailable. Please try again shortly.',
   paymentStartFailed: 'We could not start your payment. Please try again shortly.',
   paymentPageFailed: 'We could not open the payment page. Your order is saved. Please try again.',
+  accountConnectionFailed: 'We could not connect to your account. Please refresh the page or try again shortly.',
+  signInFailed: 'We could not sign you in. Check your email and password, then try again.',
+  paymentCheckFailed: 'We could not check your payment right now. Please try again shortly.',
+  accessDenied: 'You do not have permission to view that page.',
 } as const;
