@@ -59,12 +59,17 @@ export function Pricing() {
         <div className="mt-3 border-t border-[#E8E1D8]">
           {PRICING.filter((plan) => plan.id !== 'enterprise').map((plan, index) => {
             const product = availableProducts.find((item) => item.metadata.plan_key === plan.id && item.interval === selectedInterval);
+            const catalogueFeatures = Array.isArray(product?.metadata.features)
+              ? product.metadata.features.filter((feature): feature is string => typeof feature === 'string')
+              : [];
+            const features = catalogueFeatures.length ? catalogueFeatures : plan.features;
+            const tagline = typeof product?.metadata.tagline === 'string' ? product.metadata.tagline : plan.tagline;
             return (
               <motion.article key={plan.id} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.5, delay: reduce ? 0 : index * 0.05 }} className="grid gap-6 border-b border-[#E8E1D8] py-8 lg:grid-cols-[0.85fr_0.7fr_1.5fr_auto] lg:items-start lg:gap-8">
                 <div>
                   {plan.popular && <p className="mb-2 font-mono-data text-[9px] font-semibold uppercase tracking-[0.16em] text-[#5D2A86]">Recommended</p>}
                   <h3 className="font-display text-2xl leading-tight tracking-[-0.04em] text-[#281936]">{plan.name}</h3>
-                  <p className="mt-2 max-w-xs text-sm leading-6 text-[#71657B]">{plan.tagline}</p>
+                  <p className="mt-2 max-w-xs text-sm leading-6 text-[#71657B]">{tagline}</p>
                 </div>
                 <div>
                   {loading ? <p className="text-sm text-[#8A7E93]">Loading price…</p> : product ? <>
@@ -74,7 +79,7 @@ export function Pricing() {
                   </> : <p className="text-sm text-[#8A7E93]">Currently unavailable</p>}
                 </div>
                 <ul className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
-                  {plan.features.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-[#71657B]"><span className="mt-[0.55rem] h-1 w-1 shrink-0 rounded-full bg-[#5D2A86]" />{feature}</li>)}
+                  {features.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-[#71657B]"><span className="mt-[0.55rem] h-1 w-1 shrink-0 rounded-full bg-[#5D2A86]" />{feature}</li>)}
                 </ul>
                 <div className="lg:pt-1">
                   <Button asChild disabled={!product} className="h-11 w-full rounded-none bg-[#281936] px-5 text-white hover:bg-[#5D2A86] lg:w-auto">
