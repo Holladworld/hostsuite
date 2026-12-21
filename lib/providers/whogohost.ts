@@ -493,3 +493,43 @@ export async function getWhoGoHostTldPricingCatalogue(options: { offset?: number
   rows.sort((a, b) => a.tld.localeCompare(b.tld));
   return { ok: true, data: { rows, rawCount: allTlds.length, nextOffset: offset + tlds.length, complete: offset + tlds.length >= allTlds.length } };
 }
+
+
+/**
+ * Read-only probe for the reseller's bulk TLD pricing endpoint.
+ * Returns a bounded, credential-free shape sample for an authenticated admin
+ * so the actual account response can be mapped before any prices are persisted.
+ */
+export async function probeWhoGoHostBulkPricing(): Promise<ProviderResult<{
+  topLevelKeys: string[];
+  nestedDataKeys: string[];
+  sample: unknown;
+}>> {
+  const result = await request<unknown>(`${baseUrl()}/tlds/pricing`, {
+    method: 'GET',
+    headers: { accept: 'application/json' },
+  });
+  if (!result.ok) return result;
+  const root = record(result.data);
+  const nested = record(root.data);
+  const candidate = root.data ?? root.result ?? result.data;
+  const redact = (value: unknown, depth = 0): unknown => {
+    if (depth > 4) return '[nested]';
+    if (Array.isArray(value)) return value.slice(0, 2).map((item) => redact(item, depth + 1));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+        .filter(([key]) => !/(token|secret|password|email|username|auth|contact)/i.test(key))
+        .slice(0, 40)
+        .map(([key, child]) => [key, redact(child, depth + 1)]));
+    }
+    return typeof value === 'string' ? value.slice(0, 120) : value;
+  };
+  return {
+    ok: true,
+    data: {
+      topLevelKeys: Object.keys(root).slice(0, 40),
+      nestedDataKeys: Object.keys(nested).slice(0, 40),
+      sample: redact(candidate),
+    },
+  };
+}
