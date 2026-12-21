@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 
 type HostingOrder = {
   id: string; userId: string; orderId: string; name: string;
-  status: string; domain: string; createdAt: string; paidAt: string | null;
+  status: string; domain: string; managementMode: string; createdAt: string; paidAt: string | null;
 };
 type Draft = { username: string; controlPanelUrl: string; renewalDueAt: string };
 
@@ -76,7 +76,7 @@ export function ManualHostingFulfilmentPanel() {
         const draft = drafts[order.id] ?? { username: '', controlPanelUrl: '', renewalDueAt: '' };
         return <div key={order.id} className="space-y-4 rounded-xl border p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div><p className="font-semibold">{order.name}</p><p className="text-sm text-muted-foreground">{order.domain || 'Domain not recorded'} · Customer {order.userId.slice(0, 8)}</p><p className="text-xs text-muted-foreground">Order {order.orderId.slice(0, 8)} · {order.status.replaceAll('_', ' ')}</p></div>
+            <div><p className="font-semibold">{order.name}</p><p className="text-sm text-muted-foreground">{order.domain || 'Domain not recorded'} · Customer {order.userId.slice(0, 8)}</p><p className="text-xs text-muted-foreground">Order {order.orderId.slice(0, 8)} · {order.status.replaceAll('_', ' ')} · {order.managementMode === 'hostsuite' ? 'Managed Hosting by Vobels' : 'Self-service fallback'}</p></div>
             <span className="rounded-full border px-2.5 py-1 text-xs">{order.status === 'paid' ? 'Awaiting setup' : 'Provisioning failed'}</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
