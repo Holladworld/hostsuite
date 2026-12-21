@@ -3,6 +3,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
 import { domainCandidates } from '@/lib/domains/domain-candidates';
 import { isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
+import { customerMessages } from '@/lib/customer-messages';
 
 export const dynamic = 'force-dynamic';
 
