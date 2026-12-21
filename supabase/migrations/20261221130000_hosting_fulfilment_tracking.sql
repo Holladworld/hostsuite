@@ -17,7 +17,8 @@ ALTER TABLE public.service_instances
     'purchased',
     'configuring',
     'connected',
-    'completed'
+    'completed',
+    'failed'
   ));
 
 CREATE TABLE IF NOT EXISTS public.hosting_supplier_records (
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS public.hosting_supplier_records (
   renewal_currency text NOT NULL DEFAULT 'NGN',
   purchased_at timestamptz,
   internal_notes text,
+  internal_failure_reason text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT hosting_supplier_records_purchase_cost_nonnegative
@@ -86,7 +88,7 @@ CREATE TABLE IF NOT EXISTS public.hosting_fulfilment_events (
     REFERENCES public.service_instances(id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   stage text NOT NULL CHECK (stage IN (
-    'awaiting_purchase', 'purchased', 'configuring', 'connected', 'completed'
+    'awaiting_purchase', 'purchased', 'configuring', 'connected', 'completed', 'failed'
   )),
   message text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
