@@ -69,7 +69,7 @@ export function DomainSearch() {
           <div className="divide-y divide-[#E9E3ED]">
             {results.map((item, index) => (
               <div key={item.domain}>
-              {index === 0 && <p className="bg-[#F8F5FA] px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#6B5575]">{item.isExactMatch ? 'Your requested domain' : 'Other extension results'}</p>}
+              {(index === 0 || (index === 1 && results[0]?.isExactMatch)) && <p className="bg-[#F8F5FA] px-5 py-2 text-xs font-semibold uppercase tracking-wide text-[#6B5575]">{index === 0 && item.isExactMatch ? 'Your requested domain' : 'Alternative domains'}</p>}
               
               <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
