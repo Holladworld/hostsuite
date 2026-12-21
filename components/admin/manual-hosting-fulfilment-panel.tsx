@@ -15,6 +15,7 @@ type HostingOrder = {
   stage: Stage; supplierName: string; supplierAccountReference: string;
   purchaseCost: string; purchaseCurrency: string; renewalCost: string;
   renewalCurrency: string; purchasedAt: string; internalNotes: string; internalFailureReason: string;
+  username: string; controlPanelUrl: string; renewalDueAt: string;
 };
 type Draft = {
   stage: Stage; supplierName: string; supplierAccountReference: string;
@@ -62,6 +63,9 @@ export function ManualHostingFulfilmentPanel() {
         purchasedAt: row.purchasedAt ?? '',
         internalNotes: row.internalNotes ?? '',
         internalFailureReason: row.internalFailureReason ?? '',
+        username: row.username ?? '',
+        controlPanelUrl: row.controlPanelUrl ?? '',
+        renewalDueAt: row.renewalDueAt ? row.renewalDueAt.slice(0, 10) : '',
       }])));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Unable to load hosting orders.');
@@ -77,7 +81,7 @@ export function ManualHostingFulfilmentPanel() {
   async function save(id: string) {
     const draft = drafts[id];
     if (!draft || (draft.stage !== 'failed' && !draft.supplierName.trim()) || (draft.stage === 'failed' && !draft.internalFailureReason.trim())) {
-      toast.error('Enter the hosting supplier before saving.');
+      toast.error(draft?.stage === 'failed' ? 'Enter the internal failure reason before saving.' : 'Enter the hosting supplier before saving.');
       return;
     }
     setSaving(id);
