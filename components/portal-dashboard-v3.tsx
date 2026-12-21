@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { supabase, useAuth } from '@/lib/supabase-client';
 
 type Instance = { id: string; service_type: string; service_name: string; status: string; configuration: Record<string, unknown> | null; fulfilment_stage: string | null; expires_at: string | null; renewal_due_at: string | null; auto_renew: boolean };
-type ManagedAsset = { id: string; service_type: string; name: string; identifier: string; provider_name: string | null; management_mode: string; status: string; details?: Record<string, unknown> };
+type ManagedAsset = { id: string; service_type: string; name: string; identifier: string; management_mode: string; status: string; details?: Record<string, unknown> };
 
 function statusLabel(status: string, type: string, stage: string | null) {
   if (type !== 'hosting') return status.replaceAll('_', ' ');
