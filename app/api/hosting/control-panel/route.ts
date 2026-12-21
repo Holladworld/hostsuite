@@ -53,7 +53,8 @@ export async function POST(request: Request) {
       try {
         const parsedUrl = new URL(savedUrl);
         if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password
-          || !['', '443', '2083'].includes(parsedUrl.port)) throw new Error('Invalid cPanel URL');
+          || !['', '443', '2083'].includes(parsedUrl.port)
+          || /\/cpsess\d+(?:\/|$)/i.test(parsedUrl.pathname)) throw new Error('Invalid cPanel URL');
         return NextResponse.json({ url: parsedUrl.toString() }, { headers: { 'Cache-Control': 'no-store' } });
       } catch {
         return NextResponse.json({ error: 'This hosting control-panel link is invalid.' }, { status: 409 });
