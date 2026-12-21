@@ -143,7 +143,8 @@ export async function POST(request: Request) {
       ? service.configuration as Record<string, unknown> : {};
     const update = await admin.from('service_instances').update({
       fulfilment_stage: input.stage,
-      ...(input.stage === 'failed' ? { status: 'provisioning_failed', provider_status: 'failed' } : {}),
+      status: input.stage === 'failed' ? 'provisioning_failed' : service.status === 'provisioning_failed' ? 'provisioning' : service.status,
+      ...(input.stage === 'failed' ? { provider_status: 'failed' } : {}),
       fulfilment_customer_note: stageNotes[input.stage],
       fulfilment_updated_at: now,
       provider: 'manual',
