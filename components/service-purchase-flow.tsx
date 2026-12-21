@@ -67,7 +67,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
         toast.error(error instanceof Error ? error.message : 'We could not load the available plans.');
       }
     })();
-  }, [service, initialPlanId]);
+  }, [service, initialPlanId, initialPrice]);
 
   const suggestions = useMemo(() => {
     const raw = query.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
