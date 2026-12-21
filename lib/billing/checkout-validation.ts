@@ -75,7 +75,7 @@ export function validateCheckoutItemConfiguration(
     if (config.setupKind === 'email_setup' && (!addresses.length || addresses.some((address) => address.split('@')[1]?.toLowerCase() !== domain))) {
       return { ok: false, error: 'Enter at least one email address using the selected domain.' };
     }
-    return { ok: true, quantity, metadata: { setupKind: config.setupKind, domain, ...(addresses.length ? { emailAddresses: addresses } : {}), ...(config.helpRequested ? { helpRequested: true } : {}) } };
+    return { ok: true, quantity, metadata: { domain, managementMode: config.helpRequested ? 'help' : 'self', ...(addresses.length ? { emailAddresses: addresses } : {}) } };
   }
 
   if (productType === 'domain') {
