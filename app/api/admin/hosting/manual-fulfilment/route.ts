@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 const fulfilSchema = z.object({
   serviceId: z.string().uuid(),
   stage: z.enum(['awaiting_purchase', 'purchased', 'configuring', 'connected', 'completed', 'failed']),
-  supplierName: z.string().trim().min(2).max(120),
+  supplierName: z.string().trim().min(2).max(120).optional(),
   supplierAccountReference: z.string().trim().max(160).optional(),
   purchaseCost: z.number().finite().nonnegative().optional(),
   purchaseCurrency: z.string().trim().regex(/^[A-Z]{3}$/).default('NGN'),
@@ -97,6 +97,9 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Check the supplier and hosting fulfilment details.' }, { status: 400 });
   const input = parsed.data;
   const needsPanel = input.stage === 'connected' || input.stage === 'completed';
+  if (input.stage !== 'failed' && !input.supplierName) {
+    return NextResponse.json({ error: 'Enter the hosting supplier before saving progress.' }, { status: 400 });
+  }
   if (input.stage === 'failed' && !input.internalFailureReason) {
     return NextResponse.json({ error: 'Add an internal reason before marking this order as failed.' }, { status: 400 });
   }
@@ -125,7 +128,7 @@ export async function POST(request: Request) {
     const now = new Date().toISOString();
     const { error: supplierError } = await admin.from('hosting_supplier_records').upsert({
       service_instance_id: service.id,
-      supplier_name: input.supplierName,
+      supplier_name: input.supplierName || 'Unassigned',
       supplier_account_reference: input.supplierAccountReference || null,
       purchase_cost: input.purchaseCost ?? null,
       purchase_currency: input.purchaseCurrency,
