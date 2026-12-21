@@ -450,15 +450,19 @@ export async function getWhoGoHostTldPricingCatalogue(): Promise<ProviderResult<
 
   const root = result.data as unknown;
   const rootRecord = record(root);
-  const candidates = Array.isArray(root)
-    ? root
-    : Array.isArray(rootRecord.data)
-      ? rootRecord.data
-      : Array.isArray(rootRecord.tlds)
-        ? rootRecord.tlds
-        : Array.isArray(rootRecord.pricing)
-          ? rootRecord.pricing
-          : null;
+  const dataRecord = record(rootRecord.data);
+  const resultRecord = record(rootRecord.result);
+  const candidates = [
+    root,
+    rootRecord.data,
+    rootRecord.result,
+    rootRecord.tlds,
+    rootRecord.pricing,
+    dataRecord.tlds,
+    dataRecord.pricing,
+    resultRecord.tlds,
+    resultRecord.pricing,
+  ].find(Array.isArray) as unknown[] | undefined;
   if (!candidates) {
     return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost TLD pricing endpoint did not return a recognised price-list array. No catalogue changes were made.' };
   }
