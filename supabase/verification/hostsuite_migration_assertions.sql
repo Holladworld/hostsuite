@@ -17,7 +17,9 @@ BEGIN
     'public.billing_subscription_provider_credentials',
     'public.billing_fulfillment_jobs',
     'public.customer_profiles',
-    'public.ticket_quote_revisions'
+    'public.ticket_quote_revisions',
+    'public.hosting_supplier_records',
+    'public.hosting_fulfilment_events'
   ]) AS required(object_name)
   WHERE to_regclass(required.object_name) IS NULL;
 
@@ -35,7 +37,11 @@ BEGIN
     ('support_tickets', 'lead_id'),
     ('support_tickets', 'quote_status'),
     ('customer_profiles', 'user_id'),
-    ('ticket_quote_revisions', 'revision')
+    ('ticket_quote_revisions', 'revision'),
+    ('service_instances', 'fulfilment_stage'),
+    ('service_instances', 'fulfilment_customer_note'),
+    ('service_instances', 'fulfilment_updated_at'),
+    ('hosting_supplier_records', 'internal_failure_reason')
   ) AS required(table_name, column_name)
   WHERE NOT EXISTS (
     SELECT 1
@@ -101,6 +107,33 @@ BEGIN
   IF to_regclass('public.billing_domain_operation_prices') IS NULL
     OR to_regprocedure('public.admin_upsert_domain_operation_price(uuid,text,integer,numeric,numeric,numeric,text,timestamptz)') IS NULL THEN
     RAISE EXCEPTION 'Domain operation pricing table or atomic price-history function is missing';
+  END IF;
+
+  IF has_column_privilege('anon', 'public.service_instances', 'provider', 'SELECT')
+    OR has_column_privilege('authenticated', 'public.service_instances', 'provider', 'SELECT')
+    OR has_column_privilege('anon', 'public.billing_order_items', 'provider', 'SELECT')
+    OR has_column_privilege('authenticated', 'public.billing_order_items', 'provider', 'SELECT')
+    OR NOT has_column_privilege('authenticated', 'public.service_instances', 'id', 'SELECT')
+    OR NOT has_column_privilege('authenticated', 'public.billing_order_items', 'id', 'SELECT') THEN
+    RAISE EXCEPTION 'Supplier provider columns remain accessible or customer-safe columns lost SELECT access';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid='public.hosting_supplier_records'::regclass AND relrowsecurity
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid='public.hosting_fulfilment_events'::regclass AND relrowsecurity
+  ) OR has_table_privilege('anon', 'public.hosting_supplier_records', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.hosting_supplier_records', 'SELECT')
+    OR NOT has_table_privilege('authenticated', 'public.hosting_fulfilment_events', 'SELECT')
+    OR NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conrelid='public.service_instances'::regclass
+        AND conname='service_instances_fulfilment_stage_check'
+        AND pg_get_constraintdef(oid) ILIKE '%failed%'
+    ) THEN
+    RAISE EXCEPTION 'Hosting fulfilment failure tracking or private supplier-data permissions are incorrect';
   END IF;
 
   IF NOT EXISTS (
@@ -181,8 +214,8 @@ BEGIN
   SELECT count(*) INTO migration_count
   FROM supabase_migrations.schema_migrations;
 
-  IF migration_count <> 37 THEN
-    RAISE EXCEPTION 'Expected 37 migrations after full replay; found %', migration_count;
+  IF migration_count <> 39 THEN
+    RAISE EXCEPTION 'Expected 39 migrations after full replay; found %', migration_count;
   END IF;
 
   RAISE NOTICE 'HostSuite migration assertions passed: % migrations, required billing/customer-care schema, RLS and RPC permissions verified', migration_count;

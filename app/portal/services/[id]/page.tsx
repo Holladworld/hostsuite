@@ -18,6 +18,8 @@ type Instance = {
   configuration: Record<string, unknown> | null;
   created_at: string;
   provisioned_at: string | null;
+  fulfilment_stage: string | null;
+  fulfilment_customer_note: string | null;
 };
 
 type Capability = string;
@@ -44,6 +46,15 @@ function prettyStatus(status: string) {
   return status.replaceAll('_', ' ');
 }
 
+function hostingStatus(status: string, stage: string | null) {
+  if (status === 'provisioning_failed' || status === 'attention_needed' || stage === 'failed') return 'Failed';
+  if (status === 'active' && stage !== 'purchased' && stage !== 'configuring') return 'Active';
+  if (stage === 'awaiting_purchase' || status === 'paid' || status === 'pending_setup') return 'Pending';
+  if (stage === 'purchased' || stage === 'configuring' || status === 'provisioning') return 'Processing';
+  if (stage === 'connected' || stage === 'completed') return 'Active';
+  return 'Processing';
+}
+
 function capabilityFor(type: string) {
   if (type === 'hosting') return ['hosting.usage', 'hosting.controlPanel'];
   if (type === 'domain') return ['domain.search', 'domain.dns', 'domain.nameservers'];
@@ -64,7 +75,7 @@ export default function ServiceManagementPage() {
 
     const { data, error } = await supabase
       .from('service_instances')
-      .select('id,service_type,service_name,status,configuration,created_at,provisioned_at')
+      .select('id,service_type,service_name,status,configuration,created_at,provisioned_at,fulfilment_stage,fulfilment_customer_note')
       .eq('id', id)
       .eq('user_id', user.id)
       .single();
@@ -175,15 +186,15 @@ export default function ServiceManagementPage() {
               {new Date(instance.created_at).toLocaleDateString()}
             </p>
           </div>
-          <Badge className="w-fit capitalize">{prettyStatus(instance.status)}</Badge>
+          <Badge className="w-fit capitalize">{instance.service_type === 'hosting' ? hostingStatus(instance.status, instance.fulfilment_stage) : prettyStatus(instance.status)}</Badge>
         </div>
 
         {['provisioning_failed', 'attention_needed'].includes(instance.status) && (
           <div className="mt-6 flex gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
             <div>
-              <p className="font-semibold">This service needs attention</p>
-              <p className="mt-1 text-muted-foreground">Your service setup needs attention. Please contact HostSuite support for help.</p>
+              <p className="font-semibold">{instance.service_type === 'hosting' ? 'Hosting setup failed' : 'This service needs attention'}</p>
+              <p className="mt-1 text-muted-foreground">{instance.service_type === 'hosting' ? 'Our team is reviewing your order and will update you shortly.' : 'Your service setup needs attention. Please contact HostSuite support for help.'}</p>
             </div>
           </div>
         )}
@@ -363,9 +374,11 @@ export default function ServiceManagementPage() {
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-muted-foreground">
-                  Your service is being set up after payment. Check back here for updates.
+                  {instance.service_type === 'hosting' && instance.fulfilment_customer_note
+                    ? instance.fulfilment_customer_note
+                    : 'Your service is being set up after payment. Check back here for updates.'}
                 </p>
-                {['paid', 'provisioning_failed'].includes(instance.status) && (
+                {['paid', 'provisioning_failed'].includes(instance.status) && !(instance.service_type === 'hosting' && instance.fulfilment_customer_note) && (
                   <Button
                     className="mt-4 w-full"
                     variant="outline"

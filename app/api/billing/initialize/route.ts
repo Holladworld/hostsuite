@@ -57,6 +57,7 @@ export async function POST(request: Request) {
 
     const productsById = new Map((selectedProducts ?? []).map((product) => [product.id, product]));
     const normalizedMetadata: Record<string, Record<string, unknown>> = {};
+    const manualHostingProductIds = new Set<string>();
     for (const productId of parsed.data.productIds) {
       const product = productsById.get(productId);
       if (!product) return NextResponse.json({ error: 'One or more selected services are unavailable.' }, { status: 400 });
@@ -90,10 +91,26 @@ export async function POST(request: Request) {
 
       if (['domain', 'hosting', 'email', 'website'].includes(product.product_type)) {
         const providerName = getProductProviderName(product.product_type, product.metadata);
-        const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
-        if (providerBlock) return NextResponse.json({ error: customerMessages.checkoutUnavailable }, { status: 409 });
-        if (product.product_type === 'hosting' && !(await verifyHostingProductPlan(providerName, product.metadata))) {
-          return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please choose another plan or try again later.' }, { status: 409 });
+        if (product.product_type === 'hosting') {
+          // Self-service hosting remains purchasable when reseller automation is
+          // unavailable. The paid service is then routed to the admin manual-
+          // fulfilment queue instead of rejecting the customer's order.
+          const managedByVobels = normalizedMetadata[productId]?.managementMode === 'hostsuite';
+          const providerReady = managedByVobels ? false : await verifyHostingProductPlan(providerName, product.metadata);
+          const metadata = product.metadata && typeof product.metadata === 'object'
+            ? product.metadata as Record<string, unknown> : {};
+          const plans = metadata.providerPlans && typeof metadata.providerPlans === 'object'
+            ? metadata.providerPlans as Record<string, unknown> : {};
+          const hasManualPackageMapping = typeof plans.truehost === 'string' && plans.truehost.trim().length > 0;
+          if (!managedByVobels && !providerReady && !hasManualPackageMapping) {
+            return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please contact HostSuite for assistance.' }, { status: 409 });
+          }
+          // Snapshot manual routing for both Vobels-managed orders and
+          // self-service orders whose reseller package cannot be verified.
+          if (managedByVobels || !providerReady) manualHostingProductIds.add(productId);
+        } else {
+          const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
+          if (providerBlock) return NextResponse.json({ error: customerMessages.checkoutUnavailable }, { status: 409 });
         }
         if (product.product_type === 'domain') {
           const requestedDomain = typeof configuration.metadata.requestedDomain === 'string'
@@ -187,6 +204,18 @@ export async function POST(request: Request) {
 
     const orderId = Array.isArray(created) ? created[0]?.order_id : (created as { order_id?: string } | null)?.order_id;
     if (!orderId) throw new Error('CHECKOUT_ORDER_NOT_CREATED');
+
+    // Pin manual fulfilment on the order item before payment so the webhook
+    // never attempts reseller provisioning when it was not verified at checkout.
+    const manualHostingIds = Array.from(manualHostingProductIds);
+    if (manualHostingIds.length) {
+      const { error: routingError } = await admin.from('billing_order_items')
+        .update({ provider: 'manual' })
+        .eq('order_id', orderId)
+        .in('product_id', manualHostingIds);
+      if (routingError) throw routingError;
+    }
+
     const [{ data: order, error: orderError }, { data: invoice, error: invoiceError }] = await Promise.all([
       admin.from('billing_orders').select('id,total,currency,provider_reference,status,payment_authorization_url').eq('id', orderId).eq('user_id', user.id).single(),
       admin.from('billing_invoices').select('invoice_number').eq('order_id', orderId).single(),

@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
+import { ManualHostingFulfilmentPanel } from '@/components/admin/manual-hosting-fulfilment-panel';
 
 type Client = { id: string; company_name: string | null; corporate_email: string | null; subscription_tier: string; created_at: string };
 type Service = { id: string; order_id: string; user_id: string; service_type: string; service_name: string; status: string; provider: string | null; provider_resource_id: string | null; last_error: string | null; created_at: string; updated_at: string };
@@ -61,26 +62,34 @@ export function AdminOperationsPanel() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const results = await Promise.all([
-      supabase.from('clients').select('*').order('created_at', { ascending: false }).limit(200),
-      supabase.from('service_instances').select('id,order_id,user_id,service_type,service_name,status,provider,provider_resource_id,last_error,created_at,updated_at').order('updated_at', { ascending: false }).limit(200),
-      supabase.from('billing_orders').select('id,user_id,status,total,currency,provider,provider_reference,created_at,paid_at,metadata').order('created_at', { ascending: false }).limit(200),
-      supabase.from('domains').select('id,user_id,domain,status,plan_tier,ssl_active,uptime_pct,created_at').order('created_at', { ascending: false }).limit(200),
-      supabase.from('billing_invoices').select('id,user_id,invoice_number,status,total,currency,due_at,paid_at,created_at').order('created_at', { ascending: false }).limit(200),
-      supabase.from('provisioning_attempts').select('*').order('created_at', { ascending: false }).limit(200),
-      supabase.from('billing_webhook_events').select('id,provider,event_id,event_type,signature_valid,processed,received_at,processed_at').order('received_at', { ascending: false }).limit(100),
+    const [serviceResponse, results] = await Promise.all([
+      fetch('/api/admin/operations/services', { cache: 'no-store' }).catch(() => null),
+      Promise.all([
+        supabase.from('clients').select('*').order('created_at', { ascending: false }).limit(200),
+        supabase.from('billing_orders').select('id,user_id,status,total,currency,provider,provider_reference,created_at,paid_at,metadata').order('created_at', { ascending: false }).limit(200),
+        supabase.from('domains').select('id,user_id,domain,status,plan_tier,ssl_active,uptime_pct,created_at').order('created_at', { ascending: false }).limit(200),
+        supabase.from('billing_invoices').select('id,user_id,invoice_number,status,total,currency,due_at,paid_at,created_at').order('created_at', { ascending: false }).limit(200),
+        supabase.from('provisioning_attempts').select('*').order('created_at', { ascending: false }).limit(200),
+        supabase.from('billing_webhook_events').select('id,provider,event_id,event_type,signature_valid,processed,received_at,processed_at').order('received_at', { ascending: false }).limit(100),
+      ]),
     ]);
 
-    const [clientResult, serviceResult, orderResult, domainResult, invoiceResult, attemptResult, webhookResult] = results;
+    const [clientResult, orderResult, domainResult, invoiceResult, attemptResult, webhookResult] = results;
+    if (serviceResponse?.ok) {
+      const payload = await serviceResponse.json() as { services?: Service[] };
+      setServices(payload.services ?? []);
+    } else {
+      setServices([]);
+      toast.error('Unable to load service operations.');
+    }
     if (clientResult.data) setClients(clientResult.data as Client[]);
-    if (serviceResult.data) setServices(serviceResult.data as Service[]);
     if (orderResult.data) setOrders(orderResult.data as Order[]);
     if (domainResult.data) setDomains(domainResult.data as Domain[]);
     if (invoiceResult.data) setInvoices(invoiceResult.data as Invoice[]);
     if (attemptResult.data) setAttempts(attemptResult.data as Attempt[]);
     if (webhookResult.data) setWebhooks(webhookResult.data as Webhook[]);
 
-    const firstError = [clientResult, serviceResult, orderResult, domainResult, invoiceResult, attemptResult, webhookResult].find((r) => r.error);
+    const firstError = [clientResult, orderResult, domainResult, invoiceResult, attemptResult, webhookResult].find((r) => r.error);
     if (firstError?.error) toast.error(firstError.error.message);
     setLoading(false);
   }, []);
@@ -200,7 +209,7 @@ function PaymentReconciliation({ orders, services, customerName, money, onReload
 
 function Provider({ services, webhooks }: { services: Service[]; webhooks: Webhook[] }) {
   const providerCounts = services.reduce<Record<string, number>>((acc, s) => { const key = s.provider || 'unassigned'; acc[key] = (acc[key] || 0) + 1; return acc; }, {});
-  return <div className="mt-6 grid gap-6 xl:grid-cols-2"><Card><CardHeader><CardTitle className="flex items-center gap-2"><Server className="h-5 w-5 text-primary" />Provider usage</CardTitle></CardHeader><CardContent><div className="space-y-3">{Object.entries(providerCounts).map(([provider, count]) => <div key={provider} className="flex items-center justify-between rounded-xl border p-4"><span className="capitalize font-medium">{provider}</span><Badge variant="outline">{count} service{count === 1 ? '' : 's'}</Badge></div>)}{Object.keys(providerCounts).length === 0 && <Empty text="No provider-backed services recorded yet." />}</div><p className="mt-5 text-xs text-muted-foreground">Provider credentials and secrets are never displayed here. Operational actions should remain capability-gated by the provider adapter.</p></CardContent></Card><Card><CardHeader><CardTitle className="flex items-center gap-2"><Activity className="h-5 w-5 text-primary" />Webhook events</CardTitle></CardHeader><CardContent><div className="space-y-2">{webhooks.slice(0, 20).map((w) => <div key={w.id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{w.provider} · {w.event_type}</p><p className="truncate text-xs text-muted-foreground">{w.event_id} · {new Date(w.received_at).toLocaleString()}</p></div><div className="flex shrink-0 gap-1.5"><Badge variant="outline" className={w.signature_valid ? tone('succeeded') : tone('failed')}>{w.signature_valid ? 'Verified' : 'Invalid'}</Badge><Badge variant="outline" className={w.processed ? tone('processed') : tone('pending')}>{w.processed ? 'Processed' : 'Pending'}</Badge></div></div>)}{webhooks.length === 0 && <Empty text="No webhook events recorded yet." />}</div></CardContent></Card></div>;
+  return <div className="mt-6 space-y-6"><div className="grid gap-6 xl:grid-cols-2"><Card><CardHeader><CardTitle className="flex items-center gap-2"><Server className="h-5 w-5 text-primary" />Provider usage</CardTitle></CardHeader><CardContent><div className="space-y-3">{Object.entries(providerCounts).map(([provider, count]) => <div key={provider} className="flex items-center justify-between rounded-xl border p-4"><span className="capitalize font-medium">{provider}</span><Badge variant="outline">{count} service{count === 1 ? '' : 's'}</Badge></div>)}{Object.keys(providerCounts).length === 0 && <Empty text="No provider-backed services recorded yet." />}</div><p className="mt-5 text-xs text-muted-foreground">Provider credentials and secrets are never displayed here. Operational actions should remain capability-gated by the provider adapter.</p></CardContent></Card><Card><CardHeader><CardTitle className="flex items-center gap-2"><Activity className="h-5 w-5 text-primary" />Webhook events</CardTitle></CardHeader><CardContent><div className="space-y-2">{webhooks.slice(0, 20).map((w) => <div key={w.id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{w.provider} · {w.event_type}</p><p className="truncate text-xs text-muted-foreground">{w.event_id} · {new Date(w.received_at).toLocaleString()}</p></div><div className="flex shrink-0 gap-1.5"><Badge variant="outline" className={w.signature_valid ? tone('succeeded') : tone('failed')}>{w.signature_valid ? 'Verified' : 'Invalid'}</Badge><Badge variant="outline" className={w.processed ? tone('processed') : tone('pending')}>{w.processed ? 'Processed' : 'Pending'}</Badge></div></div>)}{webhooks.length === 0 && <Empty text="No webhook events recorded yet." />}</div></CardContent></Card></div><ManualHostingFulfilmentPanel /></div>;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="min-w-0"><p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground lg:hidden">{label}</p><div className="min-w-0">{children}</div></div>; }
