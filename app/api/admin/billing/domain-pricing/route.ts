@@ -112,7 +112,15 @@ export async function POST(request: Request) {
     if(existingError) throw existingError;
 
     const registrationCost=registrationQuote.quote.data.amount;
-    const registrationRetail=retailPrice(registrationCost,parsed.data.markupPct);
+    const existingOperationRows = existing
+      ? await admin.from('billing_domain_operation_prices').select('operation,markup_pct')
+          .eq('product_id',existing.id).eq('term_years',1).eq('active',true)
+      : { data: [], error: null };
+    if(existingOperationRows.error) throw existingOperationRows.error;
+    const existingMarkups = new Map((existingOperationRows.data ?? []).map((row) => [row.operation, Number(row.markup_pct)]));
+    const markupFor = (operation: typeof operations[number]) => existingMarkups.get(operation) ?? parsed.data.markupPct;
+    const registrationMarkup = markupFor('register');
+    const registrationRetail=retailPrice(registrationCost,registrationMarkup);
     let productId: string;
     if(!existing) {
       const label=tld.toUpperCase();
@@ -136,10 +144,11 @@ export async function POST(request: Request) {
     for (const item of quotes) {
       if(!item.quote.ok) continue;
       const cost=item.quote.data.amount;
-      const retail=retailPrice(cost,parsed.data.markupPct);
+      const markupPct=markupFor(item.operation);
+      const retail=retailPrice(cost,markupPct);
       const {error:priceError}=await admin.rpc('admin_upsert_domain_operation_price',{
         p_product_id:productId,p_operation:item.operation,p_term_years:1,p_supplier_cost:cost,
-        p_markup_pct:parsed.data.markupPct,p_retail_price:retail,p_quote_status:'live_verified',
+        p_markup_pct:markupPct,p_retail_price:retail,p_quote_status:'live_verified',
         p_verified_at:new Date().toISOString()
       });
       if(priceError) throw priceError;
@@ -150,7 +159,7 @@ export async function POST(request: Request) {
       metadata:{
         ...(existing?.metadata as Record<string,unknown> ?? {}),
         provider:'whogohost',tld,term_years:1,supplier_cost:registrationCost,
-        markup_pct:parsed.data.markupPct,pricing_source:'live_verified',verification_domain:domain,
+        markup_pct:registrationMarkup,pricing_source:'live_verified',verification_domain:domain,
         pricing_updated_at:new Date().toISOString()
       }
     }).eq('id',productId);
@@ -158,7 +167,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success:true,productId,tld,domain,active:true,
-      quotes:quotes.map((item)=>({operation:item.operation,verified:item.quote.ok,supplierCost:item.quote.ok?item.quote.data.amount:null,retailPrice:item.quote.ok?retailPrice(item.quote.data.amount,parsed.data.markupPct):null,message:item.quote.ok?null:item.quote.message})),
+      quotes:quotes.map((item)=>({operation:item.operation,verified:item.quote.ok,supplierCost:item.quote.ok?item.quote.data.amount:null,retailPrice:item.quote.ok?retailPrice(item.quote.data.amount,markupFor(item.operation)):null,message:item.quote.ok?null:item.quote.message})),
     });
   } catch(error) {
     console.error('Admin domain catalogue verification failed',error);
