@@ -111,7 +111,7 @@ export async function GET(request: Request) {
           return rank(a) - rank(b);
         }).slice(0, 8);
 
-    const results = await mapWithConcurrency(candidates, 2, async (domain) => {
+    const results = await mapWithConcurrency(candidates, 8, async (domain) => {
       const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
         .sort((a, b) => b.length - a.length)
         .find((suffix) => domain.endsWith(suffix))
