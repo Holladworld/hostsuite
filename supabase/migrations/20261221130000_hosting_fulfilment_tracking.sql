@@ -75,3 +75,44 @@ COMMENT ON TABLE public.hosting_supplier_records IS
   'Private supplier purchasing and account references for HostSuite hosting fulfilment. Never expose through customer APIs.';
 COMMENT ON COLUMN public.service_instances.fulfilment_customer_note IS
   'Safe customer-facing progress message only. Do not store supplier names, costs, account references, credentials or internal notes here.';
+
+-- Append-only customer-visible setup history. Supplier costs and internal notes
+-- are deliberately kept in the separate private supplier table above.
+CREATE TABLE IF NOT EXISTS public.hosting_fulfilment_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  service_instance_id uuid NOT NULL
+    REFERENCES public.service_instances(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  stage text NOT NULL CHECK (stage IN (
+    'awaiting_purchase', 'purchased', 'configuring', 'connected', 'completed'
+  )),
+  message text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS hosting_fulfilment_events_service_created_idx
+  ON public.hosting_fulfilment_events(service_instance_id, created_at DESC);
+
+ALTER TABLE public.hosting_fulfilment_events ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.hosting_fulfilment_events FROM PUBLIC, anon;
+GRANT SELECT ON TABLE public.hosting_fulfilment_events TO authenticated;
+GRANT ALL ON TABLE public.hosting_fulfilment_events TO service_role;
+
+DROP POLICY IF EXISTS hosting_fulfilment_events_customer_read
+  ON public.hosting_fulfilment_events;
+CREATE POLICY hosting_fulfilment_events_customer_read
+  ON public.hosting_fulfilment_events
+  FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1
+      FROM public.service_instances service
+      WHERE service.id = hosting_fulfilment_events.service_instance_id
+        AND service.user_id = (SELECT auth.uid())
+        AND service.service_type = 'hosting'
+    )
+  );
+
+COMMENT ON TABLE public.hosting_fulfilment_events IS
+  'Append-only, customer-safe hosting setup timeline. Internal supplier and purchasing data is stored separately.';
