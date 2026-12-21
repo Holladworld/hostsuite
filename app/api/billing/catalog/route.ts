@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
-import { getPaymentProvider } from '@/lib/payments/providers';
+import { getAvailablePaymentProviders, getPaymentProvider } from '@/lib/payments/providers';
 import { customerMessages } from '@/lib/customer-messages';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 
@@ -113,6 +113,7 @@ export async function GET(request: Request) {
       availabilityMessage: products.length === 0 ? 'No active products are configured in the HostSuite billing catalogue.' : null,
       checkoutAvailabilityMessage: firstBlocked?.message ?? null,
       checkoutFee,
+      paymentProviders: getAvailablePaymentProviders(),
     }, {
       headers: { 'Cache-Control': 'no-store' },
     });

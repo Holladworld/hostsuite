@@ -1,5 +1,27 @@
 import type { PaymentInitializeInput, PaymentInitializeResult, PaymentProvider, PaymentProviderName } from './types';
 
+function parseProviderResponse(raw: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : { message: raw || 'Empty or invalid JSON response' };
+  } catch {
+    return { message: raw || 'Empty or invalid JSON response' };
+  }
+}
+
+function providerResponseError(provider: string, httpStatus: number, result: Record<string, unknown>) {
+  const data = result.data && typeof result.data === 'object'
+    ? result.data as Record<string, unknown>
+    : {};
+  const providerMessage = typeof result.message === 'string'
+    ? result.message
+    : typeof data.message === 'string' ? data.message : 'No error message returned';
+  const providerStatus = typeof result.status === 'string' ? result.status : String(result.status ?? 'unknown');
+  return new Error(`${provider.toUpperCase()} initialization failed (HTTP ${httpStatus}; provider status: ${providerStatus}): ${providerMessage}`);
+}
+
 class PaystackProvider implements PaymentProvider {
   readonly name = 'paystack' as const;
   isConfigured() { return Boolean(process.env.PAYSTACK_SECRET_KEY); }
@@ -22,9 +44,16 @@ class PaystackProvider implements PaymentProvider {
       body: JSON.stringify(payload),
       cache: 'no-store',
     });
-    const result = await response.json();
-    if (!response.ok || !result.status || !result.data?.authorization_url) throw new Error('PAYMENT_INITIALIZATION_FAILED');
-    return { authorizationUrl: result.data.authorization_url };
+    const rawResponse = await response.text();
+    const result = parseProviderResponse(rawResponse);
+    const data = result.data && typeof result.data === 'object'
+      ? result.data as Record<string, unknown>
+      : {};
+    const authorizationUrl = typeof data.authorization_url === 'string' ? data.authorization_url : '';
+    if (!response.ok || !result.status || !authorizationUrl) {
+      throw providerResponseError('Paystack', response.status, result);
+    }
+    return { authorizationUrl };
   }
 }
 
@@ -50,9 +79,16 @@ class FlutterwaveProvider implements PaymentProvider {
       body: JSON.stringify(payload),
       cache: 'no-store',
     });
-    const result = await response.json();
-    if (!response.ok || result.status !== 'success' || !result.data?.link) throw new Error('PAYMENT_INITIALIZATION_FAILED');
-    return { authorizationUrl: result.data.link };
+    const rawResponse = await response.text();
+    const result = parseProviderResponse(rawResponse);
+    const data = result.data && typeof result.data === 'object'
+      ? result.data as Record<string, unknown>
+      : {};
+    const authorizationUrl = typeof data.link === 'string' ? data.link : '';
+    if (!response.ok || result.status !== 'success' || !authorizationUrl) {
+      throw providerResponseError('Flutterwave', response.status, result);
+    }
+    return { authorizationUrl };
   }
 }
 
@@ -116,6 +152,10 @@ export async function createRecurringPaymentPlan(input: {
     throw new Error('RECURRING_PLAN_CREATION_FAILED');
   }
   return String(result.data.id);
+}
+
+export function getAvailablePaymentProviders(): PaymentProviderName[] {
+  return (Object.values(providers) as PaymentProvider[]).filter((provider) => provider.isConfigured()).map((provider) => provider.name);
 }
 
 export function getPaymentProviderStatus() {

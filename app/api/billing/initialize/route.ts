@@ -8,8 +8,24 @@ import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { customerMessages } from '@/lib/customer-messages';
 
+function getDebugError(error: unknown) {
+  if (error instanceof Error) {
+    const detail = error as Error & { code?: unknown; details?: unknown; hint?: unknown };
+    return {
+      name: detail.name,
+      message: detail.message,
+      stack: detail.stack,
+      code: detail.code,
+      details: detail.details,
+      hint: detail.hint,
+    };
+  }
+  return { value: error };
+}
+
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
+  paymentProvider: z.enum(['paystack', 'flutterwave']).optional(),
   quantities: z.record(z.string(), z.number().int().min(1).max(100)).optional(),
   metadata: z.record(z.string(), z.record(z.unknown())).optional(),
 });
@@ -27,7 +43,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'A valid checkout idempotency key is required.' }, { status: 400 });
     }
 
-    const provider = getPaymentProvider();
+    const provider = getPaymentProvider(parsed.data.paymentProvider);
     if (!provider.isConfigured()) return NextResponse.json({ error: customerMessages.paymentUnavailable }, { status: 503 });
     const admin = createAdminSupabaseClient();
     const { data: selectedProducts, error: selectedProductsError } = await admin.from('billing_products')
@@ -171,10 +187,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
     } catch (providerError) {
       console.error('Payment provider initialization failed', providerError);
-      return NextResponse.json({ error: customerMessages.paymentPageFailed }, { status: 502 });
+      const debug = getDebugError(providerError);
+      return NextResponse.json({ error: JSON.stringify(debug, null, 2), debug }, { status: 502 });
     }
   } catch (error) {
     console.error('Billing initialization failed', error);
-    return NextResponse.json({ error: customerMessages.paymentStartFailed }, { status: 500 });
+    const debug = getDebugError(error);
+    return NextResponse.json({ error: JSON.stringify(debug, null, 2), debug }, { status: 500 });
   }
 }

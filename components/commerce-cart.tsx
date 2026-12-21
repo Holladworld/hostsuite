@@ -41,6 +41,8 @@ export function CommerceCart() {
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
   const [checkoutFeeRule, setCheckoutFeeRule] = useState<CheckoutFeeRule | null>(null);
+  const [paymentProviders, setPaymentProviders] = useState<Array<'paystack' | 'flutterwave'>>([]);
+  const [paymentProvider, setPaymentProvider] = useState<'paystack' | 'flutterwave'>('paystack');
   const [busy, setBusy] = useState(false);
   const idempotencyKey = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -53,13 +55,16 @@ export function CommerceCart() {
         const categories = Array.from(new Set(initial.map((item) => item.service)));
         const results = await Promise.all(categories.map(async (service) => {
           const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
-          const result = await response.json() as { products?: Product[]; checkoutFee?: CheckoutFeeRule; error?: string };
+          const result = await response.json() as { products?: Product[]; checkoutFee?: CheckoutFeeRule; paymentProviders?: Array<'paystack' | 'flutterwave'>; error?: string };
           if (!response.ok) throw new Error(result.error || 'The catalogue could not be checked.');
-          return { products: result.products ?? [], checkoutFee: result.checkoutFee ?? null };
+          return { products: result.products ?? [], checkoutFee: result.checkoutFee ?? null, paymentProviders: result.paymentProviders ?? [] };
         }));
         const available = Object.fromEntries(results.flatMap((result) => result.products).map((product) => [product.id, product]));
         setProducts(available);
         setCheckoutFeeRule(results.find((result) => result.checkoutFee)?.checkoutFee ?? null);
+        const availablePaymentProviders = Array.from(new Set(results.flatMap((result) => result.paymentProviders)));
+        setPaymentProviders(availablePaymentProviders);
+        if (availablePaymentProviders.length) setPaymentProvider(availablePaymentProviders[0]);
         if (initial.some((item) => !available[item.productId])) {
           setCatalogError('One or more items are no longer available for online checkout. Remove them or return to the catalogue.');
         }
@@ -97,6 +102,7 @@ export function CommerceCart() {
       const payload = {
         productIds: entries.map((item) => item.productId),
         metadata: Object.fromEntries(entries.map((item) => [item.productId, item.metadata])),
+        paymentProvider,
       };
       const fingerprint = JSON.stringify(payload);
       if (!idempotencyKey.current || idempotencyKey.current.fingerprint !== fingerprint) {
@@ -139,7 +145,8 @@ export function CommerceCart() {
             <div className="mt-2 flex items-center justify-between text-sm"><span className="text-muted-foreground">Checkout fee ({checkoutFeeRule?.percentageFee ?? 0}%)</span><strong>{formatCurrency(checkoutFeeAmount)}</strong></div>
             <div className="mt-3 flex items-center justify-between border-t pt-4"><span className="font-semibold">Total payable</span><strong className="text-2xl">{formatCurrency(payableTotal)}</strong></div>
             <p className="mt-3 text-xs leading-5 text-muted-foreground">The checkout fee is shown separately. HostSuite recalculates the fee and total on the server before payment. One combined checkout creates one invoice and one payment.</p>
-            <Button className="mt-5 w-full" onClick={() => void checkout()} disabled={busy || !canCheckout || authLoading}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{user ? 'Pay for all items' : 'Sign in to continue'}</Button>
+            <div className="mt-5"><p className="text-sm font-semibold">Choose payment method</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{paymentProviders.map((provider) => <button key={provider} type="button" onClick={() => setPaymentProvider(provider)} className={`rounded-xl border p-4 text-left transition ${paymentProvider === provider ? 'border-primary ring-2 ring-primary/20' : 'border-border hover:border-primary/40'}`}><span className="font-semibold">{provider === 'paystack' ? 'Paystack' : 'Flutterwave'}</span><span className="mt-1 block text-xs text-muted-foreground">{paymentProvider === provider ? 'Selected' : 'Choose this method'}</span></button>)}</div>{paymentProviders.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Online payment is temporarily unavailable. Please try again later.</p>}</div>
+            <Button className="mt-5 w-full" onClick={() => void checkout()} disabled={busy || !canCheckout || authLoading || paymentProviders.length === 0}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{user ? 'Pay for all items' : 'Sign in to continue'}</Button>
             <Button className="mt-2 w-full" variant="outline" onClick={() => { persist([]); }}>Clear basket</Button>
           </div>
         </>}
