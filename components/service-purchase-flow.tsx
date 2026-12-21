@@ -39,6 +39,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
   const [checkoutFeeRule, setCheckoutFeeRule] = useState<CheckoutFeeRule | null>(null);
   const [selected, setSelected] = useState<Product | null>(null);
   const [domain, setDomain] = useState(initialDomain);
+  const [domainQuotedPrice, setDomainQuotedPrice] = useState<number | undefined>(initialPrice);
   const [domainMode, setDomainMode] = useState<'existing' | 'new'>('existing');
   const [emailAddresses, setEmailAddresses] = useState<string[]>(['']);
   const [query, setQuery] = useState(initialDomain);
@@ -85,6 +86,13 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       const exact = result.results?.find((item) => item.domain.toLowerCase() === value);
       if (!exact || typeof exact.available !== 'boolean') throw new Error(exact?.message ?? 'The registry could not confirm this domain. Please try again.');
       setAvailability(exact.available);
+      if (service === 'domain' && exact.available === true) {
+        const quoteResponse = await fetch(`/api/domains/checkout-quote?domain=${encodeURIComponent(value)}`, { cache: 'no-store' });
+        const quote = await quoteResponse.json() as { purchaseReady?: boolean; product?: Product; message?: string };
+        if (!quoteResponse.ok || !quote.purchaseReady || !quote.product) throw new Error(quote.message || 'Live registration pricing is not ready for this domain.');
+        setDomainQuotedPrice(quote.product.price);
+        setSelected((current) => current?.id === quote.product!.id ? { ...current, price: quote.product!.price } : current);
+      }
     } catch (error) {
       setAvailabilityError(error instanceof Error ? error.message : 'We could not verify this domain.');
     }
@@ -102,6 +110,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       emailAddresses: addresses,
       searchQuery: service === 'domain' ? query.trim() : undefined,
       requestedDomain: service === 'domain' ? cleanDomain : undefined,
+      expectedDomainPrice: service === 'domain' ? domainQuotedPrice : undefined,
       domainContact: service === 'domain' ? contact : undefined,
     };
   }
