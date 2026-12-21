@@ -9,7 +9,7 @@ function includedInPlan(product: { metadata: Record<string, unknown> | null }, p
   const kind = String(product.metadata?.service_kind ?? '');
   const setupKind = String(product.metadata?.setupKind ?? '');
   if (planKeys.has('starter_ops') || planKeys.has('managed_growth')) {
-    if (kind === 'backup_monthly' || kind === 'backup_weekly' || setupKind === 'email_setup') return true;
+    if (setupKind === 'email_setup') return true;
   }
   if (planKeys.has('managed_growth') && [
     'website_business_audit',
