@@ -254,3 +254,40 @@ SET metadata = metadata || jsonb_build_object(
 WHERE product_type='managed_service'
   AND billing_mode='subscription'
   AND metadata->>'plan_key' IN ('starter_ops','managed_growth');
+
+-- Completing the paid-setup ticket completes the linked manual service instances
+-- in the customer portal. Admins should resolve/close the ticket only after delivery.
+CREATE OR REPLACE FUNCTION public.sync_paid_setup_ticket_service_status()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.ticket_type = 'paid_setup'
+    AND NEW.billing_order_id IS NOT NULL
+    AND NEW.status IN ('resolved','closed')
+    AND OLD.status IS DISTINCT FROM NEW.status THEN
+    UPDATE public.service_instances
+    SET status = 'active',
+        provider_status = 'manual_fulfilment_completed',
+        provisioned_at = COALESCE(provisioned_at, now()),
+        fulfilment_stage = 'completed',
+        fulfilment_customer_note = 'Your purchased service request has been completed.',
+        fulfilment_updated_at = now()
+    WHERE order_id = NEW.billing_order_id
+      AND service_type IN ('other','managed_service')
+      AND status = 'processing';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS paid_setup_ticket_service_status ON public.support_tickets;
+CREATE TRIGGER paid_setup_ticket_service_status
+  AFTER UPDATE OF status ON public.support_tickets
+  FOR EACH ROW
+  EXECUTE FUNCTION public.sync_paid_setup_ticket_service_status();
+
+REVOKE ALL ON FUNCTION public.sync_paid_setup_ticket_service_status() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.sync_paid_setup_ticket_service_status() TO service_role;
