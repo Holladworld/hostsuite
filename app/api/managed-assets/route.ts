@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   const admin = createAdminSupabaseClient();
   const { data, error } = await admin
     .from('managed_assets')
-    .select('id,service_type,name,identifier,provider_name,management_mode,status,details,created_at,updated_at')
+    .select('id,service_type,name,identifier,management_mode,status,details,created_at,updated_at')
     .eq('user_id', user.id)
     .neq('status', 'archived')
     .order('created_at', { ascending: false });
