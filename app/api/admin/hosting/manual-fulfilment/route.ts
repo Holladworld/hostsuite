@@ -7,16 +7,33 @@ export const dynamic = 'force-dynamic';
 
 const fulfilSchema = z.object({
   serviceId: z.string().uuid(),
-  username: z.string().trim().min(2).max(32).regex(/^[a-zA-Z0-9_]+$/),
-  controlPanelUrl: z.string().url().max(500),
+  stage: z.enum(['awaiting_purchase', 'purchased', 'configuring', 'connected', 'completed']),
+  supplierName: z.string().trim().min(2).max(120),
+  supplierAccountReference: z.string().trim().max(160).optional(),
+  purchaseCost: z.number().finite().nonnegative().optional(),
+  purchaseCurrency: z.string().trim().regex(/^[A-Z]{3}$/).default('NGN'),
+  renewalCost: z.number().finite().nonnegative().optional(),
+  renewalCurrency: z.string().trim().regex(/^[A-Z]{3}$/).default('NGN'),
+  purchasedAt: z.string().datetime().optional(),
+  internalNotes: z.string().trim().max(3000).optional(),
+  username: z.string().trim().max(32).regex(/^[a-zA-Z0-9_]+$/).optional(),
+  controlPanelUrl: z.string().url().max(500).optional(),
   renewalDueAt: z.string().datetime().optional(),
 }).strict();
+
+const stageNotes: Record<z.infer<typeof fulfilSchema>['stage'], string> = {
+  awaiting_purchase: 'Your hosting order is confirmed. We are arranging your hosting account.',
+  purchased: 'Your hosting has been secured. We are preparing your account.',
+  configuring: 'Your hosting account is being configured.',
+  connected: 'Your hosting account is connected to your HostSuite dashboard.',
+  completed: 'Your hosting setup is complete. You can now manage it from HostSuite.',
+};
 
 function validControlPanelUrl(value: string) {
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password
-      && (url.port === '2083' || url.port === '' )
+      && (url.port === '2083' || url.port === '')
       && url.hostname.length <= 253;
   } catch { return false; }
 }
@@ -26,15 +43,24 @@ export async function GET() {
   try {
     const admin = createAdminSupabaseClient();
     const { data, error } = await admin.from('service_instances')
-      .select('id,user_id,order_id,service_name,status,configuration,provider,created_at,paid_at')
+      .select('id,user_id,order_id,service_name,status,configuration,provider,created_at,paid_at,fulfilment_stage')
       .eq('service_type', 'hosting')
-      .in('status', ['paid','provisioning_failed'])
+      .in('status', ['paid', 'provisioning_failed'])
       .order('paid_at', { ascending: true })
       .limit(100);
     if (error) throw error;
+    const ids = (data ?? []).map((service) => service.id);
+    const { data: records, error: recordsError } = ids.length
+      ? await admin.from('hosting_supplier_records')
+          .select('service_instance_id,supplier_name,supplier_account_reference,purchase_cost,purchase_currency,renewal_cost,renewal_currency,purchased_at,internal_notes')
+          .in('service_instance_id', ids)
+      : { data: [], error: null };
+    if (recordsError) throw recordsError;
+    const byService = new Map((records ?? []).map((record) => [record.service_instance_id, record]));
     return NextResponse.json({ services: (data ?? []).map((service) => {
       const configuration = service.configuration && typeof service.configuration === 'object'
         ? service.configuration as Record<string, unknown> : {};
+      const record = byService.get(service.id);
       return {
         id: service.id,
         userId: service.user_id,
@@ -45,6 +71,15 @@ export async function GET() {
         managementMode: configuration.managementMode === 'hostsuite' ? 'hostsuite' : 'self',
         createdAt: service.created_at,
         paidAt: service.paid_at,
+        stage: service.fulfilment_stage ?? 'awaiting_purchase',
+        supplierName: record?.supplier_name ?? '',
+        supplierAccountReference: record?.supplier_account_reference ?? '',
+        purchaseCost: record?.purchase_cost == null ? '' : String(record.purchase_cost),
+        purchaseCurrency: record?.purchase_currency ?? 'NGN',
+        renewalCost: record?.renewal_cost == null ? '' : String(record.renewal_cost),
+        renewalCurrency: record?.renewal_currency ?? 'NGN',
+        purchasedAt: record?.purchased_at ? String(record.purchased_at).slice(0, 10) : '',
+        internalNotes: record?.internal_notes ?? '',
       };
     }) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
@@ -56,19 +91,22 @@ export async function GET() {
 export async function POST(request: Request) {
   if (!(await verifyAdmin())) return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
   const parsed = fulfilSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success || !validControlPanelUrl(parsed.data?.controlPanelUrl ?? '')) {
-    return NextResponse.json({ error: 'Check the hosting account details and secure cPanel URL.' }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: 'Check the supplier and hosting fulfilment details.' }, { status: 400 });
+  const input = parsed.data;
+  const needsPanel = input.stage === 'connected' || input.stage === 'completed';
+  if (needsPanel && (!input.username || !input.controlPanelUrl || !validControlPanelUrl(input.controlPanelUrl))) {
+    return NextResponse.json({ error: 'Add a valid cPanel username and secure cPanel URL before connecting the account.' }, { status: 400 });
   }
 
   try {
     const admin = createAdminSupabaseClient();
     const { data: service, error: serviceError } = await admin.from('service_instances')
       .select('id,user_id,order_id,service_type,status,configuration')
-      .eq('id', parsed.data.serviceId).maybeSingle();
+      .eq('id', input.serviceId).maybeSingle();
     if (serviceError) throw serviceError;
     if (!service || service.service_type !== 'hosting') return NextResponse.json({ error: 'Hosting order not found.' }, { status: 404 });
-    if (!['paid','provisioning_failed'].includes(service.status)) {
-      return NextResponse.json({ error: 'This order is not ready for manual fulfilment. Check its provisioning status first.' }, { status: 409 });
+    if (!['paid', 'provisioning_failed'].includes(service.status)) {
+      return NextResponse.json({ error: 'This order is not waiting for manual fulfilment.' }, { status: 409 });
     }
     const { data: order, error: orderError } = await admin.from('billing_orders')
       .select('id,status,user_id').eq('id', service.order_id).maybeSingle();
@@ -77,26 +115,47 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Only verified paid hosting orders can be fulfilled.' }, { status: 409 });
     }
 
+    const now = new Date().toISOString();
+    const { error: supplierError } = await admin.from('hosting_supplier_records').upsert({
+      service_instance_id: service.id,
+      supplier_name: input.supplierName,
+      supplier_account_reference: input.supplierAccountReference || null,
+      purchase_cost: input.purchaseCost ?? null,
+      purchase_currency: input.purchaseCurrency,
+      renewal_cost: input.renewalCost ?? null,
+      renewal_currency: input.renewalCurrency,
+      purchased_at: input.purchasedAt ?? null,
+      internal_notes: input.internalNotes || null,
+    }, { onConflict: 'service_instance_id' });
+    if (supplierError) throw supplierError;
+
+    const isConnected = needsPanel;
+    const isComplete = input.stage === 'completed';
     const config = service.configuration && typeof service.configuration === 'object'
       ? service.configuration as Record<string, unknown> : {};
-    const nextConfig = { ...config, fulfilmentMode: 'manual' };
-    const now = new Date().toISOString();
     const update = await admin.from('service_instances').update({
-      status: 'active',
-      provider: 'manual',
-      provider_resource_id: parsed.data.username,
-      provider_status: 'active',
-      control_panel_url: parsed.data.controlPanelUrl,
-      configuration: nextConfig,
-      last_error: null,
-      provisioned_at: now,
-      ...(parsed.data.renewalDueAt ? { renewal_due_at: parsed.data.renewalDueAt, expires_at: parsed.data.renewalDueAt, renewal_status: 'scheduled' } : {}),
-    }).eq('id', service.id).in('status', ['paid','provisioning_failed']).select('id').maybeSingle();
+      fulfilment_stage: input.stage,
+      fulfilment_customer_note: stageNotes[input.stage],
+      fulfilment_updated_at: now,
+      ...(isConnected ? {
+        status: 'active',
+        provider: 'manual',
+        provider_resource_id: input.username,
+        provider_status: 'active',
+        control_panel_url: input.controlPanelUrl,
+        configuration: { ...config, fulfilmentMode: 'manual' },
+        last_error: null,
+        provisioned_at: now,
+      } : {}),
+      ...(isComplete && input.renewalDueAt
+        ? { renewal_due_at: input.renewalDueAt, expires_at: input.renewalDueAt, renewal_status: 'scheduled' }
+        : {}),
+    }).eq('id', service.id).in('status', ['paid', 'provisioning_failed']).select('id').maybeSingle();
     if (update.error) throw update.error;
-    if (!update.data) return NextResponse.json({ error: 'This order changed while it was being fulfilled. Refresh and try again.' }, { status: 409 });
-    return NextResponse.json({ success: true });
+    if (!update.data) return NextResponse.json({ error: 'This order changed while it was being updated. Refresh and try again.' }, { status: 409 });
+    return NextResponse.json({ success: true, connected: isConnected, completed: isComplete });
   } catch (error) {
     console.error('Manual hosting fulfilment failed:', error);
-    return NextResponse.json({ error: 'Unable to save the hosting account. Please check the details and try again.' }, { status: 500 });
+    return NextResponse.json({ error: 'Unable to save the hosting fulfilment details. Please try again.' }, { status: 500 });
   }
 }
