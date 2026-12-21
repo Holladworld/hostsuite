@@ -103,12 +103,21 @@ export async function queryRdapDomain(
   }
 
   try {
-    const response = await fetcher(endpoint.toString(), {
-      headers: { Accept: 'application/rdap+json, application/json' },
-      cache: 'no-store',
-      redirect: 'follow',
-      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
-    });
+    let response: Response | null = null;
+    // Registry edges occasionally return transient gateway/rate-limit responses.
+    // Retry once, but never reinterpret an inconclusive response as availability.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      response = await fetcher(endpoint.toString(), {
+        headers: { Accept: 'application/rdap+json, application/json' },
+        cache: 'no-store',
+        redirect: 'follow',
+        signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+      });
+      const retryable = [429, 500, 502, 503, 504].includes(response.status);
+      if (!retryable || attempt === 1) break;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    if (!response) throw new Error('The registry did not return a response.');
     if (response.status === 404) return { status: 'available', source: 'rdap' };
     if (response.status !== 200) {
       console.error('[RDAP] Registry returned an inconclusive HTTP response', {

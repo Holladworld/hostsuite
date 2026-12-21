@@ -34,6 +34,7 @@ const configSchema = z.object({
   requestedDomain: domainSchema.optional(),
   expectedDomainPrice: z.number().positive().max(100000000).optional(),
   domainContact: contactSchema.optional(),
+  nameservers: z.array(z.string().trim().min(3).max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/i)).min(2).max(5).optional(),
   emailAddresses: z.array(z.string().trim().email().max(254)).max(25).optional(),
 }).strict();
 
@@ -81,6 +82,7 @@ export function validateCheckoutItemConfiguration(
         domainSource: 'new',
         requestedDomain: domain,
         domainContact: config.domainContact,
+        ...(config.nameservers ? { nameservers: config.nameservers } : {}),
       },
     };
   }
@@ -247,15 +249,6 @@ export function getCheckoutProviderBlock(productType: string, providerName = get
   if (required.some((capability) => !status.supportedCapabilities.includes(capability)
     || !status.configurationSatisfiedCapabilities.includes(capability))) {
     return 'The configured supplier cannot currently fulfil this service online. Please contact HostSuite for assistance.';
-  }
-  if (productType === 'domain' && status.mode === 'live') {
-    const prefix = providerName.toUpperCase().replace(/[^A-Z0-9]/g, '_');
-    const legacyWhoGoHost = providerName === 'whogohost' || providerName === 'go54';
-    const ns1 = process.env[`${prefix}_DEFAULT_NS1`]?.trim()
-      || (legacyWhoGoHost ? process.env.WHOGOHOST_DEFAULT_NS1?.trim() : '');
-    const ns2 = process.env[`${prefix}_DEFAULT_NS2`]?.trim()
-      || (legacyWhoGoHost ? process.env.WHOGOHOST_DEFAULT_NS2?.trim() : '');
-    if (!ns1 || !ns2) return 'Domain registration is temporarily unavailable while supplier nameservers are configured.';
   }
   return null;
 }

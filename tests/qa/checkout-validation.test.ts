@@ -92,6 +92,25 @@ describe('HostSuite checkout input validation', () => {
     expect(getCheckoutProviderBlock('hosting', 'truehost')).toContain('not available for online purchase');
   });
 
+  it('does not block WhoGoHost domain-only checkout when default nameservers are absent', () => {
+    const previousEmail = process.env.WHOGOHOST_API_EMAIL;
+    const previousKey = process.env.WHOGOHOST_API_KEY;
+    const previousNs1 = process.env.WHOGOHOST_DEFAULT_NS1;
+    const previousNs2 = process.env.WHOGOHOST_DEFAULT_NS2;
+    process.env.WHOGOHOST_API_EMAIL = 'reseller@example.test';
+    process.env.WHOGOHOST_API_KEY = 'test-key';
+    delete process.env.WHOGOHOST_DEFAULT_NS1;
+    delete process.env.WHOGOHOST_DEFAULT_NS2;
+    try {
+      expect(getCheckoutProviderBlock('domain', 'whogohost')).toBeNull();
+    } finally {
+      if (previousEmail === undefined) delete process.env.WHOGOHOST_API_EMAIL; else process.env.WHOGOHOST_API_EMAIL = previousEmail;
+      if (previousKey === undefined) delete process.env.WHOGOHOST_API_KEY; else process.env.WHOGOHOST_API_KEY = previousKey;
+      if (previousNs1 === undefined) delete process.env.WHOGOHOST_DEFAULT_NS1; else process.env.WHOGOHOST_DEFAULT_NS1 = previousNs1;
+      if (previousNs2 === undefined) delete process.env.WHOGOHOST_DEFAULT_NS2; else process.env.WHOGOHOST_DEFAULT_NS2 = previousNs2;
+    }
+  });
+
   it('blocks product categories without a verified online fulfilment workflow', () => {
     expect(getCheckoutProviderBlock('support')).toContain('verified online fulfilment');
     expect(getCheckoutProviderBlock('website')).toContain('Website deployment');
