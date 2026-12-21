@@ -48,7 +48,7 @@ export async function GET() {
     const { data, error } = await admin.from('service_instances')
       .select('id,user_id,order_id,service_name,status,configuration,provider,provider_resource_id,control_panel_url,renewal_due_at,created_at,paid_at,fulfilment_stage')
       .eq('service_type', 'hosting')
-      .or('status.in.(paid,provisioning_failed),and(status.in.(active,provisioning),provider.eq.manual,fulfilment_stage.neq.completed)')
+      .or('status.eq.provisioning_failed,and(status.eq.paid,provider.eq.manual),and(status.in.(active,provisioning),provider.eq.manual,fulfilment_stage.neq.completed)')
       .order('paid_at', { ascending: true })
       .limit(100);
     if (error) throw error;
@@ -118,8 +118,9 @@ export async function POST(request: Request) {
       .eq('id', input.serviceId).maybeSingle();
     if (serviceError) throw serviceError;
     if (!service || service.service_type !== 'hosting') return NextResponse.json({ error: 'Hosting order not found.' }, { status: 404 });
+    const canStartManual = service.status === 'paid' && service.provider === 'manual';
     const canContinueManual = ['active', 'provisioning'].includes(service.status) && service.provider === 'manual' && service.fulfilment_stage !== 'completed';
-    if (!['paid', 'provisioning_failed'].includes(service.status) && !canContinueManual) {
+    if (service.status !== 'provisioning_failed' && !canStartManual && !canContinueManual) {
       return NextResponse.json({ error: 'This order is not waiting for manual fulfilment.' }, { status: 409 });
     }
     const { data: order, error: orderError } = await admin.from('billing_orders')
@@ -171,7 +172,7 @@ export async function POST(request: Request) {
       ...(input.renewalDueAt
         ? { renewal_due_at: input.renewalDueAt, expires_at: input.renewalDueAt, renewal_status: 'scheduled' }
         : {}),
-    }).eq('id', service.id).or('status.in.(paid,provisioning_failed),and(status.in.(active,provisioning),provider.eq.manual,fulfilment_stage.neq.completed)').select('id').maybeSingle();
+    }).eq('id', service.id).or('status.eq.provisioning_failed,and(status.eq.paid,provider.eq.manual),and(status.in.(active,provisioning),provider.eq.manual,fulfilment_stage.neq.completed)').select('id').maybeSingle();
     if (update.error) throw update.error;
     if (!update.data) return NextResponse.json({ error: 'This order changed while it was being updated. Refresh and try again.' }, { status: 409 });
     const { error: eventError } = await admin.from('hosting_fulfilment_events').insert({
