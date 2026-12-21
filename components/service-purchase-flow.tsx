@@ -167,7 +167,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     if (hostingId) itemMetadata[hostingId] = { serviceType: 'hosting', managementMode: selectedManagementMode, mode: 'new', domain: domain.trim().toLowerCase() };
     for (const product of selectedSetup) {
       const setupMeta: Record<string, unknown> = { domain: domain.trim().toLowerCase(), managementMode: helpRequested ? 'help' : 'self' };
-      if (product.setupKind === 'email_setup') setupMeta.emailAddresses = emailSetupAddresses.split(/[\\n,;]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
+      if (product.setupKind === 'email_setup') setupMeta.emailAddresses = emailSetupAddresses.split(/[\r\n,;]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
       itemMetadata[product.id] = setupMeta;
     }
 

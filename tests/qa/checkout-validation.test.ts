@@ -65,6 +65,47 @@ describe('HostSuite checkout input validation', () => {
     })).toMatchObject({ ok: false });
   });
 
+  const validDomainContact = {
+    firstname: 'Test', lastname: 'Customer', email: 'registrant@example.test',
+    phonenumber: '08000000000', address1: '10 Test Street', address2: '',
+    city: 'Ibadan', state: 'Oyo', zipcode: '200001', country: 'Nigeria',
+  };
+
+  it('accepts domain-only checkout configuration without optional add-ons', () => {
+    expect(validateCheckoutItemConfiguration('domain', 1, {
+      serviceType: 'domain', domain: 'busstu.com', requestedDomain: 'busstu.com',
+      domainContact: validDomainContact,
+    })).toMatchObject({ ok: true, metadata: { requestedDomain: 'busstu.com' } });
+  });
+
+  it('validates optional hosting independently when selected', () => {
+    expect(validateCheckoutItemConfiguration('hosting', 1, {
+      serviceType: 'hosting', mode: 'new', domain: 'busstu.com',
+    })).toMatchObject({ ok: true, metadata: { domain: 'busstu.com', domainSource: 'new' } });
+  });
+
+  it('validates optional email setup independently when selected', () => {
+    expect(validateCheckoutItemConfiguration('managed_service', 1, {
+      setupKind: 'email_setup', domain: 'busstu.com',
+      emailAddresses: ['hello@busstu.com'],
+    })).toMatchObject({ ok: true, metadata: { domain: 'busstu.com', emailAddresses: ['hello@busstu.com'] } });
+  });
+
+  it('validates optional WordPress installation independently when selected', () => {
+    expect(validateCheckoutItemConfiguration('managed_service', 1, {
+      setupKind: 'wordpress_install', domain: 'busstu.com',
+    })).toMatchObject({ ok: true, metadata: { domain: 'busstu.com' } });
+  });
+
+  it('reports a safe exact validation rule without returning submitted values', () => {
+    const result = validateCheckoutItemConfiguration('domain', 1, { domain: 'busstu.com' });
+    expect(result).toMatchObject({
+      ok: false,
+      diagnostic: { rule: 'domain.domain_and_registrant_required' },
+    });
+    expect(JSON.stringify(result)).not.toContain('registrant@example.test');
+  });
+
   it('requires complete registrant details for domain registration', () => {
     expect(validateCheckoutItemConfiguration('domain', 1, {
       domain: 'example.com',

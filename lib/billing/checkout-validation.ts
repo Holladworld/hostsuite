@@ -42,38 +42,54 @@ const configSchema = z.object({
 
 const provisionableTypes = new Set(['domain', 'hosting', 'email', 'website', 'managed_service']);
 
+type CheckoutValidationDiagnostic = { rule: string; issueCodes?: string[]; issuePaths?: string[] };
+
+function validationFailure(error: string, rule: string, issues?: Array<{ code: string; path: PropertyKey[] }>) {
+  return {
+    ok: false as const,
+    error,
+    diagnostic: {
+      rule,
+      ...(issues?.length ? {
+        issueCodes: issues.map((issue) => issue.code),
+        issuePaths: issues.map((issue) => issue.path.map(String).join('.')),
+      } : {}),
+    } satisfies CheckoutValidationDiagnostic,
+  };
+}
+
 export function validateCheckoutItemConfiguration(
   productType: string,
   quantity: number,
   rawMetadata: unknown,
-): { ok: true; quantity: number; metadata: Record<string, unknown> } | { ok: false; error: string } {
+): { ok: true; quantity: number; metadata: Record<string, unknown> } | { ok: false; error: string; diagnostic: CheckoutValidationDiagnostic } {
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
-    return { ok: false, error: 'Quantity must be a whole number between 1 and 100.' };
+    return validationFailure('Quantity must be a whole number between 1 and 100.', 'quantity.integer_range');
   }
   if (['domain', 'hosting', 'email', 'website', 'managed_service'].includes(productType) && quantity !== 1) {
-    return { ok: false, error: 'Services must be purchased one at a time.' };
+    return validationFailure('Services must be purchased one at a time.', 'quantity.single_unit_service');
   }
 
   if (!provisionableTypes.has(productType)) {
     if (rawMetadata && typeof rawMetadata === 'object' && Object.keys(rawMetadata).length > 0) {
-      return { ok: false, error: 'This product does not accept customer-supplied fulfilment settings.' };
+      return validationFailure('This product does not accept customer-supplied fulfilment settings.', 'metadata.not_allowed_for_product');
     }
     return { ok: true, quantity, metadata: {} };
   }
 
   const parsed = configSchema.safeParse(rawMetadata ?? {});
-  if (!parsed.success) return { ok: false, error: 'The service configuration contains unsupported or invalid fields.' };
+  if (!parsed.success) return validationFailure('The service configuration contains unsupported or invalid fields.', 'configuration.schema', parsed.error.issues);
   const config = parsed.data;
   if (config.serviceType && config.serviceType !== productType) {
-    return { ok: false, error: 'The selected service type does not match the product.' };
+    return validationFailure('The selected service type does not match the product.', 'service_type.matches_product');
   }
 
   if (productType === 'managed_service') {
-    if (!config.setupKind || !config.domain) return { ok: false, error: 'Choose a setup service and enter the domain it will use.' };
+    if (!config.setupKind || !config.domain) return validationFailure('Choose a setup service and enter the domain it will use.', 'managed_service.setup_and_domain_required');
     const domain = config.domain;
     const addresses = Array.from(new Set((config.emailAddresses ?? []).map((address) => address.toLowerCase())));
     if (config.setupKind === 'email_setup' && (!addresses.length || addresses.some((address) => address.split('@')[1]?.toLowerCase() !== domain))) {
-      return { ok: false, error: 'Enter at least one email address using the selected domain.' };
+      return validationFailure('Enter at least one email address using the selected domain.', 'managed_service.email_addresses_match_domain');
     }
     return { ok: true, quantity, metadata: { domain, managementMode: config.helpRequested ? 'help' : 'self', ...(addresses.length ? { emailAddresses: addresses } : {}) } };
   }
@@ -81,7 +97,7 @@ export function validateCheckoutItemConfiguration(
   if (productType === 'domain') {
     const domain = config.domain ?? config.requestedDomain;
     if (!domain || !config.domainContact) {
-      return { ok: false, error: 'Domain registration requires a valid domain and complete registrant details.' };
+      return validationFailure('Domain registration requires a valid domain and complete registrant details.', 'domain.domain_and_registrant_required');
     }
     return {
       ok: true,
@@ -100,7 +116,7 @@ export function validateCheckoutItemConfiguration(
   }
 
   if (productType === 'hosting') {
-    if (!config.domain) return { ok: false, error: 'Hosting requires a valid domain name.' };
+    if (!config.domain) return validationFailure('Hosting requires a valid domain name.', 'hosting.domain_required');
     return {
       ok: true,
       quantity,
@@ -115,13 +131,13 @@ export function validateCheckoutItemConfiguration(
   }
 
   if (productType === 'email') {
-    if (config.mode === 'new') return { ok: false, error: 'Connect an existing domain before purchasing email. Domain registration must be completed separately.' };
+    if (config.mode === 'new') return validationFailure('Connect an existing domain before purchasing email. Domain registration must be completed separately.', 'email.new_domain_not_supported');
     if (!config.domain || !config.emailAddresses?.length) {
-      return { ok: false, error: 'Email setup requires a valid domain and at least one email address.' };
+      return validationFailure('Email setup requires a valid domain and at least one email address.', 'email.domain_and_addresses_required');
     }
     const domainPart = config.domain;
     if (config.emailAddresses.some((address) => address.split('@')[1]?.toLowerCase() !== domainPart)) {
-      return { ok: false, error: 'Every email address must use the selected domain.' };
+      return validationFailure('Every email address must use the selected domain.', 'email.addresses_match_domain');
     }
     return {
       ok: true,
