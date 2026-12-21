@@ -46,7 +46,10 @@ export async function GET(request: Request) {
       : action === 'epp'
         ? await provider.getDomainEppCode(domain)
         : await provider.getDomainLock(domain);
-    if (!result.ok) return NextResponse.json({ error: result.code === 'NOT_SUPPORTED' ? 'This domain setting is not available yet.' : 'We could not load your domain settings. Please try again.' }, { status: providerStatus(result) });
+    if (!result.ok) {
+      console.error('Domain settings lookup failed:', { serviceId: id, action, code: result.code, message: result.message });
+      return NextResponse.json({ error: result.code === 'NOT_SUPPORTED' ? 'This domain setting is not available yet.' : 'We could not load your domain settings. Please try again.' }, { status: providerStatus(result) });
+    }
     return NextResponse.json({ domain, action, ...result.data }, { status: 200 });
   } catch (error) {
     console.error('Domain management GET failed:', error);
@@ -70,7 +73,10 @@ export async function POST(request: Request) {
     const result = body.action === 'nameservers'
       ? await provider.updateDomainNameservers(domain, Array.isArray(body.nameservers) ? body.nameservers.map((value) => value.trim()).filter(Boolean) : [])
       : await provider.updateDomainLock(domain, body.locked === true);
-    if (!result.ok) return NextResponse.json({ error: result.code === 'NOT_SUPPORTED' ? 'This domain setting is not available yet.' : 'We could not update your domain settings. Please try again.' }, { status: providerStatus(result) });
+    if (!result.ok) {
+      console.error('Domain settings update failed:', { serviceId: body.serviceId, action: body.action, code: result.code, message: result.message });
+      return NextResponse.json({ error: result.code === 'NOT_SUPPORTED' ? 'This domain setting is not available yet.' : 'We could not update your domain settings. Please try again.' }, { status: providerStatus(result) });
+    }
     return NextResponse.json({ domain, action: body.action, ...result.data }, { status: 200 });
   } catch (error) {
     console.error('Domain management POST failed:', error);
