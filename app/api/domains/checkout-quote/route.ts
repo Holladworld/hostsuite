@@ -53,16 +53,6 @@ export async function GET(request: Request) {
       return configured === tld || configured === tld.slice(1);
     }) ?? null;
 
-    const providerName = getProductProviderName('domain', product.metadata);
-    const providerBlock = getCheckoutProviderBlock('domain', providerName);
-    if (providerBlock) {
-      return NextResponse.json({
-        domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: [{ operation: 'register', amount: null, verified: false }],
-        message: providerBlock,
-      }, { headers: { 'Cache-Control': 'no-store' } });
-    }
-
     // This reseller account's supported source of truth is the bulk TLD
     // catalogue. Its individual /order/pricing/domains/* endpoint returns
     // HTTP 400 for this account, so checkout must re-read the bulk catalogue.
