@@ -146,7 +146,9 @@ export async function GET(request: Request) {
       // route discarded registered and indeterminate candidates, so a registry
       // timeout/rate limit across candidates produced a misleading empty result.
       // Exact-domain searches already contain a single candidate and must remain visible.
-      results: results.filter((result): result is NonNullable<typeof result> => result !== null),
+      results: results.filter((result): result is NonNullable<typeof result> =>
+        result !== null && (result.isExactMatch || result.status === 'available'),
+      ),
 
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
