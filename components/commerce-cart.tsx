@@ -64,7 +64,7 @@ export function CommerceCart() {
         setCheckoutFeeRule(results.find((result) => result.checkoutFee)?.checkoutFee ?? null);
         const availablePaymentProviders = Array.from(new Set(results.flatMap((result) => result.paymentProviders)));
         setPaymentProviders(availablePaymentProviders);
-        if (availablePaymentProviders.length && !availablePaymentProviders.includes(paymentProvider)) setPaymentProvider(availablePaymentProviders[0]);
+        if (availablePaymentProviders.length) setPaymentProvider(availablePaymentProviders[0]);
         if (initial.some((item) => !available[item.productId])) {
           setCatalogError('One or more items are no longer available for online checkout. Remove them or return to the catalogue.');
         }
