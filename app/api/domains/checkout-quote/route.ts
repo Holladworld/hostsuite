@@ -4,6 +4,7 @@ import { lookupDomainAvailability } from '@/lib/domains/rdap';
 import { getWhoGoHostTldPricingCatalogue } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
+import { customerMessages } from '@/lib/customer-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
         purchaseReady: false,
         message: availability.status === 'registered'
           ? 'This domain is already registered.'
-          : 'We could not confirm availability right now. Please try again shortly.',
+          : customerMessages.domainCheckFailed,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
     if (!supplierCatalogue.ok) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-          message: 'We could not confirm the current registration price. Please try again shortly.',
+          message: customerMessages.domainPriceUnavailable,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
     const supplierTld = supplierCatalogue.data.rows.find((row) => row.tld === tld);
@@ -68,14 +69,14 @@ export async function GET(request: Request) {
     if (typeof supplierCost !== 'number' || !Number.isFinite(supplierCost) || supplierCost <= 0) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-          message: 'The current registration price is not available yet. Please try again shortly.',
+          message: customerMessages.domainPriceUnavailable,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (!product) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        message: 'This domain extension is not available for online registration yet.',
+        message: customerMessages.domainNotForSale,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -84,7 +85,7 @@ export async function GET(request: Request) {
     if (providerBlock) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        message: 'This domain is temporarily unavailable for online registration.'
+        message: customerMessages.checkoutUnavailable
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
