@@ -188,11 +188,11 @@ export async function POST(request: Request) {
     } catch (providerError) {
       console.error('Payment provider initialization failed', providerError);
       const debug = getDebugError(providerError);
-      return NextResponse.json({ error: debug.message || String(providerError), debug }, { status: 502 });
+      return NextResponse.json({ error: JSON.stringify(debug, null, 2), debug }, { status: 502 });
     }
   } catch (error) {
     console.error('Billing initialization failed', error);
     const debug = getDebugError(error);
-    return NextResponse.json({ error: debug.message || String(error), debug }, { status: 500 });
+    return NextResponse.json({ error: JSON.stringify(debug, null, 2), debug }, { status: 500 });
   }
 }
