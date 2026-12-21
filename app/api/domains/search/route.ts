@@ -111,7 +111,7 @@ export async function GET(request: Request) {
           return rank(a) - rank(b);
         }).slice(0, 8);
 
-    const results = await mapWithConcurrency(candidates, 2, async (domain) => {
+    const results = await mapWithConcurrency(candidates, 8, async (domain) => {
       const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
         .sort((a, b) => b.length - a.length)
         .find((suffix) => domain.endsWith(suffix))
@@ -128,7 +128,7 @@ export async function GET(request: Request) {
       // Search uses only the already-verified catalogue snapshot. The checkout
       // endpoint performs a fresh price confirmation before any payment step.
       const priceVerified = Boolean(product && registrationVerified);
-      const displayedPrice = priceVerified ? Number(registrationPrice!.retail_price) : null;
+      const displayedPrice = lookup.status === 'available' && priceVerified ? Number(registrationPrice!.retail_price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
         ? !product
           ? customerMessages.domainNotForSale
