@@ -35,7 +35,7 @@ function validControlPanelUrl(value: string) {
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password
-      && (url.port === '2083' || url.port === '')
+      && (['', '443', '2083'].includes(url.port))
       && url.hostname.length <= 253;
   } catch { return false; }
 }
@@ -167,7 +167,7 @@ export async function POST(request: Request) {
         last_error: null,
         provisioned_at: now,
       } : {}),
-      ...(isComplete && input.renewalDueAt
+      ...(input.renewalDueAt
         ? { renewal_due_at: input.renewalDueAt, expires_at: input.renewalDueAt, renewal_status: 'scheduled' }
         : {}),
     }).eq('id', service.id).or('status.in.(paid,provisioning_failed),and(status.in.(active,provisioning),provider.eq.manual,fulfilment_stage.neq.completed)').select('id').maybeSingle();
