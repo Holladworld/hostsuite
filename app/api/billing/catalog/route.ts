@@ -41,6 +41,19 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const products = data ?? [];
+    let hostingOptions: unknown[] = [];
+    let setupOptions: unknown[] = [];
+    let managedPlans: unknown[] = [];
+    if (parsed.data === 'domain') {
+      const [{ data: hosting }, { data: setups }, { data: plans }] = await Promise.all([
+        admin.from('billing_products').select('id,name,description,product_type,billing_mode,currency,price,interval,metadata').eq('active',true).eq('product_type','hosting').eq('billing_mode','one_time').order('price',{ascending:true}),
+        admin.from('billing_products').select('id,name,description,product_type,billing_mode,currency,price,interval,metadata').eq('active',true).eq('product_type','managed_service').eq('billing_mode','one_time').order('price',{ascending:true}),
+        admin.from('billing_products').select('id,name,description,product_type,billing_mode,currency,price,interval,metadata').eq('active',true).eq('product_type','managed_service').eq('billing_mode','subscription').eq('interval','yearly').order('price',{ascending:true}),
+      ]);
+      hostingOptions = (hosting ?? []).map(({metadata,...product}) => ({...product,checkoutAvailable:true,resources:getResourceLimits(metadata)}));
+      setupOptions = (setups ?? []).map(({metadata,...product}) => ({...product,setupKind:metadata?.setupKind,accountLimit:metadata?.accountLimit}));
+      managedPlans = (plans ?? []).map(({metadata,...product}) => product);
+    }
     let verifiedDomainProductIds = new Set<string>();
     if (parsed.data === 'domain' && products.length) {
       const { data: operationPrices, error: operationPriceError } = await admin.from('billing_domain_operation_prices')
@@ -104,6 +117,7 @@ export async function GET(request: Request) {
 
     const firstBlocked = checks.find((check) => !check.available);
     return NextResponse.json({
+      ...(parsed.data === 'domain' ? { hostingOptions, setupOptions, managedPlans } : {}),
       products: products.map(({ metadata, ...product }, index) => ({
         ...product,
         checkoutAvailable: checks[index].available,
