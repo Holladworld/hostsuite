@@ -41,6 +41,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       id: plan.id,
       name: plan.name,
+      tagline: typeof plan.metadata.tagline === 'string' ? plan.metadata.tagline : '',
+      features: Array.isArray(plan.metadata.features) ? plan.metadata.features.filter((feature): feature is string => typeof feature === 'string') : [],
       interval: plan.interval,
       pricingStage: plan.pricingStage,
       amount: plan.amount,
@@ -121,7 +123,7 @@ export async function POST(request: Request) {
       product_id: plan.id,
       auto_renew: parsed.data.autoRenew,
       service_terms_accepted_at: new Date().toISOString(),
-      service_terms_version: 'hostsuite-managed-care-terms-2026-11',
+      service_terms_version: 'hostsuite-managed-care-terms-2026-12',
       renewal_consent_at: consentAt,
       renewal_terms_version: 'managed-care-recurring-v1',
       provider: provider.name,
