@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { supabase, useAuth } from '@/lib/supabase-client';
 
-type Instance = { id: string; service_type: string; service_name: string; status: string; configuration: Record<string, unknown> | null };
+type Instance = { id: string; service_type: string; service_name: string; status: string; fulfilment_stage: string | null; configuration: Record<string, unknown> | null };
 type ManagedAsset = { id: string; service_type: string; name: string; identifier: string; provider_name: string | null; management_mode: string; status: string };
 
 const services = [
@@ -19,11 +19,12 @@ const services = [
   { type: 'website', label: 'Website', description: 'Build, fix, update or manage your website.', icon: WandSparkles, href: '/portal/websites' },
 ];
 
-function statusLabel(status: string, serviceType: string) {
+function statusLabel(status: string, serviceType: string, stage: string | null) {
   if (serviceType !== 'hosting') return status.replaceAll('_', ' ');
-  if (status === 'active') return 'Active';
-  if (status === 'paid' || status === 'pending_setup') return 'Pending';
-  if (status === 'provisioning_failed' || status === 'attention_needed') return 'Failed';
+  if (status === 'provisioning_failed' || status === 'attention_needed' || stage === 'failed') return 'Failed';
+  if (stage === 'awaiting_purchase' || status === 'paid' || status === 'pending_setup') return 'Pending';
+  if (stage === 'purchased' || stage === 'configuring' || status === 'provisioning') return 'Processing';
+  if (status === 'active' || stage === 'connected' || stage === 'completed') return 'Active';
   return 'Processing';
 }
 
@@ -39,7 +40,7 @@ export function PortalServiceHub() {
     if (!user) return;
     void (async () => {
       const [{ data, error }, assetResponse] = await Promise.all([
-        supabase.from('service_instances').select('id,service_type,service_name,status,configuration').eq('user_id', user.id).order('created_at', { ascending: false }),
+        supabase.from('service_instances').select('id,service_type,service_name,status,fulfilment_stage,configuration').eq('user_id', user.id).order('created_at', { ascending: false }),
         fetch('/api/managed-assets').catch(() => null),
       ]);
       if (error) {
@@ -66,7 +67,7 @@ export function PortalServiceHub() {
 
     {dataError && <div className="mt-6 flex gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"/><div><p className="font-semibold">We can't load your HostSuite services right now.</p><p className="mt-1 text-muted-foreground">The service database is not available in this environment yet. We won't guess or show fake services.</p></div></div>}
 
-    <section className="mt-8 grid gap-4 md:grid-cols-2">{services.map(({ type, label, description, icon: Icon, href }) => { const mine = instances.filter((item) => item.service_type === type); const external = assets.filter((item) => item.service_type === type); const count = mine.length + external.length; return <Card key={type} className="overflow-hidden"><CardContent className="p-0"><div className="p-5 sm:p-6"><div className="flex items-start justify-between gap-4"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5"/></div>{!dataError && <Badge variant="outline">{count ? `${count} ${count === 1 ? 'service' : 'services'}` : 'Not added yet'}</Badge>}</div><h2 className="mt-5 text-xl font-semibold">{label}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p></div>{!dataError && count > 0 && <div className="border-t bg-muted/20 px-5 py-4 sm:px-6">{mine.slice(0, 2).map((item) => <Link key={item.id} href={`/portal/services/${item.id}`} className="flex items-center justify-between gap-4 rounded-xl border bg-background p-3 transition hover:border-primary/40"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.service_name}</p><p className="mt-1 text-xs capitalize text-muted-foreground">HostSuite · {statusLabel(item.status, item.service_type)}</p></div><ArrowRight className="h-4 w-4 shrink-0"/></Link>)}{external.slice(0, 2).map((item) => <Link key={item.id} href={`/portal/managed-assets/${item.id}`} className="mt-2 flex items-center justify-between gap-4 rounded-xl border bg-background p-3 transition hover:border-primary/40"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.provider_name || 'Existing service'} · {item.management_mode === 'hostsuite' ? 'HostSuite managed' : item.management_mode === 'self' ? 'You manage it' : 'Guided setup'}</p></div><ExternalLink className="h-4 w-4 shrink-0"/></Link>)}</div>}<div className="border-t p-4 sm:p-5"><Button asChild variant={count ? 'outline' : 'default'} className="w-full justify-between"><Link href={href}>{count ? `Open ${label.toLowerCase()}` : `Get or add ${label.toLowerCase()}`}<ArrowRight className="h-4 w-4"/></Link></Button></div></CardContent></Card>; })}</section>
+    <section className="mt-8 grid gap-4 md:grid-cols-2">{services.map(({ type, label, description, icon: Icon, href }) => { const mine = instances.filter((item) => item.service_type === type); const external = assets.filter((item) => item.service_type === type); const count = mine.length + external.length; return <Card key={type} className="overflow-hidden"><CardContent className="p-0"><div className="p-5 sm:p-6"><div className="flex items-start justify-between gap-4"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5"/></div>{!dataError && <Badge variant="outline">{count ? `${count} ${count === 1 ? 'service' : 'services'}` : 'Not added yet'}</Badge>}</div><h2 className="mt-5 text-xl font-semibold">{label}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p></div>{!dataError && count > 0 && <div className="border-t bg-muted/20 px-5 py-4 sm:px-6">{mine.slice(0, 2).map((item) => <Link key={item.id} href={`/portal/services/${item.id}`} className="flex items-center justify-between gap-4 rounded-xl border bg-background p-3 transition hover:border-primary/40"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.service_name}</p><p className="mt-1 text-xs capitalize text-muted-foreground">HostSuite · {statusLabel(item.status, item.service_type, item.fulfilment_stage)}</p></div><ArrowRight className="h-4 w-4 shrink-0"/></Link>)}{external.slice(0, 2).map((item) => <Link key={item.id} href={`/portal/managed-assets/${item.id}`} className="mt-2 flex items-center justify-between gap-4 rounded-xl border bg-background p-3 transition hover:border-primary/40"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.name}</p><p className="mt-1 text-xs text-muted-foreground">{item.provider_name || 'Existing service'} · {item.management_mode === 'hostsuite' ? 'HostSuite managed' : item.management_mode === 'self' ? 'You manage it' : 'Guided setup'}</p></div><ExternalLink className="h-4 w-4 shrink-0"/></Link>)}</div>}<div className="border-t p-4 sm:p-5"><Button asChild variant={count ? 'outline' : 'default'} className="w-full justify-between"><Link href={href}>{count ? `Open ${label.toLowerCase()}` : `Get or add ${label.toLowerCase()}`}<ArrowRight className="h-4 w-4"/></Link></Button></div></CardContent></Card>; })}</section>
 
     <section className="mt-8 rounded-2xl border bg-card p-5 sm:p-6"><div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold">Already have something somewhere else?</p><p className="mt-1 max-w-2xl text-sm text-muted-foreground">You don't have to move it first. Open the service above and tell HostSuite what you already have.</p></div><Button asChild variant="outline"><Link href="/portal/hosting/get">Tell us what you have <ArrowRight className="ml-2 h-4 w-4"/></Link></Button></div></section>
   </div></main>;
