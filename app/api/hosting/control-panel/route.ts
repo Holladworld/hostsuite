@@ -39,7 +39,7 @@ export async function POST(request: Request) {
       // fresh short-lived WHM SSO session at click time. Never persist its token.
       const { data: supplier } = await admin.from('hosting_supplier_records')
         .select('supplier_name').eq('service_instance_id', service.id).maybeSingle();
-      if (supplier?.supplier_name?.trim().toLowerCase() === 'truehost') {
+      if (supplier?.supplier_name?.trim().toLowerCase().includes('truehost')) {
         const ssoProvider = getProviderByName('truehost');
         const session = await ssoProvider.getControlPanelUrl(service.provider_resource_id);
         if (session.ok) {
