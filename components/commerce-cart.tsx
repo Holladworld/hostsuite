@@ -55,9 +55,9 @@ export function CommerceCart() {
         const categories = Array.from(new Set(initial.map((item) => item.service)));
         const results = await Promise.all(categories.map(async (service) => {
           const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
-          const result = await response.json() as { products?: Product[]; checkoutFee?: CheckoutFeeRule; paymentProviders?: Array<'paystack' | 'flutterwave'>; error?: string };
+          const result = await response.json() as { products?: Product[]; hostingOptions?: Product[]; setupOptions?: Product[]; checkoutFee?: CheckoutFeeRule; paymentProviders?: Array<'paystack' | 'flutterwave'>; error?: string };
           if (!response.ok) throw new Error(result.error || 'The catalogue could not be checked.');
-          return { products: result.products ?? [], checkoutFee: result.checkoutFee ?? null, paymentProviders: result.paymentProviders ?? [] };
+          return { products: [...(result.products ?? []), ...(result.hostingOptions ?? []), ...(result.setupOptions ?? [])], checkoutFee: result.checkoutFee ?? null, paymentProviders: result.paymentProviders ?? [] };
         }));
         const available = Object.fromEntries(results.flatMap((result) => result.products).map((product) => [product.id, product]));
         setProducts(available);
