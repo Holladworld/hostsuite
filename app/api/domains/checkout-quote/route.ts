@@ -92,6 +92,16 @@ export async function GET(request: Request) {
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
+    const providerName = getProductProviderName('domain', product.metadata);
+    const providerBlock = getCheckoutProviderBlock('domain', providerName);
+    if (providerBlock) {
+      return NextResponse.json({
+        domain, tld, available: true, purchaseReady: false,
+        supplierQuotes: [{ operation: 'register', amount: supplierCost, verified: true }],
+        message: providerBlock,
+      }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
     const { data: savedRows, error: savedError } = await admin.from('billing_domain_operation_prices')
       .select('operation,markup_pct,supplier_cost,retail_price,quote_status,verified_at')
       .eq('product_id', product.id).eq('operation', 'register').eq('term_years', 1).eq('active', true).maybeSingle();
