@@ -169,10 +169,15 @@ export async function POST(request: Request) {
     // not make Paystack retry the payment event forever; each service records its own
     // provisioning failure and can be retried by the authenticated customer.
     if (fulfillmentClaim) {
+      const { error: manualServicesError } = await admin.from('service_instances')
+        .update({ status: 'processing', provider_status: 'manual_fulfilment' })
+        .eq('order_id', order.id).eq('service_type', 'other').eq('status', 'paid');
+      if (manualServicesError) throw manualServicesError;
       const { data: instances, error: instancesError } = await admin
         .from('service_instances')
         .select('id,status,service_type')
-        .eq('order_id', order.id);
+        .eq('order_id', order.id)
+        .neq('service_type', 'other');
       if (instancesError) throw instancesError;
 
       // Attempt every independent line item before releasing the parent job.
