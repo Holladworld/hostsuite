@@ -46,7 +46,7 @@ export default function ServicePolicyPage() {
         ]},
         { heading: 'Individual services', body: [
           'One-time setup services and defined-period services are listed separately in the HostSuite Individual Services Catalogue. A defined-period purchase, such as one month of backup or monitoring, does not automatically renew unless a separate recurring-payment consent is expressly obtained.',
-          'Google Analytics, Search Console and Google Business Profile are third-party products. HostSuite charges for setup work, not for the third-party product itself. Google controls eligibility, account approval, indexing and verification outcomes.'
+          'The Website & Business Audit requires a live website for its website review. If you do not have a website yet, the report focuses on business and market readiness instead. Google Analytics, Search Console and Google Business Profile are third-party products. HostSuite charges for setup work, not for the third-party product itself. Google controls eligibility, account approval, indexing and verification outcomes.'
         ]},
         { heading: 'Custom infrastructure engagements', body: [
           'Custom Infrastructure Management is not a fixed-price catalogue item or standard subscription. Each engagement requires technical assessment, a written scope, a separate onboarding fee where applicable, a recurring management fee where agreed, and separately quoted projects or emergency work.',
