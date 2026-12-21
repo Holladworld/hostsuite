@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   if (!(await verifyAdmin())) return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
-  const result = await getWhoGoHostAvailableTlds();
+  const result = await getWhoGoHostTldPricingCatalogue();
   if (!result.ok) {
     return NextResponse.json({
       supplier: 'whogohost',
