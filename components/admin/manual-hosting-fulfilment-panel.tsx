@@ -114,6 +114,7 @@ export function ManualHostingFulfilmentPanel() {
       <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className="mr-2 h-4 w-4"/>Refresh</Button>
     </CardHeader>
     <CardContent className="space-y-4">
+      <datalist id="hosting-suppliers"><option value="Truehost"/><option value="WhoGoHost"/><option value="SmartWeb"/><option value="Other"/></datalist>
       {loading ? <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin"/>Loading hosting orders…</div>
       : orders.length === 0 ? <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">No hosting orders are waiting for fulfilment.</p>
       : orders.map((order) => {
@@ -124,7 +125,7 @@ export function ManualHostingFulfilmentPanel() {
             <span className="rounded-full border px-2.5 py-1 text-xs">{stages.find((item) => item.value === order.stage)?.label ?? order.status}</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label>Hosting supplier (internal)</Label><Input value={draft.supplierName} onChange={(e) => change(order.id, 'supplierName', e.target.value)} placeholder="Supplier name"/></div>
+            <div><Label>Hosting supplier (internal)</Label><Input list="hosting-suppliers" value={draft.supplierName} onChange={(e) => change(order.id, 'supplierName', e.target.value)} placeholder="Choose or enter supplier"/></div>
             <div><Label>Supplier account / purchase reference</Label><Input value={draft.supplierAccountReference} onChange={(e) => change(order.id, 'supplierAccountReference', e.target.value)} placeholder="Internal reference (optional)"/></div>
             <div><Label>Purchase cost</Label><Input type="number" min="0" value={draft.purchaseCost} onChange={(e) => change(order.id, 'purchaseCost', e.target.value)} placeholder="0.00"/></div>
             <div><Label>Purchase currency</Label><Input value={draft.purchaseCurrency} maxLength={3} onChange={(e) => change(order.id, 'purchaseCurrency', e.target.value)} placeholder="NGN"/></div>
