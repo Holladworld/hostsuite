@@ -191,16 +191,15 @@ export async function POST(request: Request) {
     if (!isAvailable) unavailable++;
   });
 
-  // Registration must have a verified one-year price before the product can be sold.
+  // Only activate after a positive one-year registration quote was
+  // successfully persisted. Never deactivate an existing product because a
+  // supplier lookup or database write failed; search and checkout independently
+  // require a live-verified registration record.
   const activationUpdates = supplier.data.rows.map(async (row) => {
     const product = productByTld.get(row.tld);
-    if (!product || !row.years.includes(1) || row.prices.register === null) return;
-    // Only change storefront activation after an actual registration price
-    // response. A timeout/error on this operation must preserve current state.
-    const registrationAvailable = row.prices.register > 0
-      && verifiedRegistrationProducts.has(product.id);
+    if (!product || !row.years.includes(1) || !verifiedRegistrationProducts.has(product.id)) return;
     const { error } = await admin.from('billing_products').update({
-      active: registrationAvailable,
+      active: true,
     }).eq('id', product.id);
     if (error) throw error;
   });
