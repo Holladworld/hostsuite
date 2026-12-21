@@ -108,7 +108,7 @@ export async function GET(request: Request) {
             return suffix ? priorityOrder.indexOf(suffix) : priorityOrder.length;
           };
           return rank(a) - rank(b);
-        }).slice(0, 12);
+        }).slice(0, 8);
 
     const results = await mapWithConcurrency(candidates, 2, async (domain) => {
       const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
