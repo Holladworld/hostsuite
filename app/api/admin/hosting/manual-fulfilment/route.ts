@@ -7,8 +7,6 @@ export const dynamic = 'force-dynamic';
 
 const fulfilSchema = z.object({
   serviceId: z.string().uuid(),
-  supplier: z.string().trim().min(2).max(120),
-  accountReference: z.string().trim().max(160).optional(),
   username: z.string().trim().min(2).max(32).regex(/^[a-zA-Z0-9_]+$/),
   controlPanelUrl: z.string().url().max(500),
   renewalDueAt: z.string().datetime().optional(),
@@ -80,15 +78,7 @@ export async function POST(request: Request) {
 
     const config = service.configuration && typeof service.configuration === 'object'
       ? service.configuration as Record<string, unknown> : {};
-    const nextConfig = {
-      ...config,
-      fulfilment: {
-        mode: 'manual',
-        supplier: parsed.data.supplier,
-        ...(parsed.data.accountReference ? { accountReference: parsed.data.accountReference } : {}),
-        completedAt: new Date().toISOString(),
-      },
-    };
+    const nextConfig = { ...config, fulfilmentMode: 'manual' };
     const now = new Date().toISOString();
     const update = await admin.from('service_instances').update({
       status: 'active',
