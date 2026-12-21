@@ -82,7 +82,6 @@ export function DomainCheckoutGate({ domain, managementMode = 'self' }: { domain
             : result?.available === true
               ? 'We confirmed that the domain is available, but its registration price could not be confirmed right now.'
               : 'We could not confirm the domain just now. The registry may be temporarily unavailable.'}
-          {result?.message && <p className="mt-2 text-muted-foreground">{result.message}</p>}
         </div>
         {result?.available !== false && <Button className="mt-6" onClick={() => void proceedWithRegistration()}>Try again</Button>}
         <p className="mt-3 text-xs text-muted-foreground">No payment has been taken. Your domain is not reserved until registration is completed.</p>
