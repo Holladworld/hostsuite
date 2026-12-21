@@ -42,6 +42,7 @@ export async function GET() {
         name: service.service_name,
         status: service.status,
         domain: typeof configuration.domain === 'string' ? configuration.domain : '',
+        managementMode: configuration.managementMode === 'hostsuite' ? 'hostsuite' : 'self',
         createdAt: service.created_at,
         paidAt: service.paid_at,
       };
