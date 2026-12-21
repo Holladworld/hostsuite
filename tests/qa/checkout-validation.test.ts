@@ -37,16 +37,21 @@ describe('HostSuite checkout input validation', () => {
     });
   });
 
-  it('does not sell hosting or email against a domain that has not been registered', () => {
-    expect(validateCheckoutItemConfiguration('hosting', 1, {
-      mode: 'new',
-      domain: 'example.com',
-    })).toMatchObject({ ok: false });
+  it('rejects email against a domain that has not been registered', () => {
     expect(validateCheckoutItemConfiguration('email', 1, {
       mode: 'new',
       domain: 'example.com',
       emailAddresses: ['hello@example.com'],
     })).toMatchObject({ ok: false });
+  });
+
+  it('allows hosting to accompany a domain registration in the same order', () => {
+    // The checkout route separately enforces that mode=new hosting must be
+    // paired with the matching domain-registration product in this order.
+    expect(validateCheckoutItemConfiguration('hosting', 1, {
+      mode: 'new',
+      domain: 'example.com',
+    })).toMatchObject({ ok: true, metadata: { domain: 'example.com', domainSource: 'new' } });
   });
 
   it('rejects mismatched service types and unknown configuration keys', () => {

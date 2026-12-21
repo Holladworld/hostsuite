@@ -25,7 +25,9 @@ const contactSchema = z.object({
 }).strict();
 
 const configSchema = z.object({
-  serviceType: z.enum(['domain', 'hosting', 'email', 'website']).optional(),
+  serviceType: z.enum(['domain', 'hosting', 'email', 'website', 'managed_service']).optional(),
+  setupKind: z.enum(['email_setup', 'wordpress_install', 'wordpress_config']).optional(),
+  helpRequested: z.boolean().optional(),
   managementMode: z.enum(['self', 'hostsuite', 'help']).optional(),
   mode: z.enum(['existing', 'new']).optional(),
   domain: domainSchema.optional(),
@@ -38,7 +40,7 @@ const configSchema = z.object({
   emailAddresses: z.array(z.string().trim().email().max(254)).max(25).optional(),
 }).strict();
 
-const provisionableTypes = new Set(['domain', 'hosting', 'email', 'website']);
+const provisionableTypes = new Set(['domain', 'hosting', 'email', 'website', 'managed_service']);
 
 export function validateCheckoutItemConfiguration(
   productType: string,
@@ -66,6 +68,16 @@ export function validateCheckoutItemConfiguration(
     return { ok: false, error: 'The selected service type does not match the product.' };
   }
 
+  if (productType === 'managed_service') {
+    if (!config.setupKind || !config.domain) return { ok: false, error: 'Choose a setup service and enter the domain it will use.' };
+    const domain = config.domain;
+    const addresses = Array.from(new Set((config.emailAddresses ?? []).map((address) => address.toLowerCase())));
+    if (config.setupKind === 'email_setup' && (!addresses.length || addresses.some((address) => address.split('@')[1]?.toLowerCase() !== domain))) {
+      return { ok: false, error: 'Enter at least one email address using the selected domain.' };
+    }
+    return { ok: true, quantity, metadata: { domain, managementMode: config.helpRequested ? 'help' : 'self', ...(addresses.length ? { emailAddresses: addresses } : {}) } };
+  }
+
   if (productType === 'domain') {
     const domain = config.domain ?? config.requestedDomain;
     if (!domain || !config.domainContact) {
@@ -88,7 +100,6 @@ export function validateCheckoutItemConfiguration(
   }
 
   if (productType === 'hosting') {
-    if (config.mode === 'new') return { ok: false, error: 'Register the domain first, or choose a domain you already own before purchasing hosting.' };
     if (!config.domain) return { ok: false, error: 'Hosting requires a valid domain name.' };
     return {
       ok: true,

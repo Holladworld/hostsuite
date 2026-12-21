@@ -60,10 +60,10 @@ export async function POST(request: Request) {
     for (const productId of parsed.data.productIds) {
       const product = productsById.get(productId);
       if (!product) return NextResponse.json({ error: 'One or more selected services are unavailable.' }, { status: 400 });
-      if (product.product_type === 'managed_service') {
-        return NextResponse.json({ error: 'This plan needs a different checkout process. Please contact HostSuite for help.' }, { status: 400 });
+      if (product.product_type === 'managed_service' && (product.billing_mode !== 'one_time' || !['email_setup','wordpress_install','wordpress_config'].includes(String(product.metadata?.setupKind)))) {
+        return NextResponse.json({ error: 'This plan needs its dedicated checkout process.' }, { status: 400 });
       }
-      if (!['domain', 'hosting', 'email', 'website'].includes(product.product_type)) {
+      if (!['domain', 'hosting', 'email', 'website', 'managed_service'].includes(product.product_type)) {
         return NextResponse.json({ error: 'This service is not available for online purchase yet.' }, { status: 409 });
       }
       if (product.billing_mode !== 'one_time') {
@@ -71,9 +71,22 @@ export async function POST(request: Request) {
       }
 
       const quantity = parsed.data.quantities?.[productId] ?? 1;
-      const configuration = validateCheckoutItemConfiguration(product.product_type, quantity, parsed.data.metadata?.[productId] ?? {});
+      const rawConfiguration = parsed.data.metadata?.[productId] ?? {};
+      const validationConfiguration = product.product_type === 'managed_service'
+        ? { ...rawConfiguration, setupKind: product.metadata?.setupKind }
+        : rawConfiguration;
+      const configuration = validateCheckoutItemConfiguration(product.product_type, quantity, validationConfiguration);
       if (!configuration.ok) return NextResponse.json({ error: 'Please check the details you entered and try again.' }, { status: 400 });
       normalizedMetadata[productId] = configuration.metadata;
+      if (product.product_type === 'managed_service') {
+        const setupKind = String(product.metadata?.setupKind ?? '');
+        if (configuration.metadata.setupKind && configuration.metadata.setupKind !== setupKind) return NextResponse.json({ error: 'The selected setup option is not valid.' }, { status: 400 });
+        const accountLimit = Number(product.metadata?.accountLimit ?? 0);
+        const addresses = Array.isArray(configuration.metadata.emailAddresses) ? configuration.metadata.emailAddresses : [];
+        if (setupKind === 'email_setup' && (!accountLimit || addresses.length < 1 || addresses.length > accountLimit)) {
+          return NextResponse.json({ error: 'Choose an email setup option that matches the number of addresses.' }, { status: 400 });
+        }
+      }
 
       if (['domain', 'hosting', 'email', 'website'].includes(product.product_type)) {
         const providerName = getProductProviderName(product.product_type, product.metadata);
@@ -133,6 +146,18 @@ export async function POST(request: Request) {
               },
             };
           }
+        }
+      }
+    }
+
+    const registeredDomain = parsed.data.productIds.map((id) => normalizedMetadata[id]).find((metadata) => metadata?.serviceType === 'domain');
+    if (registeredDomain) {
+      const domain = String(registeredDomain.requestedDomain ?? registeredDomain.domain ?? '').toLowerCase();
+      for (const productId of parsed.data.productIds) {
+        const product = productsById.get(productId);
+        const metadata = normalizedMetadata[productId];
+        if (product?.product_type === 'hosting' || product?.product_type === 'managed_service') {
+          if (String(metadata?.domain ?? '').toLowerCase() !== domain) return NextResponse.json({ error: 'All selected services must use the domain in this order.' }, { status: 400 });
         }
       }
     }
