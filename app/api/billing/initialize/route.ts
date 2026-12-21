@@ -6,6 +6,7 @@ import { getPaymentProvider } from '@/lib/payments/providers';
 import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
+import { customerMessages } from '@/lib/customer-messages';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
     }
 
     const provider = getPaymentProvider();
-    if (!provider.isConfigured()) return NextResponse.json({ error: 'Payment is temporarily unavailable. HostSuite is restoring the payment connection.' }, { status: 503 });
+    if (!provider.isConfigured()) return NextResponse.json({ error: customerMessages.paymentUnavailable }, { status: 503 });
     const admin = createAdminSupabaseClient();
     const { data: selectedProducts, error: selectedProductsError } = await admin.from('billing_products')
       .select('id,product_type,billing_mode,metadata')
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
       if (['domain', 'hosting', 'email', 'website'].includes(product.product_type)) {
         const providerName = getProductProviderName(product.product_type, product.metadata);
         const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
-        if (providerBlock) return NextResponse.json({ error: 'This service is temporarily unavailable for online checkout. Please try again later.' }, { status: 409 });
+        if (providerBlock) return NextResponse.json({ error: customerMessages.checkoutUnavailable }, { status: 409 });
         if (product.product_type === 'hosting' && !(await verifyHostingProductPlan(providerName, product.metadata))) {
           return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please choose another plan or try again later.' }, { status: 409 });
         }
@@ -76,7 +77,7 @@ export async function POST(request: Request) {
           if (!availability.ok) return NextResponse.json({ error: 'We could not confirm this domain is available. Please return to domain search and try again.' }, { status: 409 });
           if (providerName === 'whogohost' || providerName === 'go54') {
             const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
-            if (!supplierQuote.ok) return NextResponse.json({ error: 'We could not confirm the current registration price. No payment has been started. Please try again shortly.' }, { status: 409 });
+            if (!supplierQuote.ok) return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
             const expectedPriceRaw = request.headers.get('x-domain-quoted-price');
             const expectedPriceFromMetadata = parsed.data.metadata?.[productId]?.expectedDomainPrice;
             const expectedPrice = expectedPriceRaw !== null
@@ -90,13 +91,13 @@ export async function POST(request: Request) {
               .eq('product_id', productId).eq('operation', 'register').eq('term_years',1).eq('active',true).maybeSingle();
             if (savedPriceError) throw savedPriceError;
             if (!registrationPrice || !isLiveVerifiedDomainRegistrationPrice(registrationPrice)) {
-              return NextResponse.json({ error: 'The registration price is not available right now. No payment has been started. Please try again shortly.' }, { status: 409 });
+              return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
             }
             const markupPct = Number(registrationPrice.markup_pct);
             const currentRetailPrice = calculateDomainRetailPrice(supplierQuote.data.amount, markupPct);
             if (Math.abs(currentRetailPrice - expectedPrice) >= 0.01) {
               return NextResponse.json({
-                error: 'The domain price has changed. Please return to domain search and review the new price before continuing.',
+                error: customerMessages.domainPriceChanged,
                 updatedPrice: currentRetailPrice,
               }, { status: 409 });
             }
@@ -167,10 +168,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
     } catch (providerError) {
       console.error('Payment provider initialization failed', providerError);
-      return NextResponse.json({ error: 'We could not open the payment page. Your order is saved. Please try again.' }, { status: 502 });
+      return NextResponse.json({ error: customerMessages.paymentPageFailed }, { status: 502 });
     }
   } catch (error) {
     console.error('Billing initialization failed', error);
-    return NextResponse.json({ error: 'We could not start your payment. Please try again shortly.' }, { status: 500 });
+    return NextResponse.json({ error: customerMessages.paymentStartFailed }, { status: 500 });
   }
 }
