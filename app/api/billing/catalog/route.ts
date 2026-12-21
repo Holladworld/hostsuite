@@ -82,10 +82,20 @@ export async function GET(request: Request) {
     const checks = products.map((product) => {
       const providerName = getProductProviderName(parsed.data, product.metadata);
       const providerBlock = getCheckoutProviderBlock(parsed.data, providerName);
+      const metadata = product.metadata && typeof product.metadata === 'object'
+        ? product.metadata as Record<string, unknown> : {};
+      const plans = metadata.providerPlans && typeof metadata.providerPlans === 'object'
+        ? metadata.providerPlans as Record<string, unknown> : {};
+      const hasManualHostingMapping = parsed.data === 'hosting'
+        && typeof plans.truehost === 'string' && plans.truehost.trim().length > 0;
       const domainPriceBlock = parsed.data === 'domain' && !verifiedDomainProductIds.has(product.id)
         ? customerMessages.domainNotForSale
         : null;
-      const message = providerBlock ? customerMessages.checkoutUnavailable : domainPriceBlock;
+      // A mapped hosting plan can still be sold for manual fulfilment if the
+      // reseller integration is offline. The admin fulfils the paid order.
+      const message = parsed.data === 'hosting' && hasManualHostingMapping
+        ? null
+        : providerBlock ? customerMessages.checkoutUnavailable : domainPriceBlock;
       return { available: !message, message };
     });
 
