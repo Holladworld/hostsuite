@@ -78,7 +78,10 @@ export async function POST(request: Request) {
             const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
             if (!supplierQuote.ok) return NextResponse.json({ error: 'The registrar could not confirm registration pricing for this extension. No payment has been started.' }, { status: 409 });
             const expectedPriceRaw = request.headers.get('x-domain-quoted-price');
-            const expectedPrice = expectedPriceRaw ? Number(expectedPriceRaw) : NaN;
+            const expectedPriceFromMetadata = parsed.data.metadata?.[productId]?.expectedDomainPrice;
+            const expectedPrice = expectedPriceRaw !== null
+              ? Number(expectedPriceRaw)
+              : Number(expectedPriceFromMetadata);
             if (!Number.isFinite(expectedPrice) || expectedPrice <= 0) {
               return NextResponse.json({ error: 'Refresh the live domain quote and review the current price before payment.' }, { status: 409 });
             }
