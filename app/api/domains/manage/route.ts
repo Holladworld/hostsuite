@@ -46,10 +46,11 @@ export async function GET(request: Request) {
       : action === 'epp'
         ? await provider.getDomainEppCode(domain)
         : await provider.getDomainLock(domain);
-    return NextResponse.json({ domain, action, provider: provider.name, ...(result.ok ? result.data : { error: result.message, code: result.code }) }, { status: providerStatus(result) });
+    if (!result.ok) return NextResponse.json({ error: result.code === 'NOT_SUPPORTED' ? 'This domain setting is not available yet.' : 'We could not load your domain settings. Please try again.' }, { status: providerStatus(result) });
+    return NextResponse.json({ domain, action, ...result.data }, { status: 200 });
   } catch (error) {
     console.error('Domain management GET failed:', error);
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Unable to load domain management data.' }, { status: 500 });
+    return NextResponse.json({ error: 'We could not load your domain settings. Please try again.' }, { status: 500 });
   }
 }
 
@@ -69,9 +70,10 @@ export async function POST(request: Request) {
     const result = body.action === 'nameservers'
       ? await provider.updateDomainNameservers(domain, Array.isArray(body.nameservers) ? body.nameservers.map((value) => value.trim()).filter(Boolean) : [])
       : await provider.updateDomainLock(domain, body.locked === true);
-    return NextResponse.json({ domain, action: body.action, provider: provider.name, ...(result.ok ? result.data : { error: result.message, code: result.code }) }, { status: providerStatus(result) });
+    if (!result.ok) return NextResponse.json({ error: result.code === 'NOT_SUPPORTED' ? 'This domain setting is not available yet.' : 'We could not update your domain settings. Please try again.' }, { status: providerStatus(result) });
+    return NextResponse.json({ domain, action: body.action, ...result.data }, { status: 200 });
   } catch (error) {
     console.error('Domain management POST failed:', error);
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Unable to update domain.' }, { status: 500 });
+    return NextResponse.json({ error: 'We could not update your domain settings. Please try again.' }, { status: 500 });
   }
 }
