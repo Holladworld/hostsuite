@@ -30,6 +30,7 @@ DECLARE
   domain_retail_price numeric(14,2);
   domain_verified_at timestamptz;
   item_unit_price numeric(14,2);
+  existing_domain_price public.billing_domain_operation_prices%ROWTYPE;
 BEGIN
   IF p_user_id IS NULL OR p_provider IS NULL OR p_provider NOT IN ('paystack','flutterwave')
     OR NULLIF(trim(p_idempotency_key),'') IS NULL
@@ -178,10 +179,31 @@ BEGIN
       )) >= 0.01 THEN
         RAISE EXCEPTION 'INVALID_DOMAIN_RETAIL_PRICE';
       END IF;
-      PERFORM public.admin_upsert_domain_operation_price(
-        product.id, 'register', 1, domain_supplier_cost, domain_markup_pct,
-        domain_retail_price, 'live_verified', domain_verified_at
-      );
+      -- Lock the product row first so concurrent quotes for the same TLD
+      -- serialize. Only create a new price-history version when the actual
+      -- supplier cost or retail calculation changed.
+      PERFORM 1 FROM public.billing_products WHERE id = product.id FOR UPDATE;
+      SELECT * INTO existing_domain_price
+      FROM public.billing_domain_operation_prices
+      WHERE product_id = product.id AND operation = 'register' AND term_years = 1 AND active = true
+      FOR UPDATE;
+      IF FOUND
+        AND existing_domain_price.quote_status = 'live_verified'
+        AND existing_domain_price.supplier_cost = domain_supplier_cost
+        AND existing_domain_price.markup_pct = domain_markup_pct
+        AND existing_domain_price.retail_price = domain_retail_price THEN
+        UPDATE public.billing_domain_operation_prices
+        SET verified_at = domain_verified_at, updated_at = now()
+        WHERE id = existing_domain_price.id;
+        UPDATE public.billing_products
+        SET price = domain_retail_price, updated_at = now()
+        WHERE id = product.id;
+      ELSE
+        PERFORM public.admin_upsert_domain_operation_price(
+          product.id, 'register', 1, domain_supplier_cost, domain_markup_pct,
+          domain_retail_price, 'live_verified', domain_verified_at
+        );
+      END IF;
       order_total := order_total + domain_retail_price * qty;
     ELSE
       order_total := order_total + product.price * qty;
