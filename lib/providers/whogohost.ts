@@ -147,7 +147,14 @@ export const whogohostProvider: HostingProvider = {
     const params = new URLSearchParams();
     params.set('domain', input.domain);
     params.set('regperiod', String(input.regperiod));
-    input.nameservers.forEach((ns, index) => params.set(`nameservers[ns${index + 1}]`, ns));
+    // The reseller API accepts nameserver fields when they are supplied.
+    // Do not force global defaults into domain-only orders.
+    if (input.nameservers.length > 0) {
+      if (input.nameservers.length < 2 || input.nameservers.length > 5) {
+        return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost accepts between two and five nameservers when custom nameservers are supplied.' };
+      }
+      input.nameservers.forEach((ns, index) => params.set(`nameservers[ns${index + 1}]`, ns));
+    }
     for (const [role, contact] of Object.entries(input.contacts)) for (const [key, value] of Object.entries(contact)) params.set(`contacts[${role}][${key}]`, value);
     const result = await request<unknown>(`${baseUrl()}/order/domains/register`, { method: 'POST', body: params.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } }, { mutation: true });
     if (!result.ok) return result;
