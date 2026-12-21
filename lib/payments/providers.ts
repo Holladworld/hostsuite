@@ -80,12 +80,15 @@ class FlutterwaveProvider implements PaymentProvider {
       cache: 'no-store',
     });
     const rawResponse = await response.text();
-    let result: any;
-    try { result = JSON.parse(rawResponse); } catch { result = { message: rawResponse || 'Empty or invalid JSON response' }; }
-    if (!response.ok || result.status !== 'success' || !result.data?.link) {
+    const result = parseProviderResponse(rawResponse);
+    const data = result.data && typeof result.data === 'object'
+      ? result.data as Record<string, unknown>
+      : {};
+    const authorizationUrl = typeof data.link === 'string' ? data.link : '';
+    if (!response.ok || result.status !== 'success' || !authorizationUrl) {
       throw providerResponseError('Flutterwave', response.status, result);
     }
-    return { authorizationUrl: result.data.link };
+    return { authorizationUrl };
   }
 }
 
