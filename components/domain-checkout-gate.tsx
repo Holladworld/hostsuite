@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { customerMessages } from '@/lib/customer-messages';
 import { ServicePurchaseFlow } from '@/components/service-purchase-flow';
 
 type Product = {
@@ -34,7 +35,7 @@ export function DomainCheckoutGate({ domain, managementMode = 'self' }: { domain
     setStarted(true);
     setLoading(true);
     setResult(null);
-    let latest: QuoteResponse = { domain, message: 'We could not confirm the domain right now. Please try again.' };
+    let latest: QuoteResponse = { domain, message: customerMessages.domainCheckFailed };
 
     // The search page already showed this domain as available. This final
     // confirmation protects the customer against a change before checkout.
@@ -51,7 +52,7 @@ export function DomainCheckoutGate({ domain, managementMode = 'self' }: { domain
         }
         if (response.ok && data.available === false) break;
       } catch {
-        latest = { domain, message: 'We could not complete the confirmation just yet.' };
+        latest = { domain, message: customerMessages.domainCheckFailed };
       }
       if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
     }
@@ -78,10 +79,10 @@ export function DomainCheckoutGate({ domain, managementMode = 'self' }: { domain
       </div> : <>
         <div className="mt-5 rounded-xl bg-muted/60 p-4 text-sm leading-6" role="status">
           {result?.available === false
-            ? 'This domain is no longer available. Please return to the search results and choose another domain.'
+            ? customerMessages.domainUnavailable
             : result?.available === true
-              ? 'We confirmed that the domain is available, but its registration price could not be confirmed right now.'
-              : 'We could not confirm the domain just now. The registry may be temporarily unavailable.'}
+              ? customerMessages.domainPriceUnavailable
+              : customerMessages.domainCheckFailed}
         </div>
         {result?.available !== false && <Button className="mt-6" onClick={() => void proceedWithRegistration()}>Try again</Button>}
         <p className="mt-3 text-xs text-muted-foreground">No payment has been taken. Your domain is not reserved until registration is completed.</p>
