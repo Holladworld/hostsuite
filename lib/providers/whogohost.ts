@@ -551,6 +551,32 @@ export async function getWhoGoHostTldPricingCatalogue(options: { offset?: number
 }
 
 /**
+ * Find one extension in the complete supplier inventory. Checkout must not
+ * assume a TLD appears in the first 100 rows; continue through every bounded
+ * page until the extension is found or the inventory is exhausted.
+ */
+export async function getWhoGoHostTldPricingForExtension(tld: string): Promise<ProviderResult<WhoGoHostTldPriceRow>> {
+  const normalized = tld.trim().toLowerCase().replace(/^\.+/, '');
+  if (!/^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(normalized)) {
+    return { ok: false, code: 'PROVIDER_ERROR', message: 'A valid domain extension is required.' };
+  }
+  let offset = 0;
+  while (true) {
+    const page = await getWhoGoHostTldPricingCatalogue({ offset, limit: 100 });
+    if (!page.ok) return page;
+    const match = page.data.rows.find((row) => row.tld === `.${normalized}`);
+    if (match) return { ok: true, data: match };
+    if (page.data.complete || page.data.nextOffset <= offset) break;
+    offset = page.data.nextOffset;
+  }
+  return {
+    ok: false,
+    code: 'PROVIDER_ERROR',
+    message: `WhoGoHost did not return a one-year pricing row for .${normalized}.`,
+  };
+}
+
+/**
  * Read-only probe for the reseller's bulk TLD pricing endpoint.
  * Returns a bounded, credential-free shape sample for an authenticated admin
  * so the actual account response can be mapped before any prices are persisted.

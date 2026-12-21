@@ -4,7 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getPaymentProvider } from '@/lib/payments/providers';
 import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
-import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
+import { getWhoGoHostTldPricingForExtension } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { customerMessages } from '@/lib/customer-messages';
 
@@ -122,9 +122,19 @@ export async function POST(request: Request) {
           const availability = await verifyDomainAvailability(requestedDomain);
           if (!availability.ok) return NextResponse.json({ error: 'We could not confirm this domain is available. Please return to domain search and try again.' }, { status: 409 });
           if (providerName === 'whogohost' || providerName === 'go54') {
-            const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
+            // Use the reseller's supported bulk TLD price list for the final
+            // payment-time recheck. The per-domain pricing endpoint is not
+            // enabled for this reseller account and must not block checkout.
+            const requestedTld = String(product.metadata?.tld ?? '').trim().toLowerCase();
+            const supplierQuote = await getWhoGoHostTldPricingForExtension(requestedTld);
             if (!supplierQuote.ok) {
               console.error('Domain registration price recheck failed:', { domain: requestedDomain, result: supplierQuote });
+              return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
+            }
+            const supplierTld = supplierQuote.data;
+            const supplierRegistrationCost = supplierTld?.prices.register;
+            if (typeof supplierRegistrationCost !== 'number' || !Number.isFinite(supplierRegistrationCost) || supplierRegistrationCost <= 0) {
+              console.error('Domain registration price missing from supplier catalogue:', { domain: requestedDomain, tld: requestedTld });
               return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
             }
             const expectedPriceRaw = request.headers.get('x-domain-quoted-price');
@@ -143,7 +153,7 @@ export async function POST(request: Request) {
               return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
             }
             const markupPct = Number(registrationPrice.markup_pct);
-            const currentRetailPrice = calculateDomainRetailPrice(supplierQuote.data.amount, markupPct);
+            const currentRetailPrice = calculateDomainRetailPrice(supplierRegistrationCost, markupPct);
             if (Math.abs(currentRetailPrice - expectedPrice) >= 0.01) {
               return NextResponse.json({
                 error: customerMessages.domainPriceChanged,
@@ -155,7 +165,7 @@ export async function POST(request: Request) {
               domainPriceSnapshot: {
                 operation: 'register',
                 termYears: 1,
-                supplierCost: supplierQuote.data.amount,
+                supplierCost: supplierRegistrationCost,
                 markupPct,
                 retailPrice: currentRetailPrice,
                 quoteStatus: 'live_verified',
