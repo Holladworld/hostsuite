@@ -199,6 +199,22 @@ export async function POST(request: Request) {
 
     const orderId = Array.isArray(created) ? created[0]?.order_id : (created as { order_id?: string } | null)?.order_id;
     if (!orderId) throw new Error('CHECKOUT_ORDER_NOT_CREATED');
+
+    // Vobels-managed hosting is always fulfilled manually from a privately
+    // selected supplier. Pin that choice on the paid order item before payment
+    // so the webhook never attempts to create a reseller account as well.
+    const managedHostingProductIds = (selectedProducts ?? [])
+      .filter((product) => product.product_type === 'hosting'
+        && normalizedMetadata[product.id]?.managementMode === 'hostsuite')
+      .map((product) => product.id);
+    if (managedHostingProductIds.length) {
+      const { error: routingError } = await admin.from('billing_order_items')
+        .update({ provider: 'manual' })
+        .eq('order_id', orderId)
+        .in('product_id', managedHostingProductIds);
+      if (routingError) throw routingError;
+    }
+
     const [{ data: order, error: orderError }, { data: invoice, error: invoiceError }] = await Promise.all([
       admin.from('billing_orders').select('id,total,currency,provider_reference,status,payment_authorization_url').eq('id', orderId).eq('user_id', user.id).single(),
       admin.from('billing_invoices').select('invoice_number').eq('order_id', orderId).single(),
