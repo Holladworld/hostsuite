@@ -196,7 +196,7 @@ export const PRICING = [
     ],
     popular: false,
   },
-;
+] as const;
 
 export const SERVICES = [
   {
