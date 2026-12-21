@@ -1,9 +1,11 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hostsuite",
-  "main": ".open-next/worker.js",
+  "main": "custom-worker.js",
   "compatibility_date": "2026-11-06",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "keep_vars": true,
   "previews": {},
   "assets": {
@@ -12,5 +14,10 @@
   },
   "observability": {
     "enabled": true
+  },
+  "triggers": {
+    "crons": [
+      "0 3 * * *"
+    ]
   }
 }
