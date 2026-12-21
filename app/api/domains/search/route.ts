@@ -105,18 +105,17 @@ export async function GET(request: Request) {
       // RDAP availability is independent from registrar catalogue coverage.
 
       const savedOperations = product ? operationPricesByProduct.get(product.id) : null;
-      const allOperationsVerified = ['register','renew','transfer'].every((operation) => {
-        const row = savedOperations?.get(operation);
-        return Boolean(row && row.quote_status === 'live_verified' && row.verified_at && Number(row.supplier_cost) > 0);
-      });
+      const registrationPrice = savedOperations?.get('register');
+      const registrationVerified = Boolean(registrationPrice && registrationPrice.quote_status === 'live_verified'
+        && registrationPrice.verified_at && Number(registrationPrice.supplier_cost) > 0 && Number(registrationPrice.retail_price) > 0);
       // Search uses only the already-verified catalogue snapshot. The checkout
       // endpoint performs a fresh supplier quote check before any payment step.
-      const priceVerified = Boolean(product && allOperationsVerified);
-      const displayedPrice = priceVerified ? Number(product!.price) : null;
+      const priceVerified = Boolean(product && registrationVerified);
+      const displayedPrice = priceVerified ? Number(registrationPrice!.retail_price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
         ? !product
           ? 'This extension is not configured for HostSuite checkout.'
-          : 'Registration, renewal and transfer prices are not all verified in our catalogue.'
+          : 'The registration price is not yet verified in our catalogue.'
         : lookup.status === 'indeterminate' ? lookup.message : null;
       return {
         domain,
@@ -132,8 +131,8 @@ export async function GET(request: Request) {
         priceMessage: verificationMessage,
         checkoutMessage: !product
           ? 'This extension is not configured for HostSuite checkout.'
-          : !allOperationsVerified
-            ? 'All three operation prices must be verified before checkout is enabled.'
+          : !registrationVerified
+            ? 'The registration price must be verified before checkout is enabled.'
             : null,
         pricingSource: product ? 'verified_catalogue' : 'unconfigured',
         message: null,
