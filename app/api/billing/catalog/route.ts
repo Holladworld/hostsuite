@@ -69,9 +69,9 @@ export async function GET(request: Request) {
       const providerName = getProductProviderName(parsed.data, product.metadata);
       const providerBlock = getCheckoutProviderBlock(parsed.data, providerName);
       const domainPriceBlock = parsed.data === 'domain' && !verifiedDomainProductIds.has(product.id)
-        ? 'This extension is not ready for online purchase. Registration, renewal and transfer prices must all be verified with the supplier first.'
+        ? 'This domain extension is not ready for online purchase yet.'
         : null;
-      const message = providerBlock ?? domainPriceBlock;
+      const message = providerBlock ? 'This service is temporarily unavailable for online checkout.' : domainPriceBlock;
       return { available: !message, message };
     });
 
