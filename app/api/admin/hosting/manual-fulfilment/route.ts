@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 const fulfilSchema = z.object({
   serviceId: z.string().uuid(),
   stage: z.enum(['awaiting_purchase', 'purchased', 'configuring', 'connected', 'completed', 'failed']),
-  supplierName: z.string().trim().min(2).max(120).optional(),
+  supplierName: z.string().trim().min(2).max(120).optional().or(z.literal('')),
   supplierAccountReference: z.string().trim().max(160).optional(),
   purchaseCost: z.number().finite().nonnegative().optional(),
   purchaseCurrency: z.string().trim().regex(/^[A-Z]{3}$/).default('NGN'),
