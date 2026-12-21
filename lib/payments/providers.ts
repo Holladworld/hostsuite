@@ -118,6 +118,10 @@ export async function createRecurringPaymentPlan(input: {
   return String(result.data.id);
 }
 
+export function getAvailablePaymentProviders(): PaymentProviderName[] {
+  return (Object.values(providers) as PaymentProvider[]).filter((provider) => provider.isConfigured()).map((provider) => provider.name);
+}
+
 export function getPaymentProviderStatus() {
   const provider = getPaymentProvider();
   return { provider: provider.name, configured: provider.isConfigured() };
