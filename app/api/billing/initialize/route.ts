@@ -57,6 +57,7 @@ export async function POST(request: Request) {
 
     const productsById = new Map((selectedProducts ?? []).map((product) => [product.id, product]));
     const normalizedMetadata: Record<string, Record<string, unknown>> = {};
+    const manualHostingProductIds = new Set<string>();
     for (const productId of parsed.data.productIds) {
       const product = productsById.get(productId);
       if (!product) return NextResponse.json({ error: 'One or more selected services are unavailable.' }, { status: 400 });
@@ -104,6 +105,9 @@ export async function POST(request: Request) {
           if (!managedByVobels && !providerReady && !hasManualPackageMapping) {
             return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please contact HostSuite for assistance.' }, { status: 409 });
           }
+          // Snapshot manual routing for both Vobels-managed orders and
+          // self-service orders whose reseller package cannot be verified.
+          if (managedByVobels || !providerReady) manualHostingProductIds.add(productId);
         } else {
           const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
           if (providerBlock) return NextResponse.json({ error: customerMessages.checkoutUnavailable }, { status: 409 });
@@ -201,18 +205,14 @@ export async function POST(request: Request) {
     const orderId = Array.isArray(created) ? created[0]?.order_id : (created as { order_id?: string } | null)?.order_id;
     if (!orderId) throw new Error('CHECKOUT_ORDER_NOT_CREATED');
 
-    // Vobels-managed hosting is always fulfilled manually from a privately
-    // selected supplier. Pin that choice on the paid order item before payment
-    // so the webhook never attempts to create a reseller account as well.
-    const managedHostingProductIds = (selectedProducts ?? [])
-      .filter((product) => product.product_type === 'hosting'
-        && normalizedMetadata[product.id]?.managementMode === 'hostsuite')
-      .map((product) => product.id);
-    if (managedHostingProductIds.length) {
+    // Pin manual fulfilment on the order item before payment so the webhook
+    // never attempts reseller provisioning when it was not verified at checkout.
+    const manualHostingIds = [...manualHostingProductIds];
+    if (manualHostingIds.length) {
       const { error: routingError } = await admin.from('billing_order_items')
         .update({ provider: 'manual' })
         .eq('order_id', orderId)
-        .in('product_id', managedHostingProductIds);
+        .in('product_id', manualHostingIds);
       if (routingError) throw routingError;
     }
 
