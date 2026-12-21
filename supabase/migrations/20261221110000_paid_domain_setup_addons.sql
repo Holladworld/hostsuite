@@ -70,7 +70,7 @@ BEGIN
 
   IF setup_details IS NULL AND NOT EXISTS (
     SELECT 1 FROM public.billing_order_items item
-    WHERE item.order_id = p_order_id AND item.metadata->>'helpRequested' = 'true'
+    WHERE item.order_id = p_order_id AND item.metadata->>'managementMode' = 'help'
   ) THEN
     RETURN NULL;
   END IF;
@@ -84,7 +84,7 @@ BEGIN
        || E'\n\nOrder: ' || order_row.id::text
        || E'\nAssistance requested: ' ||
           CASE WHEN EXISTS (SELECT 1 FROM public.billing_order_items item
-            WHERE item.order_id=p_order_id AND item.metadata->>'helpRequested'='true')
+            WHERE item.order_id=p_order_id AND item.metadata->>'managementMode'='help')
           THEN 'Yes' ELSE 'No' END,
      'normal', 'open', 'paid_setup', 'not_quoted', p_order_id)
   ON CONFLICT (billing_order_id) WHERE ticket_type = 'paid_setup' AND billing_order_id IS NOT NULL
