@@ -206,18 +206,24 @@ export async function POST(request: Request) {
   });
   await Promise.all(activationUpdates);
 
-  const failed = errors.length;
+  const supplierLookupErrors = supplier.data.rows.flatMap((row) =>
+    (['register', 'renew', 'transfer'] as Operation[])
+      .filter((operation) => Boolean(row.errors[operation]))
+      .map((operation) => `${row.tld} ${operation}: ${row.errors[operation]}`),
+  );
+  const failed = errors.length + supplierLookupErrors.length;
   return NextResponse.json({
     success: failed === 0,
     supplier: 'whogohost',
     discovered: supplier.data.rows.length,
     rawSupplierRows: supplier.data.rawCount,
-    operationChecks: jobs.length,
+    operationChecks: jobs.length + supplierLookupErrors.length,
     changed,
     refreshed,
     unavailable,
     failed,
-    errors: errors.slice(0, 20),
+    failedOperationLookups: supplierLookupErrors.length,
+    errors: [...supplierLookupErrors, ...errors].slice(0, 30),
     syncedAt: new Date().toISOString(),
     message: failed
       ? 'The catalogue was partially synchronised. Failed entries were not marked verified.'
