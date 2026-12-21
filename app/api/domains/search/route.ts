@@ -130,9 +130,9 @@ export async function GET(request: Request) {
       const displayedPrice = priceVerified ? Number(registrationPrice!.retail_price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
         ? !product
-          ? 'This domain extension is not available for online registration yet.'
-          : 'The registration price is not available right now. Please try again shortly.'
-        : lookup.status === 'indeterminate' ? 'We could not confirm availability right now. Please try again shortly.' : null;
+          ? customerMessages.domainNotForSale
+          : customerMessages.domainPriceUnavailable
+        : lookup.status === 'indeterminate' ? customerMessages.domainCheckFailed : null;
       return {
         domain,
         tld,
