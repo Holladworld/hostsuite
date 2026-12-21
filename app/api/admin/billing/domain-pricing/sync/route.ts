@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   let cronSecret = process.env.DOMAIN_CATALOGUE_CRON_SECRET;
   try {
     const runtime = getCloudflareContext().env as unknown as Record<string, string | undefined>;
-    cronSecret = runtime.DOMAIN_CATALOGUE_CRON_SECRET || cronSecret;
+    cronSecret = runtime.DOMAIN_CATALOGUE_CRON_SECRET || runtime.SUPABASE_SECRET_KEY || runtime.SUPABASE_SERVICE_ROLE_KEY || cronSecret;
   } catch { /* Local Node execution uses process.env. */ }
   const suppliedSecret = request.headers.get('x-domain-catalogue-secret');
   const cronAuthorized = Boolean(cronSecret && suppliedSecret && suppliedSecret === cronSecret);
