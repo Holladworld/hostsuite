@@ -207,7 +207,7 @@ export async function POST(request: Request) {
 
     // Pin manual fulfilment on the order item before payment so the webhook
     // never attempts reseller provisioning when it was not verified at checkout.
-    const manualHostingIds = [...manualHostingProductIds];
+    const manualHostingIds = Array.from(manualHostingProductIds);
     if (manualHostingIds.length) {
       const { error: routingError } = await admin.from('billing_order_items')
         .update({ provider: 'manual' })
