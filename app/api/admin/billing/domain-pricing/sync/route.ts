@@ -146,6 +146,7 @@ export async function POST(request: Request) {
   let changed = 0;
   let refreshed = 0;
   let unavailable = 0;
+  const verifiedRegistrationProducts = new Set<string>();
   const errors = await runWithConcurrency(jobs, 8, async (job) => {
     const product = productByTld.get(job.row.tld)!;
     const key = `${job.productId}:${job.operation}:${job.years}`;
@@ -167,6 +168,7 @@ export async function POST(request: Request) {
         .eq('id', existing.id);
       if (error) throw error;
       refreshed++;
+      if (job.operation === 'register' && job.years === 1 && isAvailable) verifiedRegistrationProducts.add(job.productId);
       return;
     }
 
@@ -182,6 +184,7 @@ export async function POST(request: Request) {
     });
     if (error) throw new Error(`${job.row.tld} ${job.operation} (${job.years}y): ${error.message}`);
     changed++;
+    if (job.operation === 'register' && job.years === 1 && isAvailable) verifiedRegistrationProducts.add(job.productId);
     if (!isAvailable) unavailable++;
   });
 
@@ -189,7 +192,9 @@ export async function POST(request: Request) {
   const activationUpdates = supplier.data.rows.map(async (row) => {
     const product = productByTld.get(row.tld);
     if (!product) return;
-    const registrationAvailable = row.years.includes(1) && (row.prices.register ?? 0) > 0;
+    const registrationAvailable = row.years.includes(1)
+      && (row.prices.register ?? 0) > 0
+      && verifiedRegistrationProducts.has(product.id);
     const { error } = await admin.from('billing_products').update({
       active: registrationAvailable,
     }).eq('id', product.id);
