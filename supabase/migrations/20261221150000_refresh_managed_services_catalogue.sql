@@ -216,3 +216,41 @@ CREATE TRIGGER individual_service_expiry
 
 REVOKE ALL ON FUNCTION public.set_individual_service_expiry() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.set_individual_service_expiry() TO service_role;
+
+-- Store subscription descriptions and inclusions with the managed-plan products so
+-- the published definition follows the admin-controlled billing catalogue.
+UPDATE public.billing_products
+SET metadata = metadata || jsonb_build_object(
+  'tagline', CASE metadata->>'plan_key'
+    WHEN 'starter_ops' THEN 'Reliable day-to-day care for one business website'
+    WHEN 'managed_growth' THEN 'More active oversight for an established business website'
+  END,
+  'features', CASE metadata->>'plan_key'
+    WHEN 'starter_ops' THEN jsonb_build_array(
+      '1 managed website',
+      'Up to 5 corporate email accounts, including setup',
+      'Weekly website backup service',
+      'Migration from compatible hosting environments',
+      'SSL certificate management where supported',
+      'Basic website health checks',
+      'Email and ticket support',
+      'Operational website care within the agreed scope'
+    )
+    WHEN 'managed_growth' THEN jsonb_build_array(
+      '1 managed website',
+      'Up to 15 corporate email accounts where hosting supports them',
+      'Daily website backup service',
+      'Migration support with eligible credit offset',
+      'SSL certificate management where supported',
+      'Website availability monitoring',
+      'Monthly security and website health reviews',
+      'Performance optimization within the agreed scope',
+      'Initial Website & Business Audit',
+      'Google Analytics 4 and Search Console setup',
+      'Priority WhatsApp support'
+    )
+  END
+), updated_at=now()
+WHERE product_type='managed_service'
+  AND billing_mode='subscription'
+  AND metadata->>'plan_key' IN ('starter_ops','managed_growth');
