@@ -57,7 +57,7 @@ export function PortalDashboardV3() {
 
   const allServices = [
     ...instances.map((item) => ({ id: item.id, type: item.service_type, name: item.service_name, status: item.status, fulfilmentStage: item.fulfilment_stage, href: `/portal/services/${item.id}`, origin: 'HostSuite', renewalDate: item.expires_at ?? item.renewal_due_at })),
-    ...assets.map((item) => ({ id: item.id, type: item.service_type, name: item.name, status: item.status, href: `/portal/managed-assets/${item.id}`, origin: item.provider_name || 'Existing service', renewalDate: typeof item.details?.expiresAt === 'string' ? item.details.expiresAt : typeof item.details?.renewalDueAt === 'string' ? item.details.renewalDueAt : null })),
+    ...assets.map((item) => ({ id: item.id, type: item.service_type, name: item.name, status: item.status, href: `/portal/managed-assets/${item.id}`, origin: item.management_mode === 'hostsuite' ? 'HostSuite' : 'Existing service', renewalDate: typeof item.details?.expiresAt === 'string' ? item.details.expiresAt : typeof item.details?.renewalDueAt === 'string' ? item.details.renewalDueAt : null })),
   ];
   const activeCount = dataError ? null : instances.filter((item) => item.status === 'active').length;
   const attentionCount = dataError ? null : instances.filter((item) => ['paid', 'provisioning', 'provisioning_failed'].includes(item.status)).length + assets.filter((item) => ['attention_needed', 'disconnected'].includes(item.status)).length;
