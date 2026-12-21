@@ -277,7 +277,13 @@ BEGIN
         fulfilment_updated_at = now()
     WHERE order_id = NEW.billing_order_id
       AND service_type IN ('other','managed_service')
-      AND status = 'processing';
+      AND status = 'processing'
+      AND EXISTS (
+        SELECT 1 FROM public.billing_products product
+        WHERE product.id = service_instances.product_id
+          AND product.metadata->>'catalogue_group' = 'individual'
+          AND product.metadata->>'fulfilment' = 'manual'
+      );
   END IF;
   RETURN NEW;
 END;
