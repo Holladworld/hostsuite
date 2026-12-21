@@ -45,7 +45,7 @@ export async function GET() {
     const { data, error } = await admin.from('service_instances')
       .select('id,user_id,order_id,service_name,status,configuration,provider,created_at,paid_at,fulfilment_stage')
       .eq('service_type', 'hosting')
-      .in('status', ['paid', 'provisioning_failed'])
+      .or('status.in.(paid,provisioning_failed),and(status.eq.active,provider.eq.manual,fulfilment_stage.neq.completed)')
       .order('paid_at', { ascending: true })
       .limit(100);
     if (error) throw error;
