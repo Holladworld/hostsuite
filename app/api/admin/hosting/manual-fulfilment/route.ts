@@ -36,6 +36,7 @@ function validControlPanelUrl(value: string) {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password
       && (['', '443', '2083'].includes(url.port))
+      && !/\/cpsess\d+(?:\/|$)/i.test(url.pathname)
       && url.hostname.length <= 253;
   } catch { return false; }
 }
