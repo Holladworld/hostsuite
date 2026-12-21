@@ -458,13 +458,13 @@ export async function getWhoGoHostTldPricingCatalogue(_options: { offset?: numbe
 
   const parseAmount = (value: unknown): number | null => {
     if (typeof value !== 'number' && typeof value !== 'string') return null;
-    const parsed = Number(typeof value === 'string' ? value.replace(/[,\\s₦]/g, '') : value);
+    const parsed = Number(typeof value === 'string' ? value.replace(/[,\s₦]/g, '') : value);
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
   };
   const normalizeTld = (value: unknown): string | null => {
     if (typeof value !== 'string') return null;
-    const normalized = value.trim().toLowerCase().replace(/^\\.+/, '');
-    return /^(?:[a-z0-9-]+\\.)*[a-z]{2,63}$/.test(normalized) ? `.${normalized}` : null;
+    const normalized = value.trim().toLowerCase().replace(/^\.+/, '');
+    return /^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(normalized) ? `.${normalized}` : null;
   };
   const root = catalogue.data;
   const rowsValue = Array.isArray(root)
