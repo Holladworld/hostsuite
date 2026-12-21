@@ -556,8 +556,8 @@ export async function getWhoGoHostTldPricingCatalogue(options: { offset?: number
  * page until the extension is found or the inventory is exhausted.
  */
 export async function getWhoGoHostTldPricingForExtension(tld: string): Promise<ProviderResult<WhoGoHostTldPriceRow>> {
-  const normalized = tld.trim().toLowerCase().replace(/^\\.+/, '');
-  if (!/^(?:[a-z0-9-]+\\.)*[a-z]{2,63}$/.test(normalized)) {
+  const normalized = tld.trim().toLowerCase().replace(/^\.+/, '');
+  if (!/^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(normalized)) {
     return { ok: false, code: 'INVALID_INPUT', message: 'A valid domain extension is required.' };
   }
   let offset = 0;
