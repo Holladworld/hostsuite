@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
+import { getAvailablePaymentProviders } from '@/lib/payments/providers';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,7 @@ export async function GET() {
     if (error) throw error;
 
     return NextResponse.json({
+      paymentProviders: getAvailablePaymentProviders(),
       products: (data ?? []).map((product) => ({
         id: product.id,
         name: product.name,
