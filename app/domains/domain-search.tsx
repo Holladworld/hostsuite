@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Loader2, Search, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -28,23 +28,48 @@ export function DomainSearch() {
   const [results, setResults] = useState<SearchOption[]>([]);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const searchRequestId = useRef(0);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const requestId = ++searchRequestId.current;
+    const searchedDomain = domain;
     setChecking(true);
+    setLoadingMore(false);
     setResults([]);
     setError('');
     try {
-      const response = await fetch(`/api/domains/search?domain=${encodeURIComponent(domain)}`, { cache: 'no-store' });
-      const data = await response.json() as { results?: SearchOption[]; error?: string };
+      const response = await fetch(`/api/domains/search?domain=${encodeURIComponent(searchedDomain)}&offset=0&limit=4`, { cache: 'no-store' });
+      const data = await response.json() as { results?: SearchOption[]; error?: string; nextOffset?: number | null; totalResults?: number };
       if (!response.ok) throw new Error(customerMessages.domainSearchFailed);
+      if (requestId !== searchRequestId.current) return;
       setResults(data.results ?? []);
+      setChecking(false);
       if (!data.results?.length) setError('We could not find any available options right now. Try a full domain name or search again later.');
+
+      // Render the first four options immediately. Fetch the remaining options
+      // in the background so slow registries do not hold the initial response.
+      if (typeof data.nextOffset === 'number' && data.nextOffset < (data.totalResults ?? 0)) {
+        setLoadingMore(true);
+        try {
+          const moreResponse = await fetch(`/api/domains/search?domain=${encodeURIComponent(searchedDomain)}&offset=${data.nextOffset}&limit=4`, { cache: 'no-store' });
+          const moreData = await moreResponse.json() as { results?: SearchOption[] };
+          if (moreResponse.ok && requestId === searchRequestId.current) {
+            setResults((current) => [...current, ...(moreData.results ?? []).filter((item) => !current.some((existing) => existing.domain === item.domain))]);
+          }
+        } catch (err) {
+          console.warn('[HostSuite] Additional domain suggestions could not be loaded:', err);
+        } finally {
+          if (requestId === searchRequestId.current) setLoadingMore(false);
+        }
+      }
     } catch (err) {
+      if (requestId !== searchRequestId.current) return;
       console.error('[HostSuite] Domain search failed:', err);
       setError(customerMessages.domainSearchFailed);
     } finally {
-      setChecking(false);
+      if (requestId === searchRequestId.current) setChecking(false);
     }
   }
 
@@ -76,7 +101,7 @@ export function DomainSearch() {
                     {item.status === 'available' ? <><CheckCircle2 className="h-4 w-4 text-emerald-600" />Available</> :
                      item.status === 'registered' ? <><XCircle className="h-4 w-4 text-amber-700" />Taken</> :
                      item.status === 'pricing_unavailable' ? <>Not available for registration yet</> :
-                     item.status === 'indeterminate' ? <>Not available</> : null}
+                     item.status === 'indeterminate' ? <>Could not verify</> : null}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
@@ -89,7 +114,8 @@ export function DomainSearch() {
           </div>
         </div>
       )}
-      {results.length > 0 && !domain.includes('.') && <p className="mt-3 text-xs leading-5 text-white/70">Showing up to 8 popular extensions first. You can continue with any option marked available when its registration price is verified. Search a full domain name to check a specific extension.</p>}
+      {loadingMore && <p role="status" className="mt-3 text-xs text-white/70">Checking more domain options…</p>}
+      {results.length > 0 && !domain.includes('.') && <p className="mt-3 text-xs leading-5 text-white/70">Showing popular extensions first. You can continue with any option marked available when its registration price is verified.</p>}
       <p className="mt-3 text-xs leading-5 text-white/70">Availability can change until registration is completed. Searching does not reserve a domain.</p>
     </div>
   );

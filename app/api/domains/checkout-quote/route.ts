@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const availability = await lookupDomainAvailability(domain);
+    const availability = await lookupDomainAvailability(domain, fetch, { cache: false });
     if (availability.status !== 'available') {
       return NextResponse.json({
         domain,

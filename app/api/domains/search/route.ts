@@ -51,19 +51,32 @@ export { domainCandidates } from '@/lib/domains/domain-candidates';
 
 
 export async function GET(request: Request) {
-  const query = normalizeQuery(new URL(request.url).searchParams.get('domain') ?? '');
+  const params = new URL(request.url).searchParams;
+  const query = normalizeQuery(params.get('domain') ?? '');
+  const offset = Math.max(0, Math.min(8, Number.parseInt(params.get('offset') ?? '0', 10) || 0));
+  const requestedLimit = Number.parseInt(params.get('limit') ?? '4', 10) || 4;
+  const limit = Math.max(1, Math.min(8, requestedLimit));
   if (!query || query.length > 253) {
     return NextResponse.json({ error: 'Enter a valid name, such as yourbusiness, or a supported domain such as yourbusiness.com.' }, { status: 400 });
   }
 
   try {
     const admin = createAdminSupabaseClient();
-    const { data: products, error } = await admin.from('billing_products')
+    const productsQuery = admin.from('billing_products')
       .select('id,name,price,currency,metadata')
       .eq('product_type', 'domain')
       .eq('billing_mode', 'one_time')
       .eq('active', true);
+    const pricesQuery = admin.from('billing_domain_operation_prices')
+      .select('product_id,operation,supplier_cost,retail_price,quote_status,verified_at')
+      .eq('term_years', 1)
+      .eq('active', true);
+    const [{ data: products, error }, { data: registrationPrices, error: registrationPriceError }] = await Promise.all([
+      productsQuery,
+      pricesQuery,
+    ]);
     if (error) throw error;
+    if (registrationPriceError) throw registrationPriceError;
 
     const productByTld = new Map();
     for (const product of products ?? []) {
@@ -72,20 +85,25 @@ export async function GET(request: Request) {
       if (tld && Number.isFinite(Number(product.price)) && Number(product.price) > 0) productByTld.set(tld, product);
     }
     const supportedTlds = Array.from(productByTld.keys()).sort((a, b) => b.length - a.length);
-    // Registry discovery must not depend on the reseller inventory API. Keep bare-name
-    // searches to a useful first page so one Worker invocation cannot fan out across
-    // dozens of RDAP requests. Exact-domain searches remain unrestricted.
-    const priorityTlds = ['.com', '.com.ng', '.ng', '.org', '.net', '.africa'];
-    const discoveryTlds = Array.from(new Set([...priorityTlds, ...supportedTlds, ...COMMON_RDAP_TLDS]));
-    const candidateList = domainCandidates(query, discoveryTlds);
+    // Use one ranked extension list for both bare-name and exact-domain searches.
+    // Match the longest known suffix first, so .com.ng/.org.ng/.name.ng are never
+    // mistaken for the generic .ng extension.
+    const priorityOrder = [
+      '.com', '.com.ng', '.org', '.net', '.ng', '.africa',
+      '.org.ng', '.name.ng', '.mobi.ng', '.net.ng', '.edu.ng',
+      '.co', '.online', '.io',
+    ];
+    const rankedTlds = Array.from(new Set([...priorityOrder, ...supportedTlds, ...COMMON_RDAP_TLDS]));
+    const suffixesLongestFirst = [...rankedTlds].sort((a, b) => b.length - a.length);
+    const requestedTld = query.includes('.')
+      ? suffixesLongestFirst.find((suffix) => query.endsWith(suffix)) ?? `.${query.split('.').pop()}`
+      : null;
+    const baseName = requestedTld ? query.slice(0, -requestedTld.length) : query;
+    const candidateList = domainCandidates(baseName, rankedTlds);
     if (!candidateList) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
     }
 
-    const { data: registrationPrices, error: registrationPriceError } = await admin.from('billing_domain_operation_prices')
-      .select('product_id,operation,supplier_cost,retail_price,quote_status,verified_at')
-      .eq('term_years',1).eq('active',true);
-    if (registrationPriceError) throw registrationPriceError;
     const operationPricesByProduct = new Map<string, Map<string, {supplier_cost:number;retail_price:number;quote_status:string;verified_at:string|null}>>();
     for (const row of registrationPrices ?? []) {
       const byOperation = operationPricesByProduct.get(row.product_id) ?? new Map();
@@ -93,28 +111,20 @@ export async function GET(request: Request) {
       operationPricesByProduct.set(row.product_id, byOperation);
     }
 
-    const priorityOrder = [
-      '.com', '.com.ng', '.org', '.ng', '.net', '.org.ng', '.name.ng', '.mobi.ng',
-      '.net.ng', '.edu.ng', '.africa', '.co', '.online', '.io',
-    ];
-    const candidates = query.includes('.')
-      ? Array.from(new Set([
-          query,
-          ...priorityTlds.map((tld) => `${query.split('.')[0]}${tld}`).filter((domain) => domain !== query),
-        ]))
-      : candidateList
-        .sort((a, b) => {
-          const rank = (domain: string) => {
-            const suffix = priorityOrder.find((tld) => domain.endsWith(tld));
-            return suffix ? priorityOrder.indexOf(suffix) : priorityOrder.length;
-          };
-          return rank(a) - rank(b);
-        }).slice(0, 8);
-
-    const results = await mapWithConcurrency(candidates, 8, async (domain) => {
-      const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
-        .sort((a, b) => b.length - a.length)
-        .find((suffix) => domain.endsWith(suffix))
+    const priorityRank = new Map(priorityOrder.map((tld, index) => [tld, index]));
+    const rankedCandidates = [...candidateList].sort((a, b) => {
+      const getTld = (domain: string) => suffixesLongestFirst.find((suffix) => domain.endsWith(suffix)) ?? '';
+      const rank = (domain: string) => priorityRank.get(getTld(domain)) ?? priorityOrder.length;
+      return rank(a) - rank(b);
+    });
+    // Both search modes use the same seven ranked alternatives; exact searches
+    // simply keep the user's requested domain at the top.
+    const allCandidates = requestedTld
+      ? [query, ...rankedCandidates.filter((domain) => domain !== query).slice(0, 7)]
+      : rankedCandidates.slice(0, 8);
+    const candidates = allCandidates.slice(offset, offset + limit);
+    const results = await mapWithConcurrency(candidates, 4, async (domain) => {
+      const tld = suffixesLongestFirst.find((suffix) => domain.endsWith(suffix))
         ?? `.${domain.split('.').pop()}`;
       const product = productByTld.get(tld);
       const lookup = await lookupDomainAvailability(domain);
@@ -161,12 +171,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       query,
-      // Return every checked extension for a bare-name search. Previously the
-      // route discarded registered and indeterminate candidates, so a registry
-      // timeout/rate limit across candidates produced a misleading empty result.
-      // Exact-domain searches already contain a single candidate and must remain visible.
       results: results.filter((result): result is NonNullable<typeof result> => result !== null),
-
+      nextOffset: offset + candidates.length < allCandidates.length ? offset + candidates.length : null,
+      totalResults: allCandidates.length,
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Domain search failed', error);
