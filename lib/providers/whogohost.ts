@@ -344,7 +344,7 @@ export async function getWhoGoHostDomainPricing(
   const candidates: Array<{ amount: number; specific: boolean }> = [];
   const parseAmount = (value: unknown): number | null => {
     if (typeof value !== 'number' && typeof value !== 'string') return null;
-    const cleaned = typeof value === 'string' ? value.replace(/^NGN/i, '').replace(/[,₦\\s]/g, '') : value;
+    const cleaned = typeof value === 'string' ? value.replace(/^NGN/i, '').replace(/[,₦\s]/g, '') : value;
     const parsed = Number(cleaned);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   };
@@ -472,7 +472,7 @@ export async function getWhoGoHostTldPricingCatalogue(): Promise<ProviderResult<
   };
   const amount = (value: unknown): number | null => {
     if (typeof value !== 'number' && typeof value !== 'string') return null;
-    const cleaned = typeof value === 'string' ? value.replace(/^NGN/i, '').replace(/[,₦\\s]/g, '') : value;
+    const cleaned = typeof value === 'string' ? value.replace(/^NGN/i, '').replace(/[,₦\s]/g, '') : value;
     const parsed = Number(cleaned);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   };
@@ -482,8 +482,8 @@ export async function getWhoGoHostTldPricingCatalogue(): Promise<ProviderResult<
     const row = candidate as Record<string, unknown>;
     const rawTld = read(row, ['tld', 'extension', 'domainExtension']);
     if (typeof rawTld !== 'string') continue;
-    const normalized = rawTld.trim().toLowerCase().replace(/^\\.+/, '');
-    if (!/^(?:[a-z0-9-]+\\.)*[a-z]{2,63}$/.test(normalized)) continue;
+    const normalized = rawTld.trim().toLowerCase().replace(/^\.+/, '');
+    if (!/^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(normalized)) continue;
 
     const rawCurrency = read(row, ['currencyCode', 'currency', 'currency_code']);
     const currency = typeof rawCurrency === 'string' ? rawCurrency.trim().toUpperCase() : '';
