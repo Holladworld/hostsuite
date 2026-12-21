@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
+import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
+import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
+import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length, 'Duplicate products are not allowed.'),
@@ -64,8 +66,51 @@ export async function POST(request: Request) {
         const requestedDomain = typeof configuration.metadata.requestedDomain === 'string'
           ? configuration.metadata.requestedDomain
           : typeof configuration.metadata.domain === 'string' ? configuration.metadata.domain : '';
+        if (!domainMatchesProductExtension(requestedDomain, product.metadata)) {
+          return NextResponse.json({ error: 'The selected domain extension does not match the priced product. Return to domain search and choose the correct extension.' }, { status: 400 });
+        }
         const availability = await verifyDomainAvailability(requestedDomain, providerName);
         if (!availability.ok) return NextResponse.json({ error: availability.error }, { status: 409 });
+        if (providerName === 'whogohost' || providerName === 'go54') {
+          const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
+          if (!supplierQuote.ok) {
+            return NextResponse.json({ error: 'The registrar could not confirm registration pricing for this extension. No payment has been started.' }, { status: 409 });
+          }
+          const expectedPriceRaw = request.headers.get('x-domain-quoted-price');
+          const expectedPriceFromMetadata = parsed.data.metadata?.[productId]?.expectedDomainPrice;
+          const expectedPrice = expectedPriceRaw !== null ? Number(expectedPriceRaw) : Number(expectedPriceFromMetadata);
+          if (!Number.isFinite(expectedPrice) || expectedPrice <= 0) {
+            return NextResponse.json({ error: 'Refresh the live domain quote and review the current price before payment.' }, { status: 409 });
+          }
+          const { data: registrationPrice, error: savedPriceError } = await admin.from('billing_domain_operation_prices')
+            .select('markup_pct,supplier_cost,retail_price,quote_status,verified_at')
+            .eq('product_id', productId).eq('operation', 'register').eq('term_years', 1).eq('active', true).maybeSingle();
+          if (savedPriceError) throw savedPriceError;
+          if (!isLiveVerifiedDomainRegistrationPrice(registrationPrice)) {
+            return NextResponse.json({ error: 'Registration pricing for this extension has not been verified with the supplier. No payment has been started.' }, { status: 409 });
+          }
+          const markupPct = Number(registrationPrice.markup_pct);
+          const currentRetailPrice = calculateDomainRetailPrice(supplierQuote.data.amount, markupPct);
+          if (Math.abs(currentRetailPrice - expectedPrice) >= 0.01) {
+            return NextResponse.json({
+              error: 'The registrar price changed after the quote was shown. Return to domain search and review the updated price before payment.',
+              updatedPrice: currentRetailPrice,
+            }, { status: 409 });
+          }
+          normalizedMetadata[productId] = {
+            ...normalizedMetadata[productId],
+            domainPriceSnapshot: {
+              operation: 'register',
+              termYears: 1,
+              supplierCost: supplierQuote.data.amount,
+              markupPct,
+              retailPrice: currentRetailPrice,
+              quoteStatus: 'live_verified',
+              currency: 'NGN',
+              verifiedAt: new Date().toISOString(),
+            },
+          };
+        }
       }
     }
     const items = parsed.data.productIds.map((productId) => ({
