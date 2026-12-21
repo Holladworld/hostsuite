@@ -102,15 +102,24 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
   if (instance.service_type === 'domain') {
     const domain = stringConfig(config, 'domain') || stringConfig(config, 'requestedDomain');
     const contact = contactConfig(config);
+    const suppliedNameservers = Array.isArray(config.nameservers)
+      ? config.nameservers.filter((value): value is string => typeof value === 'string' && value.trim().length > 0).map((value) => value.trim())
+      : [];
     const ns1 = providerSetting(provider.name, 'DEFAULT_NS1');
     const ns2 = providerSetting(provider.name, 'DEFAULT_NS2');
-    if (!domain || !contact || !ns1 || !ns2) {
-      return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Domain registration requires the requested domain, complete registrant details, and two configured provider nameservers.' };
+    // Nameservers are optional at the HostSuite order layer. Use an explicitly
+    // selected customer/hosting configuration when present; otherwise let the
+    // registrar apply its account defaults if its registration API supports that.
+    const nameservers = suppliedNameservers.length >= 2
+      ? suppliedNameservers
+      : ns1 && ns2 ? [ns1, ns2] : [];
+    if (!domain || !contact) {
+      return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Domain registration requires the requested domain and complete registrant details.' };
     }
     // RDAP availability is checked before payment. The registrar's registration
     // endpoint is the final authority during fulfilment because availability can
     // change between checkout and registration.
-    const result = await provider.registerDomain({ domain, regperiod: 1, nameservers: [ns1, ns2], contacts: { registrant: contact, admin: contact, tech: contact, billing: contact } });
+    const result = await provider.registerDomain({ domain, regperiod: 1, nameservers, contacts: { registrant: contact, admin: contact, tech: contact, billing: contact } });
     if (!result.ok) return failure(result);
     return { ok: true, status: 'active', providerResourceId: result.data.externalId, ...(result.data.expiresAt ? { expiresAt: result.data.expiresAt, renewalDueAt: result.data.expiresAt } : {}) };
   }
