@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyAdmin } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getWhoGoHostTldPricingCatalogue } from '@/lib/providers/whogohost';
+import { getWhoGoHostTldPricingForExtension } from '@/lib/providers/whogohost';
 import { defaultDomainMarkup, calculateDomainRetailPrice } from '@/lib/domains/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -95,14 +95,14 @@ export async function POST(request: Request) {
   try {
     // Use the same supported bulk supplier catalogue as checkout and sync.
     // The per-domain pricing endpoint is not enabled for this reseller account.
-    const supplierCatalogue = await getWhoGoHostTldPricingCatalogue({ offset: 0, limit: 100 });
-    if (!supplierCatalogue.ok) {
+    const supplierQuote = await getWhoGoHostTldPricingForExtension(tld);
+    if (!supplierQuote.ok) {
       return NextResponse.json({
         error:'WhoGoHost did not return its supplier price catalogue. Registration checkout remains disabled.',
         domain,tld,
       },{status:502});
     }
-    const supplierRow = supplierCatalogue.data.rows.find((row) => row.tld === tld);
+    const supplierRow = supplierQuote.data;
     const quotes = operations.map((operation) => {
       const amount = supplierRow?.prices[operation] ?? null;
       return {
