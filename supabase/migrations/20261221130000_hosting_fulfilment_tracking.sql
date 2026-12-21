@@ -71,6 +71,8 @@ CREATE TRIGGER hosting_supplier_records_updated_at
   BEFORE UPDATE ON public.hosting_supplier_records
   FOR EACH ROW EXECUTE FUNCTION public.touch_hosting_supplier_record_updated_at();
 
+REVOKE ALL ON FUNCTION public.touch_hosting_supplier_record_updated_at() FROM PUBLIC, anon, authenticated;
+
 COMMENT ON TABLE public.hosting_supplier_records IS
   'Private supplier purchasing and account references for HostSuite hosting fulfilment. Never expose through customer APIs.';
 COMMENT ON COLUMN public.service_instances.fulfilment_customer_note IS
@@ -110,6 +112,7 @@ CREATE POLICY hosting_fulfilment_events_customer_read
       FROM public.service_instances service
       WHERE service.id = hosting_fulfilment_events.service_instance_id
         AND service.user_id = (SELECT auth.uid())
+        AND hosting_fulfilment_events.user_id = (SELECT auth.uid())
         AND service.service_type = 'hosting'
     )
   );
