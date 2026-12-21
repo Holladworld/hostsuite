@@ -15,6 +15,7 @@ const checkoutSchema = planSchema.extend({
   autoRenew: z.boolean(),
   termsAccepted: z.literal(true),
   recurringConsent: z.boolean(),
+  infrastructureChoice: z.literal('standard'),
   idempotencyKey: z.string().uuid(),
 });
 
@@ -111,6 +112,9 @@ export async function POST(request: Request) {
     const consentAt = parsed.data.autoRenew ? new Date().toISOString() : null;
     const metadata = {
       source: 'managed_plan',
+      infrastructure_environment: parsed.data.infrastructureChoice,
+      customer_confirmed_environment: true,
+      infrastructure_declaration_at: new Date().toISOString(),
       plan_key: parsed.data.planKey,
       interval: parsed.data.interval,
       plan_name: plan.name,
