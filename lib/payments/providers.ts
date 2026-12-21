@@ -1,5 +1,13 @@
 import type { PaymentInitializeInput, PaymentInitializeResult, PaymentProvider, PaymentProviderName } from './types';
 
+function providerResponseError(provider: string, httpStatus: number, result: any) {
+  const providerMessage = typeof result?.message === 'string'
+    ? result.message
+    : typeof result?.data?.message === 'string' ? result.data.message : 'No error message returned';
+  const providerStatus = typeof result?.status === 'string' ? result.status : String(result?.status ?? 'unknown');
+  return new Error(`${provider.toUpperCase()} initialization failed (HTTP ${httpStatus}; provider status: ${providerStatus}): ${providerMessage}`);
+}
+
 class PaystackProvider implements PaymentProvider {
   readonly name = 'paystack' as const;
   isConfigured() { return Boolean(process.env.PAYSTACK_SECRET_KEY); }
@@ -22,8 +30,12 @@ class PaystackProvider implements PaymentProvider {
       body: JSON.stringify(payload),
       cache: 'no-store',
     });
-    const result = await response.json();
-    if (!response.ok || !result.status || !result.data?.authorization_url) throw new Error('PAYMENT_INITIALIZATION_FAILED');
+    const rawResponse = await response.text();
+    let result: any;
+    try { result = JSON.parse(rawResponse); } catch { result = { message: rawResponse || 'Empty or invalid JSON response' }; }
+    if (!response.ok || !result.status || !result.data?.authorization_url) {
+      throw providerResponseError('Paystack', response.status, result);
+    }
     return { authorizationUrl: result.data.authorization_url };
   }
 }
@@ -50,8 +62,12 @@ class FlutterwaveProvider implements PaymentProvider {
       body: JSON.stringify(payload),
       cache: 'no-store',
     });
-    const result = await response.json();
-    if (!response.ok || result.status !== 'success' || !result.data?.link) throw new Error('PAYMENT_INITIALIZATION_FAILED');
+    const rawResponse = await response.text();
+    let result: any;
+    try { result = JSON.parse(rawResponse); } catch { result = { message: rawResponse || 'Empty or invalid JSON response' }; }
+    if (!response.ok || result.status !== 'success' || !result.data?.link) {
+      throw providerResponseError('Flutterwave', response.status, result);
+    }
     return { authorizationUrl: result.data.link };
   }
 }
