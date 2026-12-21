@@ -99,7 +99,7 @@ export async function GET(request: Request) {
       },
       supplierQuotes: operations.map((operation, index) => ({ operation, amount: quoteAmounts[index], verified: true })),
       message: 'Availability and supplier pricing are verified for checkout.',
-    }, { headers: { 'Cache-Control': no-store } });
+    }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Domain checkout quote verification failed', error);
     return NextResponse.json({ error: 'We could not verify the registrar price right now. Please try again.' }, { status: 503 });
