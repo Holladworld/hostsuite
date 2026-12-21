@@ -116,10 +116,9 @@ export async function GET(request: Request) {
         : null;
       const savedOperations = product ? operationPricesByProduct.get(product.id) : null;
       const savedRegistration = savedOperations?.get('register');
-      const allOperationsVerified = ['register','renew','transfer'].every((operation) => {
-        const row = savedOperations?.get(operation);
-        return Boolean(row && row.quote_status === 'live_verified' && row.verified_at && Number(row.supplier_cost) > 0);
-      });
+      const registrationPrice = savedOperations?.get('register');
+      const registrationVerified = Boolean(registrationPrice && registrationPrice.quote_status === 'live_verified'
+        && registrationPrice.verified_at && Number(registrationPrice.supplier_cost) > 0 && Number(registrationPrice.retail_price) > 0);
       const savedSupplierCost = savedRegistration ? Number(savedRegistration.supplier_cost) : 0;
       const supplierCostMatches = liveQuote?.ok && savedRegistration?.quote_status === 'live_verified'
         && Boolean(savedRegistration.verified_at) && savedSupplierCost > 0
