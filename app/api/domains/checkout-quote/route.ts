@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
-import { calculateDomainRetailPrice } from '@/lib/domains/pricing';
+import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,10 +70,10 @@ export async function GET(request: Request) {
     }
 
     const { data: savedRows, error: savedError } = await admin.from('billing_domain_operation_prices')
-      .select('operation,markup_pct,quote_status,verified_at')
+      .select('operation,markup_pct,supplier_cost,retail_price,quote_status,verified_at')
       .eq('product_id', product.id).eq('operation', 'register').eq('term_years', 1).eq('active', true).maybeSingle();
     if (savedError) throw savedError;
-    if (!savedRows || savedRows.quote_status !== 'live_verified' || !savedRows.verified_at) {
+    if (!savedRows || !isLiveVerifiedDomainRegistrationPrice(savedRows)) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
         supplierQuotes: [{ operation: 'register', amount: registrationQuote.data.amount, verified: false }],

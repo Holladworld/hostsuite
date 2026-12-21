@@ -17,9 +17,9 @@ export async function GET() {
   }
   return NextResponse.json({
     supplier: 'whogohost',
-    status: 'live_verified',
+    status: 'inventory_received',
     count: result.data.rows.length,
     tlds: result.data.rows.map((row) => row.tld),
-    message: 'Extensions with NGN operation pricing returned by the supplier price list. Checkout still revalidates the live supplier quote.',
+    message: 'Extensions returned by the supplier inventory. Registration, renewal and transfer prices are verified separately during catalogue sync.',
   }, { headers: { 'Cache-Control': 'no-store' } });
 }

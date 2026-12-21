@@ -18,3 +18,23 @@ export function calculateDomainRetailPrice(supplierCost: number, markupPct: numb
   const breakEvenFloor = Math.ceil(supplierCost / 100) * 100;
   return Math.max(roundedRetail, breakEvenFloor);
 }
+
+
+/** A domain is purchase-ready only when its one-year registration quote is
+ * live-verified, positive, and backed by a valid verification timestamp. */
+export function isLiveVerifiedDomainRegistrationPrice(
+  price: {
+    supplier_cost?: unknown;
+    retail_price?: unknown;
+    quote_status?: unknown;
+    verified_at?: unknown;
+  } | null | undefined,
+): boolean {
+  if (!price || price.quote_status !== 'live_verified') return false;
+  const supplierCost = Number(price.supplier_cost);
+  const retailPrice = Number(price.retail_price);
+  const verifiedAt = typeof price.verified_at === 'string' ? Date.parse(price.verified_at) : Number.NaN;
+  return Number.isFinite(supplierCost) && supplierCost > 0
+    && Number.isFinite(retailPrice) && retailPrice > 0
+    && Number.isFinite(verifiedAt);
+}

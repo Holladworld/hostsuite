@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
 import { domainCandidates } from '@/lib/domains/domain-candidates';
+import { isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 
 export const dynamic = 'force-dynamic';
 
@@ -106,8 +107,7 @@ export async function GET(request: Request) {
 
       const savedOperations = product ? operationPricesByProduct.get(product.id) : null;
       const registrationPrice = savedOperations?.get('register');
-      const registrationVerified = Boolean(registrationPrice && registrationPrice.quote_status === 'live_verified'
-        && registrationPrice.verified_at && Number(registrationPrice.supplier_cost) > 0 && Number(registrationPrice.retail_price) > 0);
+      const registrationVerified = isLiveVerifiedDomainRegistrationPrice(registrationPrice);
       // Search uses only the already-verified catalogue snapshot. The checkout
       // endpoint performs a fresh supplier quote check before any payment step.
       const priceVerified = Boolean(product && registrationVerified);

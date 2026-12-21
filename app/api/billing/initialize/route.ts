@@ -5,7 +5,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getPaymentProvider } from '@/lib/payments/providers';
 import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
-import { calculateDomainRetailPrice } from '@/lib/domains/pricing';
+import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
@@ -86,10 +86,10 @@ export async function POST(request: Request) {
               return NextResponse.json({ error: 'Refresh the live domain quote and review the current price before payment.' }, { status: 409 });
             }
             const { data: registrationPrice, error: savedPriceError } = await admin.from('billing_domain_operation_prices')
-              .select('markup_pct,quote_status,verified_at')
+              .select('markup_pct,supplier_cost,retail_price,quote_status,verified_at')
               .eq('product_id', productId).eq('operation', 'register').eq('term_years',1).eq('active',true).maybeSingle();
             if (savedPriceError) throw savedPriceError;
-            if (!registrationPrice || registrationPrice.quote_status !== 'live_verified' || !registrationPrice.verified_at) {
+            if (!registrationPrice || !isLiveVerifiedDomainRegistrationPrice(registrationPrice)) {
               return NextResponse.json({ error: 'Registration pricing for this extension has not been verified with the supplier. No payment has been started.' }, { status: 409 });
             }
             const markupPct = Number(registrationPrice.markup_pct);
@@ -100,17 +100,18 @@ export async function POST(request: Request) {
                 updatedPrice: currentRetailPrice,
               }, { status: 409 });
             }
-            const { error: refreshPriceError } = await admin.rpc('admin_upsert_domain_operation_price', {
-              p_product_id: productId,
-              p_operation: 'register',
-              p_term_years: 1,
-              p_supplier_cost: supplierQuote.data.amount,
-              p_markup_pct: markupPct,
-              p_retail_price: currentRetailPrice,
-              p_quote_status: 'live_verified',
-              p_verified_at: new Date().toISOString(),
-            });
-            if (refreshPriceError) throw refreshPriceError;
+            normalizedMetadata[productId] = {
+              ...normalizedMetadata[productId],
+              domainPriceSnapshot: {
+                operation: 'register',
+                termYears: 1,
+                supplierCost: supplierQuote.data.amount,
+                markupPct,
+                retailPrice: currentRetailPrice,
+                quoteStatus: 'live_verified',
+                currency: 'NGN',
+              },
+            };
           }
         }
       }

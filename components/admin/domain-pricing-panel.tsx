@@ -13,7 +13,7 @@ type Operation='register'|'renew'|'transfer';
 type OperationPrice={id:string|null;termYears:number;supplierCost:number|null;markupPct:number;retailPrice:number|null;quoteStatus:string;verifiedAt:string|null;liveSupplierCost:number|null;quoteMessage:string|null;configuredTerms?:Array<{termYears:number;supplierCost:number;markupPct:number;retailPrice:number;quoteStatus:string;verifiedAt:string|null}>};
 type Product={id:string;name:string;slug:string;tld:string;active:boolean;currency:string;retailPrice:number;operations:Record<Operation,OperationPrice>};
 type Draft={termYears:string;supplierCost:string;markupPct:string};
-type TldCoverage={status:'live_verified'|'unverified';count?:number;tlds:string[];message:string};
+type TldCoverage={status:'inventory_received'|'unverified';count?:number;tlds:string[];message:string};
 type HistoryItem={id:string;product_id:string;supplier_cost:number|null;retail_price:number;starts_at:string;ends_at:string|null;active:boolean;notes:string|null;metadata:Record<string,unknown>};
 const operationLabels:Record<Operation,string>={register:'Registration',renew:'Renewal',transfer:'Transfer'};
 const money=(n:number|null)=>n===null?'Not configured':'₦'+Math.round(n).toLocaleString('en-NG');
@@ -50,7 +50,13 @@ export function DomainPricingPanel(){
   setSyncing(true);setSyncReport(null);
   try{
    const response=await fetch('/api/admin/billing/domain-pricing/sync',{method:'POST',headers:{'Content-Type':'application/json'}});
-   const result=await response.json() as {success?:boolean;discovered?:number;operationChecks?:number;changed?:number;refreshed?:number;unavailable?:number;failed?:number;errors?:string[];message?:string;error?:string};
+   const body=await response.text();
+   let result:{success?:boolean;discovered?:number;operationChecks?:number;changed?:number;refreshed?:number;unavailable?:number;failed?:number;errors?:string[];message?:string;error?:string}={};
+   try{result=body?JSON.parse(body):{};}catch{
+    const detail=body.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim().slice(0,240);
+    throw new Error(detail||`Supplier sync returned an empty or non-JSON response (HTTP ${response.status}).`);
+   }
+   if(!body.trim())throw new Error(`Supplier sync returned an empty response (HTTP ${response.status}).`);
    if(!response.ok&&response.status!==207)throw new Error(result.message||result.error||'Supplier catalogue sync failed.');
    setSyncReport((result.message||'Sync finished.')+' '+String(result.discovered??0)+' extensions discovered; '+String(result.changed??0)+' prices changed; '+String(result.refreshed??0)+' refreshed; '+String(result.unavailable??0)+' unavailable; '+String(result.failed??0)+' failures.'+(result.errors?.length?' First issue: '+result.errors[0]:''));
    if(result.success)toast.success('Supplier catalogue synchronised.');
@@ -81,7 +87,7 @@ export function DomainPricingPanel(){
   </CardHeader>
   <CardContent className="space-y-5">
    <div className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground">Supplier catalogue sync imports registration, renewal and transfer costs automatically. Failed or ambiguous supplier data is never treated as verified; checkout rechecks the live quote before payment.</div>
-   <section className="rounded-xl border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">WhoGoHost reseller TLD inventory</h3><p className="mt-1 text-xs text-muted-foreground">Supplier inventory. Catalogue synchronisation imports all priced extensions and operation prices automatically; listing alone does not enable checkout.</p></div><span className="text-xs font-medium">{coverage?.status==='live_verified'?String(coverage.count??coverage.tlds.length)+' extensions returned':'Inventory not verified'}</span></div>{coverage?.message&&<p className="mt-2 text-xs text-muted-foreground">{coverage.message}</p>}{syncReport&&<p className="mt-3 rounded-md border p-3 text-sm">{syncReport}</p>}{coverage?.tlds?.length?<div className="mt-3 flex flex-wrap gap-2">{coverage.tlds.map(tld=><span key={tld} className="rounded-md border px-2 py-1 text-xs">{tld}{products.some(p=>p.tld.toLowerCase()===tld)?' · catalogue entry':''}</span>)}</div>:<p className="mt-2 text-sm text-muted-foreground">No supplier TLD list is currently available. Refresh to retry.</p>}</section>
+   <section className="rounded-xl border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">WhoGoHost reseller TLD inventory</h3><p className="mt-1 text-xs text-muted-foreground">Supplier inventory. Catalogue synchronisation imports all priced extensions and operation prices automatically; listing alone does not enable checkout.</p></div><span className="text-xs font-medium">{coverage?.status==='inventory_received'?String(coverage.count??coverage.tlds.length)+' extensions in supplier inventory':'Inventory not available'}</span></div>{coverage?.message&&<p className="mt-2 text-xs text-muted-foreground">{coverage.message}</p>}{syncReport&&<p className="mt-3 rounded-md border p-3 text-sm">{syncReport}</p>}{coverage?.tlds?.length?<div className="mt-3 flex flex-wrap gap-2">{coverage.tlds.map(tld=><span key={tld} className="rounded-md border px-2 py-1 text-xs">{tld}{products.some(p=>p.tld.toLowerCase()===tld)?' · catalogue entry':''}</span>)}</div>:<p className="mt-2 text-sm text-muted-foreground">No supplier TLD list is currently available. Refresh to retry.</p>}</section>
    {products.map(product=><section key={product.id} className="rounded-xl border p-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{product.name}</h3><p className="text-xs text-muted-foreground">{product.tld} · {product.active?'Active':'Inactive'} · Current registration catalogue price {money(product.retailPrice)}</p></div></div>
     <div className="mt-4 space-y-4">

@@ -85,7 +85,7 @@ export function DomainSearch() {
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
                   <p className="font-semibold tabular-nums">{item.price === null ? '—' : `₦${item.price.toLocaleString('en-NG')}`}<span className="block text-right text-xs font-normal text-[#6B6071]">{item.priceEstimated ? 'estimated / first year' : '/ first year'}</span></p>
-                  {item.available === true ? <Button asChild size="sm" className="bg-[#542477] text-white hover:bg-[#43205F]"><Link href={`/domains/checkout?domain=${encodeURIComponent(item.domain)}${item.productId ? `&plan=${encodeURIComponent(item.productId)}` : ''}`}>Continue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button> : null}
+                  {item.available === true && item.checkoutAvailable === true && item.productId ? <Button asChild size="sm" className="bg-[#542477] text-white hover:bg-[#43205F]"><Link href={`/domains/checkout?domain=${encodeURIComponent(item.domain)}&plan=${encodeURIComponent(item.productId)}`}>Continue <ArrowRight className="ml-2 h-4 w-4" /></Link></Button> : null}
                 </div>
               </div>
               </div>

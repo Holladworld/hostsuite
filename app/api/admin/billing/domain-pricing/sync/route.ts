@@ -139,6 +139,9 @@ export async function POST(request: Request) {
     const product = productByTld.get(row.tld);
     if (!product) continue;
     for (const operation of ['register', 'renew', 'transfer'] as Operation[]) {
+      // A failed supplier lookup is not a zero price and must never erase a
+      // previously verified operation price.
+      if (row.prices[operation] === null) continue;
       for (const years of row.years) jobs.push({ row, operation, years, productId: product.id });
     }
   }
@@ -188,32 +191,38 @@ export async function POST(request: Request) {
     if (!isAvailable) unavailable++;
   });
 
-  // Registration must have a verified one-year price before the product can be sold.
+  // Only activate after a positive one-year registration quote was
+  // successfully persisted. Never deactivate an existing product because a
+  // supplier lookup or database write failed; search and checkout independently
+  // require a live-verified registration record.
   const activationUpdates = supplier.data.rows.map(async (row) => {
     const product = productByTld.get(row.tld);
-    if (!product) return;
-    const registrationAvailable = row.years.includes(1)
-      && (row.prices.register ?? 0) > 0
-      && verifiedRegistrationProducts.has(product.id);
+    if (!product || !row.years.includes(1) || !verifiedRegistrationProducts.has(product.id)) return;
     const { error } = await admin.from('billing_products').update({
-      active: registrationAvailable,
+      active: true,
     }).eq('id', product.id);
     if (error) throw error;
   });
   await Promise.all(activationUpdates);
 
-  const failed = errors.length;
+  const supplierLookupErrors = supplier.data.rows.flatMap((row) =>
+    (['register', 'renew', 'transfer'] as Operation[])
+      .filter((operation) => Boolean(row.errors[operation]))
+      .map((operation) => `${row.tld} ${operation}: ${row.errors[operation]}`),
+  );
+  const failed = errors.length + supplierLookupErrors.length;
   return NextResponse.json({
     success: failed === 0,
     supplier: 'whogohost',
     discovered: supplier.data.rows.length,
     rawSupplierRows: supplier.data.rawCount,
-    operationChecks: jobs.length,
+    operationChecks: jobs.length + supplierLookupErrors.length,
     changed,
     refreshed,
     unavailable,
     failed,
-    errors: errors.slice(0, 20),
+    failedOperationLookups: supplierLookupErrors.length,
+    errors: [...supplierLookupErrors, ...errors].slice(0, 30),
     syncedAt: new Date().toISOString(),
     message: failed
       ? 'The catalogue was partially synchronised. Failed entries were not marked verified.'

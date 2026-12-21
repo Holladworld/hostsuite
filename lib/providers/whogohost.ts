@@ -434,6 +434,7 @@ export type WhoGoHostTldPriceRow = {
   years: number[];
   currency: string;
   prices: Record<WhoGoHostDomainPriceType, number | null>;
+  errors: Partial<Record<WhoGoHostDomainPriceType, string>>;
 };
 
 /**
@@ -442,81 +443,50 @@ export type WhoGoHostTldPriceRow = {
  * including operation prices and supported registration periods.
  */
 export async function getWhoGoHostTldPricingCatalogue(): Promise<ProviderResult<{ rows: WhoGoHostTldPriceRow[]; rawCount: number }>> {
-  const result = await request<unknown>(`${baseUrl()}/tlds/pricing`, {
-    method: 'GET',
-    headers: { accept: 'application/json' },
-  });
-  if (!result.ok) return result;
+  // Use the documented inventory endpoint, then the existing per-operation
+  // pricing endpoints. Do not depend on an assumed bulk /tlds/pricing route.
+  const inventory = await getWhoGoHostAvailableTlds();
+  if (!inventory.ok) return inventory;
 
-  const root = result.data as unknown;
-  const rootRecord = record(root);
-  const dataRecord = record(rootRecord.data);
-  const resultRecord = record(rootRecord.result);
-  const candidates = [
-    root,
-    rootRecord.data,
-    rootRecord.result,
-    rootRecord.tlds,
-    rootRecord.pricing,
-    dataRecord.tlds,
-    dataRecord.pricing,
-    resultRecord.tlds,
-    resultRecord.pricing,
-  ].find(Array.isArray) as unknown[] | undefined;
-  if (!candidates) {
-    return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost TLD pricing endpoint did not return a recognised price-list array. No catalogue changes were made.' };
-  }
-
-  const read = (row: Record<string, unknown>, names: string[]): unknown => {
-    for (const name of names) {
-      const found = Object.entries(row).find(([key]) => key.toLowerCase() === name.toLowerCase());
-      if (found) return found[1];
-    }
-    return undefined;
-  };
-  const amount = (value: unknown): number | null => {
-    if (typeof value !== 'number' && typeof value !== 'string') return null;
-    const cleaned = typeof value === 'string' ? value.replace(/^NGN/i, '').replace(/[,₦\s]/g, '') : value;
-    const parsed = Number(cleaned);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  };
   const rows: WhoGoHostTldPriceRow[] = [];
-  for (const candidate of candidates) {
-    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
-    const row = candidate as Record<string, unknown>;
-    const rawTld = read(row, ['tld', 'extension', 'domainExtension']);
-    if (typeof rawTld !== 'string') continue;
-    const normalized = rawTld.trim().toLowerCase().replace(/^\.+/, '');
-    if (!/^(?:[a-z0-9-]+\.)*[a-z]{2,63}$/.test(normalized)) continue;
+  const tlds = inventory.data.tlds;
+  let cursor = 0;
+  const concurrency = 4;
 
-    const rawCurrency = read(row, ['currencyCode', 'currency', 'currency_code']);
-    const currency = typeof rawCurrency === 'string' ? rawCurrency.trim().toUpperCase() : '';
-    if (currency !== 'NGN') continue;
-
-    const rawYears = read(row, ['years', 'periods', 'registrationYears']);
-    const years = (Array.isArray(rawYears) ? rawYears : [1])
-      .map((value) => Number(value))
-      .filter((value) => Number.isInteger(value) && value >= 1 && value <= 10);
-    const uniqueYears = Array.from(new Set(years));
-    if (!uniqueYears.length) continue;
-
-    rows.push({
-      tld: `.${normalized}`,
-      years: uniqueYears,
-      currency,
-      prices: {
-        register: amount(read(row, ['registrationPrice', 'registerPrice', 'registration_price'])),
-        renew: amount(read(row, ['renewalPrice', 'renewPrice', 'renewal_price'])),
-        transfer: amount(read(row, ['transferPrice', 'transfer_price'])),
-      },
-    });
-  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, tlds.length) }, async () => {
+    while (true) {
+      const index = cursor++;
+      if (index >= tlds.length) return;
+      const tld = tlds[index];
+      const sampleDomain = `hostsuite${tld}`;
+      const [register, renew, transfer] = await Promise.all([
+        getWhoGoHostDomainPricing(sampleDomain, 'register'),
+        getWhoGoHostDomainPricing(sampleDomain, 'renew'),
+        getWhoGoHostDomainPricing(sampleDomain, 'transfer'),
+      ]);
+      const prices = {
+        register: register.ok ? register.data.amount : null,
+        renew: renew.ok ? renew.data.amount : null,
+        transfer: transfer.ok ? transfer.data.amount : null,
+      };
+      const errors: Partial<Record<WhoGoHostDomainPriceType, string>> = {};
+      if (!register.ok) errors.register = register.message;
+      if (!renew.ok) errors.renew = renew.message;
+      if (!transfer.ok) errors.transfer = transfer.message;
+      // Keep every inventoried TLD, including those whose three price requests
+      // failed. A failed quote is reported as a failure, never converted to zero.
+      rows.push({ tld, years: [1], currency: 'NGN', prices, errors });
+    }
+  }));
 
   if (!rows.length) {
-    return { ok: false, code: 'PROVIDER_ERROR', message: 'WhoGoHost returned no usable NGN TLD price rows. The catalogue was left unchanged.' };
+    return {
+      ok: false,
+      code: 'PROVIDER_ERROR',
+      message: 'WhoGoHost returned an empty TLD inventory. No catalogue changes were made.',
+    };
   }
-  const unique = new Map<string, WhoGoHostTldPriceRow>();
-  for (const row of rows) unique.set(row.tld, row);
-  const normalizedRows = Array.from(unique.values()).sort((a, b) => a.tld.localeCompare(b.tld));
-  return { ok: true, data: { rows: normalizedRows, rawCount: candidates.length } };
+
+  rows.sort((a, b) => a.tld.localeCompare(b.tld));
+  return { ok: true, data: { rows, rawCount: tlds.length } };
 }
