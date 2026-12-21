@@ -35,6 +35,12 @@ export default function ServicePolicyPage() {
         { heading: 'Support and response', body: [
           'Starter Ops support is provided through email and the HostSuite ticket system. Managed Growth includes priority WhatsApp support. A response or acknowledgement target is not a guarantee that an issue will be resolved within that time. Support hours and any applicable service-level commitments will be stated in the customer service schedule or written agreement.'
         ]},
+        { heading: 'Environment mismatch, cancellation and refunds', body: [
+          'If onboarding confirms that a standard subscription requires server-level administration or otherwise falls materially outside the declared scope, we will pause the affected work and explain the available options.',
+          'You may accept a written Custom Infrastructure Management quotation. The quotation will show the custom service price and any eligible credit for unused, comparable services in the remaining subscription period, taking account of work already completed and non-refundable third-party costs.',
+          'If you do not accept the custom quotation, you may request a refund under the Terms of Service and applicable law. We will not automatically upgrade your subscription, move your infrastructure or charge an additional amount without your approval.',
+          'Refunds for individual services are assessed against the work already completed, any third-party costs incurred and the terms shown before purchase.'
+        ]},
         { heading: 'Migration and service credits', body: [
           'Migration is subject to platform compatibility, access, data integrity and a reasonable assessment of the source environment. Managed Growth migration credits are calculated and confirmed in writing before migration; they do not automatically cover domain, hosting or third-party subscription charges.'
         ]},
