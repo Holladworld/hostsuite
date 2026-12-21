@@ -40,6 +40,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'One or more selected services are unavailable.' }, { status: 400 });
     }
 
+    const { data: activeSubscriptions, error: activeSubscriptionsError } = await admin.from('billing_subscriptions')
+      .select('product_id')
+      .eq('user_id', user.id)
+      .eq('status', 'active');
+    if (activeSubscriptionsError) throw activeSubscriptionsError;
+    const activeSubscriptionProductIds = (activeSubscriptions ?? []).map((subscription) => subscription.product_id).filter(Boolean);
+    let activePlanKeys = new Set<string>();
+    if (activeSubscriptionProductIds.length) {
+      const { data: activePlanProducts, error: activePlanProductsError } = await admin.from('billing_products')
+        .select('metadata')
+        .in('id', activeSubscriptionProductIds);
+      if (activePlanProductsError) throw activePlanProductsError;
+      activePlanKeys = new Set((activePlanProducts ?? []).map((product) => String(product.metadata?.plan_key ?? '')).filter(Boolean));
+    }
+    for (const product of selectedProducts ?? []) {
+      if (product.metadata?.catalogue_group !== 'individual') continue;
+      const serviceKind = String(product.metadata?.service_kind ?? '');
+      const setupKind = String(product.metadata?.setupKind ?? '');
+      const includedForAnyPlan = (activePlanKeys.has('starter_ops') || activePlanKeys.has('managed_growth'))
+        && (['backup_monthly','backup_weekly'].includes(serviceKind) || setupKind === 'email_setup');
+      const includedForGrowth = activePlanKeys.has('managed_growth')
+        && ['website_business_audit','ga4_setup','search_console_setup','availability_monitoring'].includes(serviceKind);
+      if (includedForAnyPlan || includedForGrowth) {
+        return NextResponse.json({ error: 'This service is already included in your active HostSuite plan. Contact support if you need work beyond the included allowance.' }, { status: 409 });
+      }
+    }
+
     const productsById = new Map((selectedProducts ?? []).map((product) => [product.id, product]));
     const normalizedMetadata: Record<string, Record<string, unknown>> = {};
     const manualHostingProductIds = new Set<string>();
