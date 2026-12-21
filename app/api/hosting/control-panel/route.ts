@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     const result = await provider.getControlPanelUrl(service.provider_resource_id);
     if (!result.ok) {
       const status = result.code === 'NOT_CONFIGURED' ? 503 : result.code === 'NOT_SUPPORTED' ? 501 : 502;
-      return NextResponse.json({ error: result.message }, { status });
+      return NextResponse.json({ error: 'We could not open your hosting control panel. Please try again.' }, { status });
     }
     return NextResponse.json({ url: result.data.url }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
