@@ -130,6 +130,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Only verified paid hosting orders can be fulfilled.' }, { status: 409 });
     }
 
+    const { data: priorSupplierRecord, error: priorSupplierError } = await admin.from('hosting_supplier_records')
+      .select('internal_failure_reason').eq('service_instance_id', service.id).maybeSingle();
+    if (priorSupplierError) throw priorSupplierError;
+
     const now = new Date().toISOString();
     const { error: supplierError } = await admin.from('hosting_supplier_records').upsert({
       service_instance_id: service.id,
@@ -141,7 +145,7 @@ export async function POST(request: Request) {
       renewal_currency: input.renewalCurrency,
       purchased_at: input.purchasedAt ?? null,
       internal_notes: input.internalNotes || null,
-      internal_failure_reason: input.stage === 'failed' ? input.internalFailureReason : null,
+      internal_failure_reason: input.stage === 'failed' ? input.internalFailureReason : priorSupplierRecord?.internal_failure_reason ?? null,
     }, { onConflict: 'service_instance_id' });
     if (supplierError) throw supplierError;
 
