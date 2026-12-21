@@ -146,8 +146,12 @@ export async function POST(request: Request) {
       ? service.configuration as Record<string, unknown> : {};
     const update = await admin.from('service_instances').update({
       fulfilment_stage: input.stage,
-      status: input.stage === 'failed' ? 'provisioning_failed' : service.status === 'provisioning_failed' ? 'provisioning' : service.status,
-      ...(input.stage === 'failed' ? { provider_status: 'failed' } : {}),
+      // Claim the service for manual fulfilment immediately. Moving a paid
+      // row to provisioning prevents the automatic webhook provisioner from
+      // racing this admin workflow and creating a second hosting account.
+      status: input.stage === 'failed' ? 'provisioning_failed' : needsPanel ? 'active' : 'provisioning',
+      provider_status: input.stage === 'failed' ? 'failed' : needsPanel ? 'active' : 'provisioning',
+      ...(input.stage !== 'failed' ? { last_error: null } : {}),
       fulfilment_customer_note: stageNotes[input.stage],
       fulfilment_updated_at: now,
       provider: 'manual',
