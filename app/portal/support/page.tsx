@@ -81,7 +81,7 @@ export default function SupportPage() {
     if (!user || typeof window === 'undefined') return;
     if (new URLSearchParams(window.location.search).get('payment') === 'return') {
       void loadTickets();
-      toast.message('Payment submitted. We are checking the gateway confirmation; refresh this page if the status has not updated yet.');
+      toast.message('Payment submitted. We are confirming it now. Refresh this page if the status has not updated yet.');
     }
   }, [user, loadTickets]);
 
