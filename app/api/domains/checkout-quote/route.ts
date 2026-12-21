@@ -3,6 +3,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
 import { getWhoGoHostTldPricingCatalogue } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
+import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +52,16 @@ export async function GET(request: Request) {
       const configured = typeof metadata?.tld === 'string' ? metadata.tld.trim().toLowerCase() : '';
       return configured === tld || configured === tld.slice(1);
     }) ?? null;
+
+    const providerName = getProductProviderName('domain', product.metadata);
+    const providerBlock = getCheckoutProviderBlock('domain', providerName);
+    if (providerBlock) {
+      return NextResponse.json({
+        domain, tld, available: true, purchaseReady: false,
+        supplierQuotes: [{ operation: 'register', amount: null, verified: false }],
+        message: providerBlock,
+      }, { headers: { 'Cache-Control': 'no-store' } });
+    }
 
     // This reseller account's supported source of truth is the bulk TLD
     // catalogue. Its individual /order/pricing/domains/* endpoint returns
