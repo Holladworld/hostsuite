@@ -64,7 +64,7 @@ describe('WhoGoHost bulk catalogue pricing', () => {
     vi.stubEnv('WHOGOHOST_API_EMAIL', 'reseller@example.test');
     vi.stubEnv('WHOGOHOST_API_KEY', 'test-key');
     vi.stubEnv('WHOGOHOST_API_BASE_URL', 'https://reseller.example.test/api');
-    const tlds = Array.from({ length: 105 }, (_, index) => 'ext' + String(index).padStart(3, '0'));
+    const tlds = Array.from({ length: 105 }, (_, index) => 'ext' + String.fromCharCode(97 + Math.floor(index / 676), 97 + Math.floor(index / 26) % 26, 97 + index % 26));
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -77,10 +77,10 @@ describe('WhoGoHost bulk catalogue pricing', () => {
       throw new Error('Unexpected individual pricing endpoint: ' + url);
     }));
 
-    const result = await getWhoGoHostTldPricingForExtension('ext104');
+    const result = await getWhoGoHostTldPricingForExtension('extaee');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.data.tld).toBe('.ext104');
+    expect(result.data.tld).toBe('.extaee');
     expect(result.data.prices.register).toBe(5000);
     expect(calls.filter((url) => url.endsWith('/tlds'))).toHaveLength(2);
     expect(calls.filter((url) => url.endsWith('/tlds/pricing'))).toHaveLength(2);
