@@ -7,12 +7,12 @@ import { CheckCircle2, Clock3, Loader2, RefreshCw, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/supabase-client';
 import { formatNaira } from '@/lib/format';
+import { customerMessages } from '@/lib/customer-messages';
 
 type Confirmation = {
   status: string;
   amount: number;
   currency: string;
-  provider: string;
   reference: string;
   paidAt: string | null;
   invoiceNumber: string | null;
@@ -49,10 +49,11 @@ function PurchaseConfirmation() {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? 'We could not check this payment yet.');
+      if (!response.ok) throw new Error(customerMessages.paymentCheckFailed);
       setResult(data as Confirmation);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'We could not check this payment yet.');
+      console.error('[HostSuite] Payment confirmation check failed:', err);
+      setError(customerMessages.paymentCheckFailed);
     } finally {
       setChecking(false);
     }
@@ -115,7 +116,7 @@ function PurchaseConfirmation() {
           {paidThrough && <p className="mt-3 text-xs text-[#777777]">Paid-through date: {new Date(paidThrough).toLocaleDateString()}</p>}
           {result.invoiceNumber && <p className="mt-3 text-xs text-[#777777]">Invoice: {result.invoiceNumber}</p>}
         </>}
-        {pending && <p className="mt-3 text-sm leading-7 text-[#555555]">The payment provider has returned you to HostSuite. We are waiting for the verified payment update. Please don't pay again while this check is pending.</p>}
+        {pending && <p className="mt-3 text-sm leading-7 text-[#555555]">We are confirming your payment. Please do not pay again while this check is pending.</p>}
         {failed && <p className="mt-3 text-sm leading-7 text-[#555555]">No successful payment has been recorded for this order. You can check your billing page or try again.</p>}
         {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
         {pending && <Button onClick={() => void checkStatus()} disabled={checking} variant="outline" className="mt-6">

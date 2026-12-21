@@ -34,7 +34,7 @@ export default function DomainsPage() {
         </div>
       </section>
       <section className="mx-auto grid max-w-7xl gap-6 px-4 py-12 sm:px-6 md:grid-cols-2 lg:px-8">
-        <div className="rounded-2xl border border-border bg-card p-6"><LockKeyhole className="h-5 w-5 text-primary" /><h2 className="mt-4 text-lg font-semibold">Already own a domain?</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Sign in to view domains connected to your account and access the management controls available for your registrar.</p><Link href="/portal" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">Go to sign in <ArrowRight className="h-4 w-4" /></Link></div>
+        <div className="rounded-2xl border border-border bg-card p-6"><LockKeyhole className="h-5 w-5 text-primary" /><h2 className="mt-4 text-lg font-semibold">Already own a domain?</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Sign in to view domains connected to your account and manage your domain from your HostSuite account.</p><Link href="/portal" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">Go to sign in <ArrowRight className="h-4 w-4" /></Link></div>
         <div className="rounded-2xl border border-border bg-card p-6"><h2 className="text-lg font-semibold">Need help choosing?</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">If you are unsure which domain fits your business, HostSuite can help you work through the options.</p><Link href="/#diagnostic" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary">Get guided help <ArrowRight className="h-4 w-4" /></Link></div>
       </section>
     </SiteShell>

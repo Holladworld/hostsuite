@@ -47,7 +47,6 @@ export async function GET(request: Request) {
       status,
       amount: Number(order.total),
       currency: order.currency,
-      provider: order.provider,
       reference: order.provider_reference,
       paidAt: order.paid_at,
       invoiceNumber: invoice?.invoice_number ?? null,

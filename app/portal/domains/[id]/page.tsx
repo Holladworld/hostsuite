@@ -11,11 +11,11 @@ import { Input } from '@/components/ui/input';
 import { supabase, useAuth } from '@/lib/supabase-client';
 import { toast } from 'sonner';
 
-type Instance = { id: string; service_name: string; status: string; provider: string | null; provider_status: string | null; configuration: Record<string, unknown> | null; last_error: string | null; created_at: string; expires_at: string | null; renewal_due_at: string | null; auto_renew: boolean; renewal_status: string; };
+type Instance = { id: string; service_name: string; status: string; configuration: Record<string, unknown> | null; created_at: string; expires_at: string | null; renewal_due_at: string | null; auto_renew: boolean; renewal_status: string; };
 type DomainData = { nameservers: string[]; eppcode?: string; locked?: boolean; };
 
 function domainFrom(instance: Instance) { const value = instance.configuration?.domain; return typeof value === 'string' && value.trim() ? value.trim().toLowerCase() : instance.service_name; }
-function dateLabel(value: string | null) { return value ? new Date(value).toLocaleDateString('en-NG',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}) : 'Awaiting registrar confirmation'; }
+function dateLabel(value: string | null) { return value ? new Date(value).toLocaleDateString('en-NG',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}) : 'Awaiting confirmation'; }
 
 export default function DomainManagementPage() {
   const { id } = useParams<{ id: string }>();
@@ -30,8 +30,8 @@ export default function DomainManagementPage() {
 
   const loadInstance = useCallback(async () => {
     if (!user || !id) return;
-    const { data: row, error } = await supabase.from('service_instances').select('*').eq('id', id).eq('user_id', user.id).eq('service_type', 'domain').single();
-    if (error || !row) { toast.error('Domain service not found.'); return; }
+    const { data: row, error } = await supabase.from('service_instances').select('id,service_name,status,configuration,created_at,expires_at,renewal_due_at,auto_renew,renewal_status').eq('id', id).eq('user_id', user.id).eq('service_type', 'domain').single();
+    if (error || !row) { toast.error('We could not find this domain. Please refresh and try again.'); return; }
     setInstance(row as Instance);
   }, [id, user]);
 
@@ -43,7 +43,7 @@ export default function DomainManagementPage() {
     const url = method === 'GET' ? `/api/domains/manage?serviceId=${encodeURIComponent(id)}&action=${action}` : '/api/domains/manage';
     const response = await fetch(url, { method, headers, ...(method === 'POST' ? { body: JSON.stringify({ serviceId: id, action, ...payload }) } : {}) });
     const result = await response.json() as DomainData & { error?: string };
-    if (!response.ok) throw new Error(result.error ?? 'Provider request failed.');
+    if (!response.ok) throw new Error('We could not update your domain just now. Please try again.');
     return result;
   }, [id]);
 
@@ -57,7 +57,7 @@ export default function DomainManagementPage() {
       if (lock.status === 'fulfilled') next.locked = lock.value.locked;
       if (next.nameservers.length) setDraftNameservers([...next.nameservers, '', ''].slice(0, 5));
       setData(next);
-      if (nameservers.status === 'rejected' && lock.status === 'rejected') toast.error(nameservers.reason instanceof Error ? nameservers.reason.message : 'Unable to reach the domain provider.');
+      if (nameservers.status === 'rejected' && lock.status === 'rejected') { console.error('[HostSuite] Domain settings could not be loaded:', nameservers.reason, lock.reason); toast.error('We could not load your domain settings. Please try again shortly.'); }
     } finally { setLoadingData(false); }
   }, [api, instance]);
 
@@ -70,15 +70,15 @@ export default function DomainManagementPage() {
     if (new Set(nameservers).size !== nameservers.length) { toast.error('Nameservers must be unique.'); return; }
     setSaving(true);
     try { const result = await api('nameservers', 'POST', { nameservers }); setData((current) => ({ ...current, nameservers: result.nameservers ?? nameservers })); setDraftNameservers([...(result.nameservers ?? nameservers), '', ''].slice(0, 5)); toast.success('Nameservers updated.'); }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to update nameservers.'); }
+    catch (error) { console.error('[HostSuite] Nameserver update failed:', error); toast.error('We could not save your nameservers. Please try again.'); }
     finally { setSaving(false); }
   }
 
   async function toggleLock() {
     if (typeof data.locked !== 'boolean') return;
     setSaving(true);
-    try { const result = await api('lock', 'POST', { locked: !data.locked }); setData((current) => ({ ...current, locked: result.locked })); toast.success(result.locked ? 'Registrar lock enabled.' : 'Registrar lock disabled.'); }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to update registrar lock.'); }
+    try { const result = await api('lock', 'POST', { locked: !data.locked }); setData((current) => ({ ...current, locked: result.locked })); toast.success(result.locked ? 'Domain transfer lock enabled.' : 'Domain transfer lock disabled.'); }
+    catch (error) { console.error('[HostSuite] Domain lock update failed:', error); toast.error('We could not update your domain lock. Please try again.'); }
     finally { setSaving(false); }
   }
 
@@ -86,7 +86,7 @@ export default function DomainManagementPage() {
     if (showEpp) { setShowEpp(false); return; }
     setSaving(true);
     try { const result = await api('epp'); setData((current) => ({ ...current, eppcode: result.eppcode })); setShowEpp(true); }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to retrieve EPP code.'); }
+    catch (error) { console.error('[HostSuite] Domain transfer code retrieval failed:', error); toast.error('We could not retrieve your transfer code. Please try again.'); }
     finally { setSaving(false); }
   }
 
@@ -97,16 +97,16 @@ export default function DomainManagementPage() {
 
   return <main className="min-h-screen bg-background px-4 py-8 sm:px-6 lg:px-8"><div className="mx-auto max-w-6xl">
     <Link href="/portal/domains" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Domains</Link>
-    <div className="mt-7 flex flex-col gap-4 sm:flex-row sm:items-start"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Globe className="h-6 w-6" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium text-primary">Domain management</p><h1 className="break-all font-display text-3xl font-bold tracking-tight">{domain}</h1><p className="mt-1 text-sm text-muted-foreground">{instance.provider || 'Provider not configured'} · {instance.provider_status || instance.status}</p></div><Badge variant={instance.status === 'active' ? 'default' : 'outline'} className="w-fit capitalize">{instance.status.replaceAll('_', ' ')}</Badge></div>
-    {instance.last_error && <div className="mt-6 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p className="font-semibold">This domain needs attention</p><p className="mt-1 text-muted-foreground">{instance.last_error}</p></div>}
+    <div className="mt-7 flex flex-col gap-4 sm:flex-row sm:items-start"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Globe className="h-6 w-6" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium text-primary">Domain management</p><h1 className="break-all font-display text-3xl font-bold tracking-tight">{domain}</h1><p className="mt-1 text-sm text-muted-foreground">Managed by HostSuite</p></div><Badge variant={instance.status === 'active' ? 'default' : 'outline'} className="w-fit capitalize">{instance.status.replaceAll('_', ' ')}</Badge></div>
+    {['provisioning_failed', 'attention_needed'].includes(instance.status) && <div className="mt-6 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p className="font-semibold">This domain needs attention</p><p className="mt-1 text-muted-foreground">Your domain setup needs attention. Please contact HostSuite support for help.</p></div>}
     <div className="mt-7 grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-      <Card><CardHeader><CardTitle>Nameservers</CardTitle><CardDescription>These are read from and written to the live domain registrar. Changes can take time to propagate.</CardDescription></CardHeader><CardContent className="space-y-4"><div className="space-y-3">{draftNameservers.map((value, index) => <div key={index} className="flex gap-2"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border text-xs text-muted-foreground">NS{index + 1}</div><Input value={value} onChange={(event) => setDraftNameservers((current) => current.map((item, i) => i === index ? event.target.value : item))} placeholder="ns1.example.com" disabled={saving} /></div>)}</div><div className="flex flex-wrap gap-2"><Button onClick={() => void saveNameservers()} disabled={saving || loadingData}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Server className="mr-2 h-4 w-4" />}Save nameservers</Button><Button variant="outline" onClick={() => void loadProviderData()} disabled={loadingData || saving}><RefreshCw className={`mr-2 h-4 w-4 ${loadingData ? 'animate-spin' : ''}`} />Refresh</Button></div></CardContent></Card>
+      <Card><CardHeader><CardTitle>Nameservers</CardTitle><CardDescription>These settings control where your domain points. Changes can take time to take effect.</CardDescription></CardHeader><CardContent className="space-y-4"><div className="space-y-3">{draftNameservers.map((value, index) => <div key={index} className="flex gap-2"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border text-xs text-muted-foreground">NS{index + 1}</div><Input value={value} onChange={(event) => setDraftNameservers((current) => current.map((item, i) => i === index ? event.target.value : item))} placeholder="ns1.example.com" disabled={saving} /></div>)}</div><div className="flex flex-wrap gap-2"><Button onClick={() => void saveNameservers()} disabled={saving || loadingData}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Server className="mr-2 h-4 w-4" />}Save nameservers</Button><Button variant="outline" onClick={() => void loadProviderData()} disabled={loadingData || saving}><RefreshCw className={`mr-2 h-4 w-4 ${loadingData ? 'animate-spin' : ''}`} />Refresh</Button></div></CardContent></Card>
       <div className="space-y-5">
-        <Card><CardHeader><CardTitle>Registrar lock</CardTitle><CardDescription>Locking helps prevent unauthorized domain transfers.</CardDescription></CardHeader><CardContent><div className="flex items-center justify-between gap-4"><div className="flex items-center gap-3">{data.locked ? <Lock className="h-5 w-5 text-primary" /> : <Unlock className="h-5 w-5 text-muted-foreground" />}<div><p className="font-medium">{typeof data.locked === 'boolean' ? (data.locked ? 'Locked' : 'Unlocked') : 'Unavailable'}</p><p className="text-xs text-muted-foreground">Live registrar state</p></div></div><Button variant="outline" onClick={() => void toggleLock()} disabled={saving || typeof data.locked !== 'boolean'}>{data.locked ? 'Unlock' : 'Lock'}</Button></div></CardContent></Card>
-        <Card><CardHeader><CardTitle>EPP / transfer code</CardTitle><CardDescription>Reveal this only when you need to transfer the domain to another registrar.</CardDescription></CardHeader><CardContent><div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => void revealEpp()} disabled={saving}><KeyRound className="mr-2 h-4 w-4" />{showEpp ? 'Hide EPP code' : 'Reveal EPP code'}</Button>{showEpp && data.eppcode && <Button variant="ghost" size="icon" onClick={() => void copyEpp()} aria-label="Copy EPP code"><Copy className="h-4 w-4" /></Button>}</div>{showEpp && data.eppcode && <div className="mt-3 flex items-center gap-2 rounded-lg border bg-muted/40 p-3 font-mono text-sm"><span className="break-all">{data.eppcode}</span><Check className="ml-auto h-4 w-4 shrink-0 text-primary" /></div>}</CardContent></Card>
-        <Card><CardHeader><CardTitle>Expiry &amp; renewal</CardTitle><CardDescription>Dates are shown only when confirmed by the registrar or the HostSuite service term.</CardDescription></CardHeader><CardContent className="space-y-3"><div><p className="text-xs text-muted-foreground">Registrar expiry date</p><p className="mt-1 font-semibold">{dateLabel(instance.expires_at)}</p></div><div><p className="text-xs text-muted-foreground">Renewal due</p><p className="mt-1 font-semibold">{dateLabel(instance.renewal_due_at)}</p></div><div><p className="text-xs text-muted-foreground">Automatic renewal</p><p className="mt-1 font-semibold">{instance.auto_renew?'On':'Off'}</p></div><p className="text-xs leading-5 text-muted-foreground">Automatic renewal is off. Renewal checkout will be enabled after the registrar renewal and payment workflows are verified.</p></CardContent></Card>
+        <Card><CardHeader><CardTitle>Domain transfer lock</CardTitle><CardDescription>Locking helps prevent unauthorized domain transfers.</CardDescription></CardHeader><CardContent><div className="flex items-center justify-between gap-4"><div className="flex items-center gap-3">{data.locked ? <Lock className="h-5 w-5 text-primary" /> : <Unlock className="h-5 w-5 text-muted-foreground" />}<div><p className="font-medium">{typeof data.locked === 'boolean' ? (data.locked ? 'Locked' : 'Unlocked') : 'Unavailable'}</p><p className="text-xs text-muted-foreground">Current status</p></div></div><Button variant="outline" onClick={() => void toggleLock()} disabled={saving || typeof data.locked !== 'boolean'}>{data.locked ? 'Unlock' : 'Lock'}</Button></div></CardContent></Card>
+        <Card><CardHeader><CardTitle>Domain transfer code</CardTitle><CardDescription>Reveal this code if you need to move your domain elsewhere.</CardDescription></CardHeader><CardContent><div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => void revealEpp()} disabled={saving}><KeyRound className="mr-2 h-4 w-4" />{showEpp ? 'Hide EPP code' : 'Reveal EPP code'}</Button>{showEpp && data.eppcode && <Button variant="ghost" size="icon" onClick={() => void copyEpp()} aria-label="Copy EPP code"><Copy className="h-4 w-4" /></Button>}</div>{showEpp && data.eppcode && <div className="mt-3 flex items-center gap-2 rounded-lg border bg-muted/40 p-3 font-mono text-sm"><span className="break-all">{data.eppcode}</span><Check className="ml-auto h-4 w-4 shrink-0 text-primary" /></div>}</CardContent></Card>
+        <Card><CardHeader><CardTitle>Expiry &amp; renewal</CardTitle><CardDescription>Dates are shown when confirmed by HostSuite.</CardDescription></CardHeader><CardContent className="space-y-3"><div><p className="text-xs text-muted-foreground">Expiry date</p><p className="mt-1 font-semibold">{dateLabel(instance.expires_at)}</p></div><div><p className="text-xs text-muted-foreground">Renewal due</p><p className="mt-1 font-semibold">{dateLabel(instance.renewal_due_at)}</p></div><div><p className="text-xs text-muted-foreground">Automatic renewal</p><p className="mt-1 font-semibold">{instance.auto_renew?'On':'Off'}</p></div><p className="text-xs leading-5 text-muted-foreground">Automatic renewal is not available yet. HostSuite will let you know when it is ready.</p></CardContent></Card>
       </div>
     </div>
-    <p className="mt-6 text-xs text-muted-foreground">Provider controls are live only when the configured reseller adapter supports them. HostSuite will show an honest unavailable state instead of inventing domain data.</p>
+    <p className="mt-6 text-xs text-muted-foreground">HostSuite shows only the domain settings currently available for your account.</p>
   </div></main>;
 }

@@ -4,6 +4,7 @@ import { lookupDomainAvailability } from '@/lib/domains/rdap';
 import { getWhoGoHostTldPricingCatalogue } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
+import { customerMessages } from '@/lib/customer-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
         purchaseReady: false,
         message: availability.status === 'registered'
           ? 'This domain is already registered.'
-          : availability.message || 'The registry could not confirm availability. Please try again.',
+          : customerMessages.domainCheckFailed,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -58,10 +59,10 @@ export async function GET(request: Request) {
     // HTTP 400 for this account, so checkout must re-read the bulk catalogue.
     const supplierCatalogue = await getWhoGoHostTldPricingCatalogue({ offset: 0, limit: 100 });
     if (!supplierCatalogue.ok) {
+      console.error('Domain registration price lookup failed:', { domain, result: supplierCatalogue });
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: [{ operation: 'register', amount: null, verified: false }],
-        message: 'The latest supplier registration price could not be verified. No payment will be taken.',
+          message: customerMessages.domainPriceUnavailable,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
     const supplierTld = supplierCatalogue.data.rows.find((row) => row.tld === tld);
@@ -69,16 +70,14 @@ export async function GET(request: Request) {
     if (typeof supplierCost !== 'number' || !Number.isFinite(supplierCost) || supplierCost <= 0) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: [{ operation: 'register', amount: null, verified: false }],
-        message: 'The supplier has not provided a verified one-year registration price for this extension. No payment will be taken.',
+          message: customerMessages.domainPriceUnavailable,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (!product) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: [{ operation: 'register', amount: supplierCost, verified: true }],
-        message: 'The registrar returned a price, but this extension is not configured in HostSuite checkout.',
+        message: customerMessages.domainNotForSale,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -87,8 +86,7 @@ export async function GET(request: Request) {
     if (providerBlock) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: [{ operation: 'register', amount: supplierCost, verified: true }],
-        message: providerBlock,
+        message: customerMessages.checkoutUnavailable
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -99,8 +97,7 @@ export async function GET(request: Request) {
     if (!savedRows || !isLiveVerifiedDomainRegistrationPrice(savedRows)) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-        supplierQuotes: [{ operation: 'register', amount: supplierCost, verified: true }],
-        message: 'Registration pricing has not been verified in HostSuite yet. No payment will be taken.',
+        message: 'We could not confirm the current registration price. Please try again shortly.',
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -113,12 +110,10 @@ export async function GET(request: Request) {
         product_type: product.product_type, billing_mode: product.billing_mode,
         currency: product.currency, price: retailPrice, interval: product.interval,
       },
-      supplierQuotes: [{ operation: 'register', amount: supplierCost, verified: true }],
-      pricing: { supplierCost, markupPct, retailPrice, quotedAt: new Date().toISOString() },
-      message: 'The live registration price and Vobels markup are verified. The price will be checked again before payment.',
+      message: 'Your domain is available and the registration price is confirmed.',
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Domain checkout quote verification failed', error);
-    return NextResponse.json({ error: 'We could not verify the registrar price right now. Please try again.' }, { status: 503 });
+    return NextResponse.json({ error: 'We could not confirm this domain right now. Please try again shortly.' }, { status: 503 });
   }
 }

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
 import { getPaymentProvider } from '@/lib/payments/providers';
+import { customerMessages } from '@/lib/customer-messages';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 
 const serviceSchema = z.enum(['domain', 'hosting', 'email', 'website']);
@@ -69,9 +70,9 @@ export async function GET(request: Request) {
       const providerName = getProductProviderName(parsed.data, product.metadata);
       const providerBlock = getCheckoutProviderBlock(parsed.data, providerName);
       const domainPriceBlock = parsed.data === 'domain' && !verifiedDomainProductIds.has(product.id)
-        ? 'This extension is not ready for online purchase. Registration, renewal and transfer prices must all be verified with the supplier first.'
+        ? customerMessages.domainNotForSale
         : null;
-      const message = providerBlock ?? domainPriceBlock;
+      const message = providerBlock ? customerMessages.checkoutUnavailable : domainPriceBlock;
       return { available: !message, message };
     });
 

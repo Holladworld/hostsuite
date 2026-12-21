@@ -15,11 +15,6 @@ type Instance = {
   service_type: string;
   service_name: string;
   status: string;
-  provider: string | null;
-  provider_status: string | null;
-  provider_resource_id: string | null;
-  control_panel_url: string | null;
-  last_error: string | null;
   configuration: Record<string, unknown> | null;
   created_at: string;
   provisioned_at: string | null;
@@ -62,7 +57,6 @@ export default function ServiceManagementPage() {
   const router = useRouter();
   const [instance, setInstance] = useState<Instance | null>(null);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
-  const [providerConfigured, setProviderConfigured] = useState(true);
   const [busy, setBusy] = useState(false);
 
   async function load() {
@@ -70,7 +64,7 @@ export default function ServiceManagementPage() {
 
     const { data, error } = await supabase
       .from('service_instances')
-      .select('*')
+      .select('id,service_type,service_name,status,configuration,created_at,provisioned_at')
       .eq('id', id)
       .eq('user_id', user.id)
       .single();
@@ -84,14 +78,12 @@ export default function ServiceManagementPage() {
 
     const response = await fetch('/api/provider/capabilities').catch(() => null);
     if (!response?.ok) {
-      setProviderConfigured(false);
       setCapabilities([]);
       return;
     }
 
     const result = (await response.json()) as { capabilities?: Capability[] };
     setCapabilities(result.capabilities ?? []);
-    setProviderConfigured(true);
   }
 
   useEffect(() => {
@@ -117,9 +109,9 @@ export default function ServiceManagementPage() {
           Authorization: `Bearer ${session?.access_token ?? ''}`,
         },
       });
-      const result = (await response.json()) as { error?: string; status?: string };
+      const result = (await response.json()) as { status?: string };
 
-      if (!response.ok) throw new Error(result.error ?? 'Provisioning failed.');
+      if (!response.ok) throw new Error('Your service could not be set up just yet. Please try again.');
 
       toast.success(
         result.status === 'active'
@@ -128,7 +120,8 @@ export default function ServiceManagementPage() {
       );
       await load();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to provision service.');
+      console.error('[HostSuite] Service setup retry failed:', error);
+      toast.error('Your service could not be set up just yet. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -154,7 +147,7 @@ export default function ServiceManagementPage() {
     : [];
   const caps = capabilityFor(instance.service_type);
   const available = caps.filter((capability) => capabilities.includes(capability));
-  const managementReady = providerConfigured && available.length > 0;
+  const managementReady = available.length > 0;
   const isActive = instance.status === 'active';
 
   return (
@@ -178,19 +171,19 @@ export default function ServiceManagementPage() {
               {instance.service_name}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {instance.provider || 'HostSuite service'} · Added{' '}
+              Managed by HostSuite · Added{' '}
               {new Date(instance.created_at).toLocaleDateString()}
             </p>
           </div>
           <Badge className="w-fit capitalize">{prettyStatus(instance.status)}</Badge>
         </div>
 
-        {instance.last_error && (
+        {['provisioning_failed', 'attention_needed'].includes(instance.status) && (
           <div className="mt-6 flex gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
             <div>
               <p className="font-semibold">This service needs attention</p>
-              <p className="mt-1 text-muted-foreground">{instance.last_error}</p>
+              <p className="mt-1 text-muted-foreground">Your service setup needs attention. Please contact HostSuite support for help.</p>
             </div>
           </div>
         )}
@@ -200,8 +193,7 @@ export default function ServiceManagementPage() {
             <CardHeader>
               <CardTitle>Service management</CardTitle>
               <CardDescription>
-                Controls shown here are driven by the service type, saved order configuration and provider
-                capabilities. Unsupported operations are not presented as working.
+                The options below are available for your service. Some actions may not be available yet.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -210,15 +202,13 @@ export default function ServiceManagementPage() {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Info label="Primary domain" value={domain} />
                     <Info label="Hosting plan" value={plan} />
-                    <Info label="Provider resource" value={text(instance.provider_resource_id)} />
-                    <Info label="Provider status" value={text(instance.provider_status, 'Waiting for provider')} />
                   </div>
                   <ActionGrid
                     actions={[
                       {
-                        label: 'Open control panel',
-                        href: instance.control_panel_url,
-                        enabled: Boolean(instance.control_panel_url),
+                        label: 'Manage hosting',
+                        href: '/portal/hosting',
+                        enabled: true,
                         capability: 'hosting.controlPanel',
                       },
                       {
@@ -235,10 +225,9 @@ export default function ServiceManagementPage() {
                 <div className="space-y-5">
                   <Info label="Domain" value={domain} />
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Info label="Provider" value={text(instance.provider)} />
                     <Info
                       label="Registration state"
-                      value={text(instance.provider_status, prettyStatus(instance.status))}
+                      value={prettyStatus(instance.status)}
                     />
                   </div>
                   <ActionGrid
@@ -309,10 +298,9 @@ export default function ServiceManagementPage() {
                 <div className="space-y-5">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Info label="Connected domain" value={domain} />
-                    <Info label="Provider" value={text(instance.provider, 'HostSuite')} />
                     <Info
                       label="Deployment state"
-                      value={text(instance.provider_status, prettyStatus(instance.status))}
+                      value={prettyStatus(instance.status)}
                     />
                   </div>
                   <ActionGrid
@@ -359,12 +347,10 @@ export default function ServiceManagementPage() {
                   )}
                   <div>
                     <p className="font-medium">
-                      {managementReady ? 'Provider capabilities available' : 'Provider connection pending'}
+                      {managementReady ? 'Service controls available' : 'Some service controls are not available yet'}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {providerConfigured
-                        ? `${available.length} supported capability${available.length === 1 ? '' : 'ies'} reported.`
-                        : 'Live reseller credentials/API are not configured in this environment.'}
+                      {managementReady ? 'You can use the available options above.' : 'HostSuite will show more options here when they are ready.'}
                     </p>
                   </div>
                 </div>
@@ -377,7 +363,7 @@ export default function ServiceManagementPage() {
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-muted-foreground">
-                  Paid orders become service instances. Provisioning records the real provider resource and state.
+                  Your service is being set up after payment. Check back here for updates.
                 </p>
                 {['paid', 'provisioning_failed'].includes(instance.status) && (
                   <Button
@@ -409,7 +395,7 @@ export default function ServiceManagementPage() {
               <CardContent className="p-5">
                 <p className="font-semibold">Need us to handle it?</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Use the support desk for provider actions that are not yet exposed as self-service controls.
+                  Need help with an action that is not shown here? Contact HostSuite support.
                 </p>
                 <Button asChild variant="outline" className="mt-4 w-full">
                   <Link href="/portal/support">Ask HostSuite for help</Link>
@@ -420,8 +406,7 @@ export default function ServiceManagementPage() {
         </section>
 
         <p className="mt-6 text-xs text-muted-foreground">
-          HostSuite keeps the order configuration with this service instance, so the domain, plan and requested
-          email addresses selected during checkout remain available to provisioning and customer management.
+          Your service details and the choices you made during checkout are saved in your HostSuite account.
         </p>
       </div>
     </main>
@@ -444,10 +429,14 @@ function ActionGrid({ actions }: { actions: ServiceAction[] }) {
         if (action.href) {
           return (
             <Button key={action.label} asChild>
-              <a href={action.href} target="_blank" rel="noreferrer">
-                {action.label}
-                <ExternalLink className="ml-2 h-4 w-4" />
-              </a>
+              {action.href.startsWith('/') ? (
+                <Link href={action.href}>{action.label}</Link>
+              ) : (
+                <a href={action.href} target="_blank" rel="noreferrer">
+                  {action.label}
+                  <ExternalLink className="ml-2 h-4 w-4" />
+                </a>
+              )}
             </Button>
           );
         }
@@ -457,7 +446,7 @@ function ActionGrid({ actions }: { actions: ServiceAction[] }) {
             key={action.label}
             variant="outline"
             disabled={!action.enabled}
-            title={!action.enabled ? `Requires ${action.capability}` : undefined}
+            title={!action.enabled ? 'This option is not available yet.' : undefined}
           >
             {action.label}
           </Button>

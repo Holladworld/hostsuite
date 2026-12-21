@@ -3,6 +3,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { lookupDomainAvailability } from '@/lib/domains/rdap';
 import { domainCandidates } from '@/lib/domains/domain-candidates';
 import { isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
+import { customerMessages } from '@/lib/customer-messages';
 
 export const dynamic = 'force-dynamic';
 
@@ -125,14 +126,14 @@ export async function GET(request: Request) {
       const registrationPrice = savedOperations?.get('register');
       const registrationVerified = isLiveVerifiedDomainRegistrationPrice(registrationPrice);
       // Search uses only the already-verified catalogue snapshot. The checkout
-      // endpoint performs a fresh supplier quote check before any payment step.
+      // endpoint performs a fresh price confirmation before any payment step.
       const priceVerified = Boolean(product && registrationVerified);
       const displayedPrice = priceVerified ? Number(registrationPrice!.retail_price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
         ? !product
-          ? 'This extension is not configured for HostSuite checkout.'
-          : 'The registration price is not yet verified in our catalogue.'
-        : lookup.status === 'indeterminate' ? lookup.message : null;
+          ? customerMessages.domainNotForSale
+          : customerMessages.domainPriceUnavailable
+        : lookup.status === 'indeterminate' ? customerMessages.domainCheckFailed : null;
       return {
         domain,
         tld,

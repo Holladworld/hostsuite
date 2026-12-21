@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getPaymentProviderStatus } from '@/lib/payments/providers';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,15 +21,19 @@ export async function GET(request: Request) {
     if (expiryError) throw expiryError;
 
     const [orders, invoices, subscriptions] = await Promise.all([
-      admin.from('billing_orders').select('id,status,currency,subtotal,payment_fee_total,total,provider,provider_reference,created_at,paid_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20),
+      admin.from('billing_orders').select('id,status,currency,subtotal,payment_fee_total,total,created_at,paid_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20),
       admin.from('billing_invoices').select('id,invoice_number,status,currency,subtotal,payment_fee_total,total,pricing_snapshot,due_at,paid_at,created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20),
-      admin.from('billing_subscriptions').select('id,service_name,amount,currency,interval,status,next_billing_at,auto_renew,provider,cancel_at_period_end,current_period_end,failed_payment_count,last_payment_error').eq('user_id', user.id).order('next_billing_at', { ascending: true }).limit(20),
+      admin.from('billing_subscriptions').select('id,service_name,amount,currency,interval,status,next_billing_at,auto_renew,provider,cancel_at_period_end,current_period_end,failed_payment_count').eq('user_id', user.id).order('next_billing_at', { ascending: true }).limit(20),
     ]);
     if (orders.error) throw orders.error;
     if (invoices.error) throw invoices.error;
     if (subscriptions.error) throw subscriptions.error;
 
-    return NextResponse.json({ provider: getPaymentProviderStatus(), orders: orders.data ?? [], invoices: invoices.data ?? [], subscriptions: subscriptions.data ?? [] });
+    const safeSubscriptions = (subscriptions.data ?? []).map(({ provider, ...subscription }) => ({
+      ...subscription,
+      can_update_payment_method: provider === 'paystack',
+    }));
+    return NextResponse.json({ orders: orders.data ?? [], invoices: invoices.data ?? [], subscriptions: safeSubscriptions });
   } catch (error) {
     console.error('Billing summary failed', error);
     return NextResponse.json({ error: 'We could not load your billing information right now.' }, { status: 500 });
