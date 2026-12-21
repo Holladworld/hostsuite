@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     // when the inventory endpoint is temporarily unavailable.
     const supplierInventory = await getWhoGoHostAvailableTlds();
     const supplierTlds = supplierInventory.ok ? supplierInventory.data.tlds : [];
-    const discoveryTlds = Array.from(new Set([...supportedTlds, ...supplierTlds]));
+    const discoveryTlds = Array.from(new Set([...supportedTlds, ...supplierTlds, ...COMMON_RDAP_TLDS]));
     const candidates = domainCandidates(query, discoveryTlds);
     if (!candidates) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
@@ -124,10 +124,8 @@ export async function GET(request: Request) {
       const supplierCostMatches = liveQuote?.ok && savedRegistration?.quote_status === 'live_verified'
         && Boolean(savedRegistration.verified_at) && savedSupplierCost > 0
         && Math.abs(liveQuote.data.amount - savedSupplierCost) < 0.01;
-      // A domain is shown as available only when RDAP says it is free,
-      // WhoGoHost returns a live registration quote, and that supplier cost
-      // matches the verified supplier-cost basis in our active catalogue.
-      // RDAP-only and unconfigured extensions must never be labelled available.
+      // Registry availability is independent of supplier fulfilment. Keep
+      // pricing and checkout verification separate from the RDAP result.
       const priceVerified = Boolean(product && allOperationsVerified && supplierCostMatches);
       const displayedPrice = priceVerified ? Number(product!.price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
@@ -148,7 +146,7 @@ export async function GET(request: Request) {
         price: displayedPrice,
         currency: product?.currency ?? 'NGN',
         productId: product?.id ?? null,
-        checkoutAvailable: confirmedAvailable,
+        checkoutAvailable: priceVerified,
         priceEstimated: false,
         priceMessage: verificationMessage,
         checkoutMessage: !liveQuote?.ok
