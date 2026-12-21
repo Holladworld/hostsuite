@@ -93,8 +93,8 @@ export async function GET(request: Request) {
     }
 
     const priorityOrder = [
-      '.com', '.com.ng', '.name.ng', '.mobi.ng', '.net.ng', '.edu.ng',
-      '.ng', '.org.ng', '.africa', '.net', '.org', '.co', '.online', '.io',
+      '.com', '.com.ng', '.org', '.ng', '.net', '.org.ng', '.name.ng', '.mobi.ng',
+      '.net.ng', '.edu.ng', '.africa', '.co', '.online', '.io',
     ];
     const candidates = query.includes('.')
       ? Array.from(new Set([
