@@ -27,6 +27,7 @@ function ManagedPlanCheckout() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [recurringConsent, setRecurringConsent] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState('');
+  const [infrastructureChoice, setInfrastructureChoice] = useState<'standard' | 'server' | 'unknown' | ''>('');
 
   useEffect(() => { setIdempotencyKey(crypto.randomUUID()); }, [planKey, interval]);
 
@@ -55,6 +56,7 @@ function ManagedPlanCheckout() {
   async function beginCheckout() {
     if (!session?.access_token) { setError('Your sign-in session has expired. Please sign in again.'); return; }
     if (!idempotencyKey) { setError('Preparing secure checkout. Please try again in a moment.'); return; }
+    if (infrastructureChoice !== 'standard') { setError('Confirm that your website uses a supported platform or standard managed hosting before continuing.'); return; }
     if (!termsAccepted) { setError('Please accept the managed-care terms before continuing.'); return; }
     if (autoRenew && !recurringConsent) { setError('Please authorize recurring payments, or turn automatic renewal off.'); return; }
     setBusy(true); setError('');
@@ -62,7 +64,7 @@ function ManagedPlanCheckout() {
       const response = await fetch('/api/billing/managed-plans', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ planKey, interval, autoRenew, termsAccepted, recurringConsent, idempotencyKey }),
+        body: JSON.stringify({ planKey, interval, autoRenew, termsAccepted, recurringConsent, infrastructureChoice, idempotencyKey }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'We could not start checkout.');
@@ -93,6 +95,17 @@ function ManagedPlanCheckout() {
         <div className="my-7 border-t border-[#E5E5E5]" />
         <div className="flex items-start gap-3 text-sm leading-6 text-[#555555]"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#5D2A86]" /><p>Payment is processed securely by {session ? 'HostSuite’s configured payment provider' : 'the payment provider'}. The amount is calculated on the server from HostSuite’s active plan price.</p></div>
 
+        <div className="mt-6 rounded-xl border border-[#E5E5E5] p-4">
+          <p className="text-sm font-semibold text-[#000000]">What hosting environment does your website use?</p>
+          <p className="mt-1 text-xs leading-5 text-[#555555]">Standard plans cover supported website platforms and ordinary managed hosting. They do not include server-level administration.</p>
+          <div className="mt-4 space-y-3">
+            <label className="flex cursor-pointer items-start gap-3 text-sm leading-5"><input type="radio" name="infrastructureChoice" value="standard" checked={infrastructureChoice === 'standard'} onChange={() => setInfrastructureChoice('standard')} className="mt-1 accent-[#5D2A86]" /><span><strong className="block">Standard website platform or managed hosting</strong><span className="text-xs text-[#666666]">For example, WordPress on ordinary cPanel hosting, Shopify, Wix, Squarespace or Webflow.</span></span></label>
+            <label className="flex cursor-pointer items-start gap-3 text-sm leading-5"><input type="radio" name="infrastructureChoice" value="server" checked={infrastructureChoice === 'server'} onChange={() => setInfrastructureChoice('server')} className="mt-1 accent-[#5D2A86]" /><span><strong className="block">VPS, dedicated server or cloud infrastructure</strong><span className="text-xs text-[#666666]">This requires a separate Custom Infrastructure Management assessment.</span></span></label>
+            <label className="flex cursor-pointer items-start gap-3 text-sm leading-5"><input type="radio" name="infrastructureChoice" value="unknown" checked={infrastructureChoice === 'unknown'} onChange={() => setInfrastructureChoice('unknown')} className="mt-1 accent-[#5D2A86]" /><span><strong className="block">I don't know</strong><span className="text-xs text-[#666666]">Contact HostSuite so we can help identify the right service before payment.</span></span></label>
+          </div>
+          {(infrastructureChoice === 'server' || infrastructureChoice === 'unknown') && <div className="mt-4 rounded-lg border border-[#5D2A86]/20 bg-[#F7F7F7] p-3 text-sm text-[#51445F]">Standard subscriptions cannot be purchased with this selection. <Link href="/?issue=custom-build#diagnostic" className="font-semibold text-[#5D2A86] underline">Request a custom assessment</Link>.</div>}
+        </div>
+
         {plan.pricingStage === 'standard' && <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-[#E5E5E5] bg-[#F7F7F7] p-4">
           <input type="checkbox" checked={autoRenew} onChange={(event) => { setAutoRenew(event.target.checked); setRecurringConsent(false); setIdempotencyKey(crypto.randomUUID()); }} className="mt-1 h-4 w-4 accent-[#5D2A86]" />
           <span><span className="block text-sm font-semibold text-[#000000]">Keep my managed-care plan renewing automatically</span><span className="mt-1 block text-xs leading-5 text-[#555555]">Optional. If enabled, you will be charged {formatNaira(plan.totalAmount)} every {period} until you cancel. You can switch this off at any time; cancellation will stop the next charge while your already-paid service period remains active.</span></span>
@@ -106,12 +119,12 @@ function ManagedPlanCheckout() {
 
         <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm leading-6 text-[#51445F]">
           <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} className="mt-1 h-4 w-4 accent-[#5D2A86]" />
-          <span>I agree to HostSuite’s <Link href="/terms" className="font-semibold text-[#5D2A86] underline underline-offset-2">Terms of Service</Link> and understand that the plan covers only the services and allowances described in the selected plan.</span>
+          <span>I agree to HostSuite’s <Link href="/terms" className="font-semibold text-[#5D2A86] underline underline-offset-2">Terms of Service</Link> and <Link href="/service-policy" className="font-semibold text-[#5D2A86] underline underline-offset-2">Managed Service Policy</Link>, including the scope and infrastructure eligibility rules.</span>
         </label>
 
         {(plan.pricingStage === 'launch' || !autoRenew) && <p className="mt-3 rounded-lg bg-[#F7F7F7] p-3 text-xs leading-5 text-[#555555]">Automatic renewal is off. You will pay for this {period} only; HostSuite will not automatically charge you again. You can purchase another term later.</p>}
 
-        <Button onClick={beginCheckout} disabled={busy || !idempotencyKey || !termsAccepted || (autoRenew && !recurringConsent)} className="mt-8 h-12 w-full rounded-none bg-[#000000] text-white hover:bg-[#5D2A86]">
+        <Button onClick={beginCheckout} disabled={busy || !idempotencyKey || infrastructureChoice !== 'standard' || !termsAccepted || (autoRenew && !recurringConsent)} className="mt-8 h-12 w-full rounded-none bg-[#000000] text-white hover:bg-[#5D2A86]">
           {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Connecting to payment…</> : <>Continue to secure payment <ArrowRight className="ml-2 h-4 w-4" /></>}
         </Button>
         <p className="mt-3 text-center text-xs text-[#666666]">Signed in as {user.email}</p>
