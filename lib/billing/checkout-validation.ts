@@ -100,7 +100,6 @@ export function validateCheckoutItemConfiguration(
   }
 
   if (productType === 'hosting') {
-    if (config.mode === 'new') return { ok: false, error: 'Register the domain first, or choose a domain you already own before purchasing hosting.' };
     if (!config.domain) return { ok: false, error: 'Hosting requires a valid domain name.' };
     return {
       ok: true,
