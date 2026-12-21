@@ -70,17 +70,17 @@ export async function POST(request: Request) {
 
   stage = 'database_client';
   const admin = createAdminSupabaseClient();
-  stage = 'database_read';
-  const [{ data: products, error: productsError }, { data: prices, error: pricesError }] = await Promise.all([
-    admin.from('billing_products')
-      .select('id,name,slug,price,metadata,active')
-      .eq('product_type', 'domain')
-      .eq('billing_mode', 'one_time'),
-    admin.from('billing_domain_operation_prices')
-      .select('id,product_id,operation,term_years,supplier_cost,retail_price,markup_pct,quote_status,verified_at')
-      .eq('active', true),
-  ]);
+  stage = 'database_read_products';
+  const { data: products, error: productsError } = await admin.from('billing_products')
+    .select('id,name,slug,price,metadata,active')
+    .eq('product_type', 'domain')
+    .eq('billing_mode', 'one_time');
   if (productsError) throw productsError;
+
+  stage = 'database_read_operation_prices';
+  const { data: prices, error: pricesError } = await admin.from('billing_domain_operation_prices')
+    .select('id,product_id,operation,term_years,supplier_cost,retail_price,markup_pct,quote_status,verified_at')
+    .eq('active', true);
   if (pricesError) throw pricesError;
 
   const productByTld = new Map<string, { id: string; slug: string; metadata: Record<string, unknown> }>();
@@ -238,10 +238,23 @@ export async function POST(request: Request) {
       : 'Supplier TLD catalogue and available operation prices synchronised.',
   }, { status: failed ? 207 : 200, headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    const rawMessage = error instanceof Error ? error.message : String(error);
-    const safeMessage = rawMessage
-      .replace(/(authorization|token|api[_ -]?key|secret|password)(\\s*[:=]\\s*)[^\\s,;]+/gi, '$1$2[redacted]')
-      .slice(0, 500);
+    const errorRecord = error && typeof error === 'object' ? error as Record<string, unknown> : null;
+    const rawMessage = error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : errorRecord && typeof errorRecord.message === 'string'
+          ? errorRecord.message
+          : 'Unexpected database or supplier error.';
+    const diagnostic = errorRecord ? {
+      code: typeof errorRecord.code === 'string' ? errorRecord.code : undefined,
+      message: rawMessage,
+      details: typeof errorRecord.details === 'string' ? errorRecord.details : undefined,
+      hint: typeof errorRecord.hint === 'string' ? errorRecord.hint : undefined,
+    } : { message: rawMessage };
+    const safeMessage = JSON.stringify(diagnostic)
+      .replace(/("(?:authorization|token|api[_ -]?key|secret|password)"\\s*:\\s*")[^"]*"/gi, '$1[redacted]"')
+      .slice(0, 1000);
     console.error('[domain-pricing-sync] failed', { stage, error: safeMessage });
     return NextResponse.json({
       success: false,
