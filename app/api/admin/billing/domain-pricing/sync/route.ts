@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { verifyAdmin } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getWhoGoHostTldPricingCatalogue, type WhoGoHostTldPriceRow, type WhoGoHostDomainPriceType } from '@/lib/providers/whogohost';
@@ -43,7 +44,11 @@ async function runWithConcurrency<T>(items: T[], concurrency: number, task: (ite
 }
 
 export async function POST(request: Request) {
-  const cronSecret = process.env.DOMAIN_CATALOGUE_CRON_SECRET;
+  let cronSecret = process.env.DOMAIN_CATALOGUE_CRON_SECRET;
+  try {
+    const runtime = getCloudflareContext().env as unknown as Record<string, string | undefined>;
+    cronSecret = runtime.DOMAIN_CATALOGUE_CRON_SECRET || cronSecret;
+  } catch { /* Local Node execution uses process.env. */ }
   const suppliedSecret = request.headers.get('x-domain-catalogue-secret');
   const cronAuthorized = Boolean(cronSecret && suppliedSecret && suppliedSecret === cronSecret);
   if (!cronAuthorized && !(await verifyAdmin())) {
@@ -187,7 +192,6 @@ export async function POST(request: Request) {
     const registrationAvailable = row.years.includes(1) && (row.prices.register ?? 0) > 0;
     const { error } = await admin.from('billing_products').update({
       active: registrationAvailable,
-      ...(registrationAvailable ? {} : {}),
     }).eq('id', product.id);
     if (error) throw error;
   });
