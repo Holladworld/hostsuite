@@ -10,6 +10,9 @@ const providers: Record<string, HostingProvider> = {
   whogohost: whogohostProvider,
   go54: whogohostProvider,
   unconfigured: unconfiguredProvider,
+  // Manually fulfilled hosting uses a saved cPanel URL; unsupported automated
+  // operations safely resolve to the unconfigured adapter.
+  manual: unconfiguredProvider,
 };
 
 /** Resolve the provider pinned to a service instance. */
