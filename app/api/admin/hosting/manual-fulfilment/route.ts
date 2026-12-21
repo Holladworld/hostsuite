@@ -101,11 +101,12 @@ export async function POST(request: Request) {
   try {
     const admin = createAdminSupabaseClient();
     const { data: service, error: serviceError } = await admin.from('service_instances')
-      .select('id,user_id,order_id,service_type,status,configuration')
+      .select('id,user_id,order_id,service_type,status,provider,fulfilment_stage,configuration')
       .eq('id', input.serviceId).maybeSingle();
     if (serviceError) throw serviceError;
     if (!service || service.service_type !== 'hosting') return NextResponse.json({ error: 'Hosting order not found.' }, { status: 404 });
-    if (!['paid', 'provisioning_failed'].includes(service.status)) {
+    const canContinueConnected = service.status === 'active' && service.provider === 'manual' && service.fulfilment_stage === 'connected';
+    if (!['paid', 'provisioning_failed'].includes(service.status) && !canContinueConnected) {
       return NextResponse.json({ error: 'This order is not waiting for manual fulfilment.' }, { status: 409 });
     }
     const { data: order, error: orderError } = await admin.from('billing_orders')
@@ -150,7 +151,7 @@ export async function POST(request: Request) {
       ...(isComplete && input.renewalDueAt
         ? { renewal_due_at: input.renewalDueAt, expires_at: input.renewalDueAt, renewal_status: 'scheduled' }
         : {}),
-    }).eq('id', service.id).in('status', ['paid', 'provisioning_failed']).select('id').maybeSingle();
+    }).eq('id', service.id).or('status.in.(paid,provisioning_failed),and(status.eq.active,provider.eq.manual,fulfilment_stage.eq.connected)').select('id').maybeSingle();
     if (update.error) throw update.error;
     if (!update.data) return NextResponse.json({ error: 'This order changed while it was being updated. Refresh and try again.' }, { status: 409 });
     return NextResponse.json({ success: true, connected: isConnected, completed: isComplete });
