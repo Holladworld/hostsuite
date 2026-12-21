@@ -5,6 +5,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getPaymentProvider } from '@/lib/payments/providers';
 import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
+import { calculateDomainRetailPrice } from '@/lib/domains/pricing';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
@@ -76,23 +77,37 @@ export async function POST(request: Request) {
           if (providerName === 'whogohost' || providerName === 'go54') {
             const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
             if (!supplierQuote.ok) return NextResponse.json({ error: 'The registrar could not confirm registration pricing for this extension. No payment has been started.' }, { status: 409 });
-            const { data: savedOperationPrices, error: savedPriceError } = await admin.from('billing_domain_operation_prices')
-              .select('operation,supplier_cost,quote_status,verified_at')
-              .eq('product_id', productId).eq('term_years',1).eq('active',true);
+            const expectedPriceRaw = request.headers.get('x-domain-quoted-price');
+            const expectedPrice = expectedPriceRaw ? Number(expectedPriceRaw) : NaN;
+            if (!Number.isFinite(expectedPrice) || expectedPrice <= 0) {
+              return NextResponse.json({ error: 'Refresh the live domain quote and review the current price before payment.' }, { status: 409 });
+            }
+            const { data: registrationPrice, error: savedPriceError } = await admin.from('billing_domain_operation_prices')
+              .select('markup_pct,quote_status,verified_at')
+              .eq('product_id', productId).eq('operation', 'register').eq('term_years',1).eq('active',true).maybeSingle();
             if (savedPriceError) throw savedPriceError;
-            const savedByOperation = new Map((savedOperationPrices ?? []).map((row) => [row.operation, row]));
-            const allOperationsVerified = ['register','renew','transfer'].every((operation) => {
-              const row = savedByOperation.get(operation);
-              return Boolean(row && row.quote_status === 'live_verified' && row.verified_at && Number(row.supplier_cost) > 0);
+            if (!registrationPrice || registrationPrice.quote_status !== 'live_verified' || !registrationPrice.verified_at) {
+              return NextResponse.json({ error: 'Registration pricing for this extension has not been verified with the supplier. No payment has been started.' }, { status: 409 });
+            }
+            const markupPct = Number(registrationPrice.markup_pct);
+            const currentRetailPrice = calculateDomainRetailPrice(supplierQuote.data.amount, markupPct);
+            if (Math.abs(currentRetailPrice - expectedPrice) >= 0.01) {
+              return NextResponse.json({
+                error: 'The registrar price changed after the quote was shown. Return to domain search and review the updated price before continuing.',
+                updatedPrice: currentRetailPrice,
+              }, { status: 409 });
+            }
+            const { error: refreshPriceError } = await admin.rpc('admin_upsert_domain_operation_price', {
+              p_product_id: productId,
+              p_operation: 'register',
+              p_term_years: 1,
+              p_supplier_cost: supplierQuote.data.amount,
+              p_markup_pct: markupPct,
+              p_retail_price: currentRetailPrice,
+              p_quote_status: 'live_verified',
+              p_verified_at: new Date().toISOString(),
             });
-            if (!allOperationsVerified) {
-              return NextResponse.json({ error: 'This extension is not ready for online checkout. HostSuite must verify registration, renewal and transfer prices with the supplier first. No payment has been started.' }, { status: 409 });
-            }
-            const savedRegistrationPrice = savedByOperation.get('register');
-            const savedSupplierCost = savedRegistrationPrice ? Number(savedRegistrationPrice.supplier_cost) : 0;
-            if (!(savedSupplierCost > 0) || savedRegistrationPrice?.quote_status !== 'live_verified' || !savedRegistrationPrice.verified_at || Math.abs(supplierQuote.data.amount - savedSupplierCost) >= 0.01) {
-              return NextResponse.json({ error: 'The registrar registration cost differs from the verified catalogue price. No payment has been started; HostSuite must refresh the domain prices.' }, { status: 409 });
-            }
+            if (refreshPriceError) throw refreshPriceError;
           }
         }
       }
