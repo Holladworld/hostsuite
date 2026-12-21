@@ -442,16 +442,19 @@ export type WhoGoHostTldPriceRow = {
  * The Domains Reseller price-list endpoint returns one row per TLD/currency,
  * including operation prices and supported registration periods.
  */
-export async function getWhoGoHostTldPricingCatalogue(): Promise<ProviderResult<{ rows: WhoGoHostTldPriceRow[]; rawCount: number }>> {
+export async function getWhoGoHostTldPricingCatalogue(options: { offset?: number; limit?: number } = {}): Promise<ProviderResult<{ rows: WhoGoHostTldPriceRow[]; rawCount: number; nextOffset: number; complete: boolean }>> {
   // Use the documented inventory endpoint, then the existing per-operation
   // pricing endpoints. Do not depend on an assumed bulk /tlds/pricing route.
   const inventory = await getWhoGoHostAvailableTlds();
   if (!inventory.ok) return inventory;
 
   const rows: WhoGoHostTldPriceRow[] = [];
-  const tlds = inventory.data.tlds;
+  const allTlds = inventory.data.tlds;
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  const limit = Math.max(1, Math.min(4, Math.floor(options.limit ?? 4)));
+  const tlds = allTlds.slice(offset, offset + limit);
   let cursor = 0;
-  const concurrency = 4;
+  const concurrency = 2;
 
   await Promise.all(Array.from({ length: Math.min(concurrency, tlds.length) }, async () => {
     while (true) {
@@ -488,5 +491,5 @@ export async function getWhoGoHostTldPricingCatalogue(): Promise<ProviderResult<
   }
 
   rows.sort((a, b) => a.tld.localeCompare(b.tld));
-  return { ok: true, data: { rows, rawCount: tlds.length } };
+  return { ok: true, data: { rows, rawCount: allTlds.length, nextOffset: offset + tlds.length, complete: offset + tlds.length >= allTlds.length } };
 }
