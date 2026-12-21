@@ -86,9 +86,10 @@ export function Pricing() {
           })}
         </div>
         <div className="mt-8 grid gap-6 border-t border-[#E5DCEC] pt-7 lg:grid-cols-[1fr_auto] lg:items-center">
-          <div><h3 className="font-display text-xl font-semibold text-[#281936]">Enterprise &amp; Fractional CTO</h3><p className="mt-1 max-w-2xl text-sm leading-6 text-[#71657B]">For dedicated infrastructure, custom systems and a technical partner. Start with a website assessment so we can understand what your business needs.</p></div>
+          <div><h3 className="font-display text-xl font-semibold text-[#281936]">Custom Infrastructure Management</h3><p className="mt-1 max-w-2xl text-sm leading-6 text-[#71657B]">For VPS, dedicated servers, cloud environments and complex applications. Every engagement starts with a technical assessment and a written quotation; this is not part of the standard subscriptions.</p></div>
           <Button asChild variant="outline" className="h-11 rounded-lg border-[#5D2A86] px-5 text-sm font-bold text-[#5D2A86] hover:bg-[#F2ECF7]"><Link href="/#diagnostic">Start an assessment</Link></Button>
         </div>
+        <div className="mt-7 flex flex-col gap-3 border-t border-[#E5DCEC] pt-6 sm:flex-row sm:items-center sm:justify-between"><div><h3 className="font-display text-xl font-semibold text-[#281936]">Need one service without a subscription?</h3><p className="mt-1 max-w-2xl text-sm leading-6 text-[#71657B]">Browse individual website setup, analytics, business profile, backup and monitoring services.</p></div><Button asChild variant="outline" className="h-11 shrink-0 rounded-lg border-[#5D2A86] px-5 text-sm font-bold text-[#5D2A86] hover:bg-[#F2ECF7]"><Link href="/individual-services">View individual services</Link></Button></div>
         <div className="mt-7 flex flex-col gap-3 border-t border-[#E5DCEC] pt-6 sm:flex-row sm:items-center sm:justify-between"><p className="max-w-xl text-sm leading-6 text-[#8A7E93]">Need a one-off fix or help with a problem outside these plans? Tell us what is happening and we will help you find the right next step.</p><Button asChild variant="outline" className="h-11 shrink-0 rounded-lg border-[#5D2A86] px-5 text-sm font-bold text-[#5D2A86] hover:bg-[#F2ECF7]"><Link href="/#diagnostic">Get help with a website issue</Link></Button></div>
       </div>
     </section>
