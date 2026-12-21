@@ -8,18 +8,18 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 
-type Stage = 'awaiting_purchase' | 'purchased' | 'configuring' | 'connected' | 'completed';
+type Stage = 'awaiting_purchase' | 'purchased' | 'configuring' | 'connected' | 'completed' | 'failed';
 type HostingOrder = {
   id: string; userId: string; orderId: string; name: string; status: string;
   domain: string; managementMode: string; createdAt: string; paidAt: string | null;
   stage: Stage; supplierName: string; supplierAccountReference: string;
   purchaseCost: string; purchaseCurrency: string; renewalCost: string;
-  renewalCurrency: string; purchasedAt: string; internalNotes: string;
+  renewalCurrency: string; purchasedAt: string; internalNotes: string; internalFailureReason: string;
 };
 type Draft = {
   stage: Stage; supplierName: string; supplierAccountReference: string;
   purchaseCost: string; purchaseCurrency: string; renewalCost: string;
-  renewalCurrency: string; purchasedAt: string; internalNotes: string;
+  renewalCurrency: string; purchasedAt: string; internalNotes: string; internalFailureReason: string;
   username: string; controlPanelUrl: string; renewalDueAt: string;
 };
 const stages: { value: Stage; label: string }[] = [
@@ -28,11 +28,12 @@ const stages: { value: Stage; label: string }[] = [
   { value: 'configuring', label: 'Configuring account' },
   { value: 'connected', label: 'Connected to HostSuite' },
   { value: 'completed', label: 'Completed' },
+  { value: 'failed', label: 'Failed' },
 ];
 const blankDraft = (): Draft => ({
   stage: 'awaiting_purchase', supplierName: '', supplierAccountReference: '',
   purchaseCost: '', purchaseCurrency: 'NGN', renewalCost: '', renewalCurrency: 'NGN',
-  purchasedAt: '', internalNotes: '', username: '', controlPanelUrl: '', renewalDueAt: '',
+  purchasedAt: '', internalNotes: '', internalFailureReason: '', username: '', controlPanelUrl: '', renewalDueAt: '',
 });
 
 export function ManualHostingFulfilmentPanel() {
@@ -60,6 +61,7 @@ export function ManualHostingFulfilmentPanel() {
         renewalCurrency: row.renewalCurrency ?? 'NGN',
         purchasedAt: row.purchasedAt ?? '',
         internalNotes: row.internalNotes ?? '',
+        internalFailureReason: row.internalFailureReason ?? '',
       }])));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Unable to load hosting orders.');
@@ -93,6 +95,7 @@ export function ManualHostingFulfilmentPanel() {
           renewalCurrency: draft.renewalCurrency.toUpperCase(),
           purchasedAt: draft.purchasedAt ? new Date(draft.purchasedAt).toISOString() : undefined,
           internalNotes: draft.internalNotes || undefined,
+          internalFailureReason: draft.internalFailureReason || undefined,
           username: draft.username || undefined,
           controlPanelUrl: draft.controlPanelUrl || undefined,
           renewalDueAt: draft.renewalDueAt ? new Date(draft.renewalDueAt).toISOString() : undefined,
@@ -136,6 +139,7 @@ export function ManualHostingFulfilmentPanel() {
             <div><Label>cPanel username (required to connect)</Label><Input value={draft.username} onChange={(e) => change(order.id, 'username', e.target.value)} placeholder="Account username"/></div>
             <div><Label>Secure cPanel URL (required to connect)</Label><Input value={draft.controlPanelUrl} onChange={(e) => change(order.id, 'controlPanelUrl', e.target.value)} placeholder="https://server.example.com:2083"/></div>
             <div><Label>Customer renewal date</Label><Input type="date" value={draft.renewalDueAt} onChange={(e) => change(order.id, 'renewalDueAt', e.target.value)}/></div>
+            {draft.stage === 'failed' && <div className="sm:col-span-2"><Label>Failure reason (admin only, required)</Label><Input value={draft.internalFailureReason} onChange={(e) => change(order.id, 'internalFailureReason', e.target.value)} placeholder="Record what went wrong for the internal team"/></div>}
             <div className="sm:col-span-2"><Label>Internal fulfilment notes (admin only)</Label><Input value={draft.internalNotes} onChange={(e) => change(order.id, 'internalNotes', e.target.value)} placeholder="Purchase details, setup notes, supplier contact reference…"/></div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><p className="max-w-xl text-xs text-muted-foreground">Never enter passwords here. Supplier name, purchase costs, references and internal notes are not shown to customers.</p><Button onClick={() => void save(order.id)} disabled={saving !== null || !draft.supplierName.trim()}>{saving === order.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Save className="mr-2 h-4 w-4"/>}Save progress</Button></div>
