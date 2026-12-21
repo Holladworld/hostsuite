@@ -28,8 +28,9 @@ function readCart(): CartEntry[] {
     );
   } catch { return []; }
 }
-function money(product: Product) {
-  return new Intl.NumberFormat('en-NG', { style: 'currency', currency: product.currency, maximumFractionDigits: 0 }).format(Number(product.price));
+function entryPrice(item: CartEntry, product: Product): number {
+  const quoted = Number(item.metadata.expectedDomainPrice);
+  return item.service === 'domain' && Number.isFinite(quoted) && quoted > 0 ? quoted : Number(product.price);
 }
 
 export function CommerceCart() {
@@ -68,7 +69,10 @@ export function CommerceCart() {
     })();
   }, []);
 
-  const total = useMemo(() => entries.reduce((sum, item) => sum + Number(products[item.productId]?.price ?? 0), 0), [entries, products]);
+  const total = useMemo(() => entries.reduce((sum, item) => {
+    const product = products[item.productId];
+    return sum + (product ? entryPrice(item, product) : 0);
+  }, 0), [entries, products]);
   const currency = useMemo(() => entries.length ? products[entries[0].productId]?.currency ?? 'NGN' : 'NGN', [entries, products]);
   const checkoutFeeAmount = useMemo(() => calculateCheckoutFee(total, checkoutFeeRule), [total, checkoutFeeRule]);
   const payableTotal = total + checkoutFeeAmount;
@@ -125,7 +129,7 @@ export function CommerceCart() {
               const product = products[item.productId];
               return <div key={item.productId} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div><p className="font-semibold">{product?.name ?? 'Unavailable product'}</p><p className="mt-1 text-xs uppercase tracking-wide text-muted-foreground">{item.service}</p>{typeof item.metadata.domain === 'string' && <p className="mt-1 text-sm text-muted-foreground">{item.metadata.domain}</p>}{typeof item.metadata.requestedDomain === 'string' && <p className="mt-1 text-sm text-muted-foreground">{item.metadata.requestedDomain}</p>}</div>
-                <div className="flex items-center justify-between gap-4 sm:justify-end"><strong>{product ? money(product) : 'Unavailable'}</strong><Button size="sm" variant="ghost" onClick={() => remove(item.productId)} aria-label="Remove item"><Trash2 className="h-4 w-4" /></Button></div>
+                <div className="flex items-center justify-between gap-4 sm:justify-end"><strong>{product ? formatCurrency(entryPrice(item, product)) : 'Unavailable'}</strong><Button size="sm" variant="ghost" onClick={() => remove(item.productId)} aria-label="Remove item"><Trash2 className="h-4 w-4" /></Button></div>
               </div>;
             })}
           </div>
