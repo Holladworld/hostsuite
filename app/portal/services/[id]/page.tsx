@@ -48,9 +48,10 @@ function prettyStatus(status: string) {
 
 function hostingStatus(status: string, stage: string | null) {
   if (status === 'provisioning_failed' || status === 'attention_needed' || stage === 'failed') return 'Failed';
+  if (status === 'active' && stage !== 'purchased' && stage !== 'configuring') return 'Active';
   if (stage === 'awaiting_purchase' || status === 'paid' || status === 'pending_setup') return 'Pending';
   if (stage === 'purchased' || stage === 'configuring' || status === 'provisioning') return 'Processing';
-  if (status === 'active' || stage === 'connected' || stage === 'completed') return 'Active';
+  if (stage === 'connected' || stage === 'completed') return 'Active';
   return 'Processing';
 }
 
