@@ -44,26 +44,26 @@ export async function POST(request: Request) {
       const product = productsById.get(productId);
       if (!product) return NextResponse.json({ error: 'One or more selected services are unavailable.' }, { status: 400 });
       if (product.product_type === 'managed_service') {
-        return NextResponse.json({ error: 'Managed-care plans must use the dedicated terms and renewal-consent checkout.' }, { status: 400 });
+        return NextResponse.json({ error: 'This plan needs a different checkout process. Please contact HostSuite for help.' }, { status: 400 });
       }
       if (!['domain', 'hosting', 'email', 'website'].includes(product.product_type)) {
-        return NextResponse.json({ error: 'This product does not yet have a verified online fulfilment workflow.' }, { status: 409 });
+        return NextResponse.json({ error: 'This service is not available for online purchase yet.' }, { status: 409 });
       }
       if (product.billing_mode !== 'one_time') {
-        return NextResponse.json({ error: 'This product requires a billing workflow that is not available in this checkout yet.' }, { status: 409 });
+        return NextResponse.json({ error: 'This service is not available for online purchase yet.' }, { status: 409 });
       }
 
       const quantity = parsed.data.quantities?.[productId] ?? 1;
       const configuration = validateCheckoutItemConfiguration(product.product_type, quantity, parsed.data.metadata?.[productId] ?? {});
-      if (!configuration.ok) return NextResponse.json({ error: configuration.error }, { status: 400 });
+      if (!configuration.ok) return NextResponse.json({ error: 'Please check the details you entered and try again.' }, { status: 400 });
       normalizedMetadata[productId] = configuration.metadata;
 
       if (['domain', 'hosting', 'email', 'website'].includes(product.product_type)) {
         const providerName = getProductProviderName(product.product_type, product.metadata);
         const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
-        if (providerBlock) return NextResponse.json({ error: providerBlock }, { status: 409 });
+        if (providerBlock) return NextResponse.json({ error: 'This service is temporarily unavailable for online checkout. Please try again later.' }, { status: 409 });
         if (product.product_type === 'hosting' && !(await verifyHostingProductPlan(providerName, product.metadata))) {
-          return NextResponse.json({ error: 'The selected hosting package is not available on the connected provider.' }, { status: 409 });
+          return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please choose another plan or try again later.' }, { status: 409 });
         }
         if (product.product_type === 'domain') {
           const requestedDomain = typeof configuration.metadata.requestedDomain === 'string'
@@ -73,10 +73,10 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'The selected domain extension does not match the priced product. Return to domain search and choose the correct extension.' }, { status: 400 });
           }
           const availability = await verifyDomainAvailability(requestedDomain);
-          if (!availability.ok) return NextResponse.json({ error: availability.error }, { status: 409 });
+          if (!availability.ok) return NextResponse.json({ error: 'We could not confirm this domain is available. Please return to domain search and try again.' }, { status: 409 });
           if (providerName === 'whogohost' || providerName === 'go54') {
             const supplierQuote = await getWhoGoHostDomainPricing(requestedDomain, 'register');
-            if (!supplierQuote.ok) return NextResponse.json({ error: 'The registrar could not confirm registration pricing for this extension. No payment has been started.' }, { status: 409 });
+            if (!supplierQuote.ok) return NextResponse.json({ error: 'We could not confirm the current registration price. No payment has been started. Please try again shortly.' }, { status: 409 });
             const expectedPriceRaw = request.headers.get('x-domain-quoted-price');
             const expectedPriceFromMetadata = parsed.data.metadata?.[productId]?.expectedDomainPrice;
             const expectedPrice = expectedPriceRaw !== null
@@ -90,13 +90,13 @@ export async function POST(request: Request) {
               .eq('product_id', productId).eq('operation', 'register').eq('term_years',1).eq('active',true).maybeSingle();
             if (savedPriceError) throw savedPriceError;
             if (!registrationPrice || !isLiveVerifiedDomainRegistrationPrice(registrationPrice)) {
-              return NextResponse.json({ error: 'Registration pricing for this extension has not been verified with the supplier. No payment has been started.' }, { status: 409 });
+              return NextResponse.json({ error: 'The registration price is not available right now. No payment has been started. Please try again shortly.' }, { status: 409 });
             }
             const markupPct = Number(registrationPrice.markup_pct);
             const currentRetailPrice = calculateDomainRetailPrice(supplierQuote.data.amount, markupPct);
             if (Math.abs(currentRetailPrice - expectedPrice) >= 0.01) {
               return NextResponse.json({
-                error: 'The registrar price changed after the quote was shown. Return to domain search and review the updated price before continuing.',
+                error: 'The domain price has changed. Please return to domain search and review the new price before continuing.',
                 updatedPrice: currentRetailPrice,
               }, { status: 409 });
             }
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
     });
     if (createError) {
       if (createError.message.includes('PRODUCT_NOT_FOUND')) return NextResponse.json({ error: 'One or more selected services are unavailable.' }, { status: 400 });
-      if (createError.message.includes('IDEMPOTENCY_KEY_CONFLICT')) return NextResponse.json({ error: 'This checkout key was already used for a different order.' }, { status: 409 });
+      if (createError.message.includes('IDEMPOTENCY_KEY_CONFLICT')) return NextResponse.json({ error: 'We could not continue this checkout. Please refresh the page and try again.' }, { status: 409 });
       if (createError.message.includes('CHECKOUT_TOTAL_CHANGED_RESTART')) return NextResponse.json({ error: 'The checkout total has changed. Please refresh and start checkout again.' }, { status: 409 });
       if (createError.message.includes('INVALID_') || createError.message.includes('UNSUPPORTED_CURRENCY')) return NextResponse.json({ error: 'The selected service configuration is invalid.' }, { status: 400 });
       throw createError;
@@ -164,13 +164,13 @@ export async function POST(request: Request) {
       });
       const { error: persistError } = await admin.from('billing_orders').update({ payment_authorization_url: payment.authorizationUrl, payment_initialized_at: new Date().toISOString() }).eq('id', order.id).eq('status', 'pending');
       if (persistError) throw persistError;
-      return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number, provider: provider.name });
+      return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
     } catch (providerError) {
       console.error('Payment provider initialization failed', providerError);
-      return NextResponse.json({ error: 'Unable to initialize payment. Your order is saved; retrying this checkout will reuse it.' }, { status: 502 });
+      return NextResponse.json({ error: 'We could not open the payment page. Your order is saved. Please try again.' }, { status: 502 });
     }
   } catch (error) {
     console.error('Billing initialization failed', error);
-    return NextResponse.json({ error: 'Unable to start payment.' }, { status: 500 });
+    return NextResponse.json({ error: 'We could not start your payment. Please try again shortly.' }, { status: 500 });
   }
 }
