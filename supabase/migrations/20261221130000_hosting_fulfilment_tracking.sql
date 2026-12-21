@@ -95,7 +95,7 @@ CREATE INDEX IF NOT EXISTS hosting_fulfilment_events_service_created_idx
 
 ALTER TABLE public.hosting_fulfilment_events ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON TABLE public.hosting_fulfilment_events FROM PUBLIC, anon;
+REVOKE ALL ON TABLE public.hosting_fulfilment_events FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.hosting_fulfilment_events TO authenticated;
 GRANT ALL ON TABLE public.hosting_fulfilment_events TO service_role;
 
