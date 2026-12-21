@@ -59,6 +59,7 @@ export async function GET(request: Request) {
     // HTTP 400 for this account, so checkout must re-read the bulk catalogue.
     const supplierCatalogue = await getWhoGoHostTldPricingCatalogue({ offset: 0, limit: 100 });
     if (!supplierCatalogue.ok) {
+      console.error('Domain registration price lookup failed:', { domain, result: supplierCatalogue });
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
           message: customerMessages.domainPriceUnavailable,
