@@ -38,6 +38,8 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
   const [products, setProducts] = useState<Product[]>([]);
   const [catalogMessage, setCatalogMessage] = useState('');
   const [checkoutFeeRule, setCheckoutFeeRule] = useState<CheckoutFeeRule | null>(null);
+  const [paymentProviders, setPaymentProviders] = useState<Array<'paystack' | 'flutterwave'>>([]);
+  const [paymentProvider, setPaymentProvider] = useState<'paystack' | 'flutterwave'>('paystack');
   const [selected, setSelected] = useState<Product | null>(null);
   const [domain, setDomain] = useState(initialDomain);
   const [domainQuotedPrice, setDomainQuotedPrice] = useState<number | undefined>(initialPrice);
@@ -58,7 +60,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     void (async () => {
       try {
         const response = await fetch(`/api/billing/catalog?service=${encodeURIComponent(service)}`, { cache: 'no-store' });
-        const result = await response.json() as { products?: Product[]; availabilityMessage?: string | null; checkoutAvailabilityMessage?: string | null; checkoutFee?: CheckoutFeeRule; error?: string };
+        const result = await response.json() as { products?: Product[]; availabilityMessage?: string | null; checkoutAvailabilityMessage?: string | null; checkoutFee?: CheckoutFeeRule; paymentProviders?: Array<'paystack' | 'flutterwave'>; error?: string };
         if (!response.ok) throw new Error(customerMessages.plansUnavailable);
         const loadedProducts = result.products ?? [];
         // A domain search has already selected one exact extension. Keep that
@@ -71,6 +73,9 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
         setProducts(pricedProducts);
         setCatalogMessage(customerMessages.plansUnavailable);
         setCheckoutFeeRule(result.checkoutFee ?? null);
+        const availablePaymentProviders = result.paymentProviders ?? [];
+        setPaymentProviders(availablePaymentProviders);
+        if (availablePaymentProviders.length && !availablePaymentProviders.includes(paymentProvider)) setPaymentProvider(availablePaymentProviders[0]);
         if (initialPlanId) {
           setSelected(pricedProducts.find((item) => item.id === initialPlanId) ?? null);
           if (service === 'domain') setStep(2);
@@ -160,7 +165,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     const metadata = buildCheckoutMetadata();
 
     try {
-      const checkoutInput = { productIds: [selected.id], metadata: { [selected.id]: metadata } };
+      const checkoutInput = { productIds: [selected.id], metadata: { [selected.id]: metadata }, paymentProvider };
       const fingerprint = JSON.stringify(checkoutInput);
       if (!checkoutIdempotency.current || checkoutIdempotency.current.fingerprint !== fingerprint) {
         checkoutIdempotency.current = { fingerprint, key: crypto.randomUUID() };
@@ -171,10 +176,10 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       const result = await response.json() as { authorizationUrl?: string; error?: string; orderId?: string };
       if (!response.ok || !result.authorizationUrl) {
         if (response.status === 502) checkoutIdempotency.current = null;
-        throw new Error(customerMessages.paymentStartFailed);
+        throw new Error(result.error || customerMessages.paymentStartFailed);
       }
       window.location.assign(result.authorizationUrl);
-    } catch { toast.error(customerMessages.paymentStartFailed); setBusy(false); }
+    } catch (error) { toast.error(error instanceof Error ? error.message : customerMessages.paymentStartFailed); setBusy(false); }
   }
 
   function next() {
@@ -205,6 +210,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       {service === 'domain' && availability === true && <Card><CardHeader><CardTitle>Your contact details</CardTitle><CardDescription>Please fill in your details for domain registration. We will use this information to register the domain after your payment is confirmed.</CardDescription></CardHeader><CardContent><div className="grid gap-3 sm:grid-cols-2">{contactInput('firstname', 'First name')}{contactInput('lastname', 'Last name')}{contactInput('email', 'Email address')}{contactInput('phonenumber', 'Phone number')}{contactInput('address1', 'Street address')}{contactInput('address2', 'Address line 2 (optional)')}{contactInput('city', 'City')}{contactInput('state', 'State')}{contactInput('zipcode', 'Postal code')}{contactInput('country', 'Country')}</div></CardContent></Card>}
       {service === 'email' && <Card><CardHeader><CardTitle>Which email addresses do you need?</CardTitle><CardDescription>For example, hello@yourbusiness.com or sales@yourbusiness.com.</CardDescription></CardHeader><CardContent><div className="space-y-2">{emailAddresses.map((address, index) => <Input key={index} value={address} onChange={(e) => setEmailAddresses((current) => current.map((item, i) => i === index ? e.target.value : item))} placeholder="hello@yourbusiness.com" />)}</div><Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEmailAddresses((current) => [...current, ''])}>Add another address</Button></CardContent></Card>}
       <div className="flex gap-3"><Button variant="outline" onClick={() => setStep(1)}>Back</Button><Button onClick={next} className="gap-2">Review <ArrowRight className="h-4 w-4" /></Button></div></section>}
-    {step === 3 && selected && <section className="mt-6"><Card><CardHeader><CardTitle>Review your order</CardTitle><CardDescription>Configuration becomes order-item metadata, then a verified payment creates the durable service instance.</CardDescription></CardHeader><CardContent><div className="space-y-3 rounded-xl border p-4"><div className="flex justify-between gap-4"><span className="text-muted-foreground">Service</span><strong>{selected.name}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Management</span><strong>{managementLabel}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Domain</span><strong>{domain || 'Not specified'}</strong></div>{service === 'domain' && <div><span className="text-muted-foreground">Availability</span><strong className="ml-2">Availability confirmed</strong></div>}{service === 'email' && <div><span className="text-muted-foreground">Email addresses</span><div className="mt-2 flex flex-wrap gap-2">{emailAddresses.filter(Boolean).map((address) => <Badge key={address} variant="outline">{address}</Badge>)}</div></div>}<div className="flex justify-between gap-4 border-t pt-3"><span className="text-muted-foreground">Service subtotal</span><strong>{formatAmount(subtotal)}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Checkout fee ({checkoutFeeRule?.percentageFee ?? 0}%)</span><strong>{formatAmount(checkoutFeeAmount)}</strong></div><div className="flex justify-between gap-4 border-t pt-3"><span className="font-semibold">Total payable</span><strong className="text-xl">{formatAmount(payableTotal)}{selected.billing_mode === 'subscription' ? ` / ${selected.interval}` : ''}</strong></div></div><div className="mt-4 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">{user ? 'Payment is handled by Paystack.' : 'Sign in or create your HostSuite account to continue. Your selected plan and domain will be kept for checkout.'} The verified webhook marks the order paid, creates the service instance from its order-item metadata, and invokes provisioning.</div><div className="mt-6 flex flex-col gap-3 sm:flex-row"><Button variant="outline" onClick={() => setStep(2)} disabled={busy}>Back</Button>{service !== 'domain' && <Button variant="outline" onClick={addToBasket} disabled={busy}>Add to basket</Button>}<Button onClick={() => void checkout()} disabled={busy} className="gap-2">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{user ? 'Buy this service' : 'Sign in to buy this service'}</Button></div></CardContent></Card></section>}
+    {step === 3 && selected && <section className="mt-6"><Card><CardHeader><CardTitle>Review your order</CardTitle><CardDescription>Check your service details and choose how you would like to pay.</CardDescription></CardHeader><CardContent><div className="space-y-3 rounded-xl border p-4"><div className="flex justify-between gap-4"><span className="text-muted-foreground">Service</span><strong>{selected.name}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Management</span><strong>{managementLabel}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Domain</span><strong>{domain || 'Not specified'}</strong></div>{service === 'domain' && <div><span className="text-muted-foreground">Availability</span><strong className="ml-2">Availability confirmed</strong></div>}{service === 'email' && <div><span className="text-muted-foreground">Email addresses</span><div className="mt-2 flex flex-wrap gap-2">{emailAddresses.filter(Boolean).map((address) => <Badge key={address} variant="outline">{address}</Badge>)}</div></div>}<div className="flex justify-between gap-4 border-t pt-3"><span className="text-muted-foreground">Service subtotal</span><strong>{formatAmount(subtotal)}</strong></div><div className="flex justify-between gap-4"><span className="text-muted-foreground">Checkout fee ({checkoutFeeRule?.percentageFee ?? 0}%)</span><strong>{formatAmount(checkoutFeeAmount)}</strong></div><div className="flex justify-between gap-4 border-t pt-3"><span className="font-semibold">Total payable</span><strong className="text-xl">{formatAmount(payableTotal)}{selected.billing_mode === 'subscription' ? ` / ${selected.interval}` : ''}</strong></div></div><div className="mt-4 rounded-xl bg-muted/50 p-4 text-sm text-muted-foreground">{user ? 'Your payment will be processed securely by the payment method you select. HostSuite will confirm your payment and prepare your service.' : 'Sign in or create your HostSuite account to continue. Your selected plan and domain will be kept for checkout.'}</div>
+      <div className="mt-5"><p className="text-sm font-semibold">Choose payment method</p><div className="mt-3 grid gap-3 sm:grid-cols-2">{paymentProviders.map((provider) => <button key={provider} type="button" onClick={() => setPaymentProvider(provider)} className={`rounded-xl border p-4 text-left transition ${paymentProvider === provider ? 'border-primary ring-2 ring-primary/20' : 'border-border hover:border-primary/40'}`}><span className="font-semibold">{provider === 'paystack' ? 'Paystack' : 'Flutterwave'}</span><span className="mt-1 block text-xs text-muted-foreground">{paymentProvider === provider ? 'Selected' : 'Choose this method'}</span></button>)}</div>{paymentProviders.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Online payment is temporarily unavailable. Please try again later.</p>}</div><div className="mt-6 flex flex-col gap-3 sm:flex-row"><Button variant="outline" onClick={() => setStep(2)} disabled={busy}>Back</Button>{service !== 'domain' && <Button variant="outline" onClick={addToBasket} disabled={busy}>Add to basket</Button>}<Button onClick={() => void checkout()} disabled={busy || paymentProviders.length === 0} className="gap-2">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{user ? 'Buy this service' : 'Sign in to buy this service'}</Button></div></CardContent></Card></section>}
   </div></main>;
 }
