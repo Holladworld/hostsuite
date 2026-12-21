@@ -442,7 +442,7 @@ export type WhoGoHostTldPriceRow = {
  * The Domains Reseller price-list endpoint returns one row per TLD/currency,
  * including operation prices and supported registration periods.
  */
-export async function getWhoGoHostTldPricingCatalogue(_options: { offset?: number; limit?: number } = {}): Promise<ProviderResult<{ rows: WhoGoHostTldPriceRow[]; rawCount: number; nextOffset: number; complete: boolean }>> {
+export async function getWhoGoHostTldPricingCatalogue(options: { offset?: number; limit?: number } = {}): Promise<ProviderResult<{ rows: WhoGoHostTldPriceRow[]; rawCount: number; nextOffset: number; complete: boolean }>> {
   // The reseller returns the full catalogue as an array from /tlds/pricing.
   // Do not fan out into per-domain pricing requests: those return HTTP 400
   // for this account and are unnecessary when the bulk catalogue is available.
@@ -523,13 +523,22 @@ export async function getWhoGoHostTldPricingCatalogue(_options: { offset?: numbe
     return { tld, years: [1], currency: 'NGN', prices, errors };
   });
 
+  // Process the catalogue in bounded batches. The caller runs this inside a
+  // Cloudflare Worker, where each Supabase operation consumes a subrequest.
+  // Four TLDs per invocation keeps the three operation-price writes per TLD
+  // comfortably below the Worker subrequest ceiling.
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  const limit = Math.min(4, Math.max(1, Math.floor(options.limit ?? 4)));
+  const batch = rows.slice(offset, offset + limit);
+  const nextOffset = offset + batch.length;
+
   return {
     ok: true,
     data: {
-      rows,
+      rows: batch,
       rawCount: inventory.data.rawCount,
-      nextOffset: inventory.data.rawCount,
-      complete: true,
+      nextOffset,
+      complete: nextOffset >= rows.length,
     },
   };
 }
