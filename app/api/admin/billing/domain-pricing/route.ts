@@ -178,14 +178,23 @@ export async function PATCH(request: Request) {
     if(!product) return NextResponse.json({error:'Domain product not found.'},{status:404});
     const cost=parsed.data.supplierCost;
     if(cost<=0) return NextResponse.json({error:'A supplier cost above zero is required.'},{status:400});
+    const {data:existingPrice,error:existingPriceError}=await admin.from('billing_domain_operation_prices')
+      .select('supplier_cost,quote_status,verified_at')
+      .eq('product_id',product.id).eq('operation',parsed.data.operation)
+      .eq('term_years',parsed.data.termYears).eq('active',true).maybeSingle();
+    if(existingPriceError) throw existingPriceError;
+    const keepLiveVerification = existingPrice?.quote_status === 'live_verified'
+      && Number(existingPrice.supplier_cost) === cost && Boolean(existingPrice.verified_at);
+    const quoteStatus = keepLiveVerification ? 'live_verified' : 'admin_entered';
+    const verifiedAt = keepLiveVerification ? existingPrice!.verified_at : null;
     const price=retailPrice(cost,parsed.data.markupPct);
     const {data:priceId,error:saveError}=await admin.rpc('admin_upsert_domain_operation_price',{
       p_product_id:product.id,p_operation:parsed.data.operation,p_term_years:parsed.data.termYears,
       p_supplier_cost:cost,p_markup_pct:parsed.data.markupPct,p_retail_price:price,
-      p_quote_status:'admin_entered',p_verified_at:null,
+      p_quote_status:quoteStatus,p_verified_at:verifiedAt,
     });
     if(saveError) throw saveError;
-    return NextResponse.json({success:true,priceId,productId:product.id,operation:parsed.data.operation,termYears:parsed.data.termYears,supplierCost:cost,markupPct:parsed.data.markupPct,retailPrice:price,quoteStatus:'admin_entered',note:'Manually entered prices are not eligible for online checkout until verified with a real supplier quote.'});
+    return NextResponse.json({success:true,priceId,productId:product.id,operation:parsed.data.operation,termYears:parsed.data.termYears,supplierCost:cost,markupPct:parsed.data.markupPct,retailPrice:price,quoteStatus, note:keepLiveVerification?'Existing supplier verification was preserved because only the markup changed.':'Manually entered supplier costs are not eligible for online checkout until verified with a real supplier quote.'});
   }catch(error){
     console.error('Admin domain operation pricing update failed',error);
     return NextResponse.json({error:'Unable to save domain operation pricing.'},{status:500});
