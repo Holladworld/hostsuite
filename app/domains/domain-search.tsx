@@ -64,7 +64,7 @@ export function DomainSearch() {
         <div aria-live="polite" className="mt-4 overflow-hidden rounded-2xl border border-white/25 bg-white text-[#281A32] shadow-xl">
           <div className="border-b border-[#E9E3ED] px-5 py-4">
             <p className="font-semibold">Domain search results</p>
-            <p className="mt-1 text-sm text-[#6B6071]">We check registry availability and supplier pricing separately. An extension is purchasable only when its catalogue product and registration, renewal and transfer prices are all verified.</p>
+            <p className="mt-1 text-sm text-[#6B6071]">We check registry availability and supplier pricing separately. An extension is purchasable when its registration price is verified; renewal and transfer pricing are configured separately.</p>
           </div>
           <div className="divide-y divide-[#E9E3ED]">
             {results.map((item, index) => (
