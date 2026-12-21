@@ -103,9 +103,6 @@ export async function POST(request: Request) {
           if (!providerReady && !hasManualPackageMapping) {
             return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please contact HostSuite for assistance.' }, { status: 409 });
           }
-          if (!providerReady) {
-            normalizedMetadata[productId] = { ...normalizedMetadata[productId], fulfillmentMode: 'manual' };
-          }
         } else {
           const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
           if (providerBlock) return NextResponse.json({ error: customerMessages.checkoutUnavailable }, { status: 409 });
