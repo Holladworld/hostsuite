@@ -74,6 +74,7 @@ CREATE TRIGGER hosting_supplier_records_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.touch_hosting_supplier_record_updated_at();
 
 REVOKE ALL ON FUNCTION public.touch_hosting_supplier_record_updated_at() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.touch_hosting_supplier_record_updated_at() TO service_role;
 
 COMMENT ON TABLE public.hosting_supplier_records IS
   'Private supplier purchasing and account references for HostSuite hosting fulfilment. Never expose through customer APIs.';
