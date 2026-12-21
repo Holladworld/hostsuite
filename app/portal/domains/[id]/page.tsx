@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { supabase, useAuth } from '@/lib/supabase-client';
 import { toast } from 'sonner';
 
-type Instance = { id: string; service_name: string; status: string; configuration: Record<string, unknown> | null; last_error: string | null; created_at: string; expires_at: string | null; renewal_due_at: string | null; auto_renew: boolean; renewal_status: string; };
+type Instance = { id: string; service_name: string; status: string; configuration: Record<string, unknown> | null; created_at: string; expires_at: string | null; renewal_due_at: string | null; auto_renew: boolean; renewal_status: string; };
 type DomainData = { nameservers: string[]; eppcode?: string; locked?: boolean; };
 
 function domainFrom(instance: Instance) { const value = instance.configuration?.domain; return typeof value === 'string' && value.trim() ? value.trim().toLowerCase() : instance.service_name; }
@@ -30,7 +30,7 @@ export default function DomainManagementPage() {
 
   const loadInstance = useCallback(async () => {
     if (!user || !id) return;
-    const { data: row, error } = await supabase.from('service_instances').select('id,service_name,status,configuration,last_error,created_at,expires_at,renewal_due_at,auto_renew,renewal_status').eq('id', id).eq('user_id', user.id).eq('service_type', 'domain').single();
+    const { data: row, error } = await supabase.from('service_instances').select('id,service_name,status,configuration,created_at,expires_at,renewal_due_at,auto_renew,renewal_status').eq('id', id).eq('user_id', user.id).eq('service_type', 'domain').single();
     if (error || !row) { toast.error('We could not find this domain. Please refresh and try again.'); return; }
     setInstance(row as Instance);
   }, [id, user]);
@@ -98,7 +98,7 @@ export default function DomainManagementPage() {
   return <main className="min-h-screen bg-background px-4 py-8 sm:px-6 lg:px-8"><div className="mx-auto max-w-6xl">
     <Link href="/portal/domains" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Domains</Link>
     <div className="mt-7 flex flex-col gap-4 sm:flex-row sm:items-start"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Globe className="h-6 w-6" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium text-primary">Domain management</p><h1 className="break-all font-display text-3xl font-bold tracking-tight">{domain}</h1><p className="mt-1 text-sm text-muted-foreground">Managed by HostSuite</p></div><Badge variant={instance.status === 'active' ? 'default' : 'outline'} className="w-fit capitalize">{instance.status.replaceAll('_', ' ')}</Badge></div>
-    {instance.last_error && <div className="mt-6 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p className="font-semibold">This domain needs attention</p><p className="mt-1 text-muted-foreground">Your domain setup needs attention. Please contact HostSuite support for help.</p></div>}
+    {['provisioning_failed', 'attention_needed'].includes(instance.status) && <div className="mt-6 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p className="font-semibold">This domain needs attention</p><p className="mt-1 text-muted-foreground">Your domain setup needs attention. Please contact HostSuite support for help.</p></div>}
     <div className="mt-7 grid gap-5 lg:grid-cols-[1.5fr_1fr]">
       <Card><CardHeader><CardTitle>Nameservers</CardTitle><CardDescription>These settings control where your domain points. Changes can take time to take effect.</CardDescription></CardHeader><CardContent className="space-y-4"><div className="space-y-3">{draftNameservers.map((value, index) => <div key={index} className="flex gap-2"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border text-xs text-muted-foreground">NS{index + 1}</div><Input value={value} onChange={(event) => setDraftNameservers((current) => current.map((item, i) => i === index ? event.target.value : item))} placeholder="ns1.example.com" disabled={saving} /></div>)}</div><div className="flex flex-wrap gap-2"><Button onClick={() => void saveNameservers()} disabled={saving || loadingData}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Server className="mr-2 h-4 w-4" />}Save nameservers</Button><Button variant="outline" onClick={() => void loadProviderData()} disabled={loadingData || saving}><RefreshCw className={`mr-2 h-4 w-4 ${loadingData ? 'animate-spin' : ''}`} />Refresh</Button></div></CardContent></Card>
       <div className="space-y-5">
