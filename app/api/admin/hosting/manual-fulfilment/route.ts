@@ -138,9 +138,9 @@ export async function POST(request: Request) {
       fulfilment_stage: input.stage,
       fulfilment_customer_note: stageNotes[input.stage],
       fulfilment_updated_at: now,
+      provider: 'manual',
       ...(isConnected ? {
         status: 'active',
-        provider: 'manual',
         provider_resource_id: input.username,
         provider_status: 'active',
         control_panel_url: input.controlPanelUrl,
