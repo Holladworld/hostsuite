@@ -106,37 +106,41 @@ async function pointRegisteredDomainToTruehost(
   userId: string,
   domain: string,
 ): Promise<void> {
-  const ns1 = providerSetting('truehost', 'DEFAULT_NS1');
-  const ns2 = providerSetting('truehost', 'DEFAULT_NS2');
-  const ns3 = providerSetting('truehost', 'DEFAULT_NS3');
-  if (!ns1 || !ns2) {
-    console.info('Truehost hosting is active; automatic DNS update skipped because TRUEHOST_DEFAULT_NS1/2 are not configured.');
-    return;
-  }
+  try {
+    const ns1 = providerSetting('truehost', 'DEFAULT_NS1');
+    const ns2 = providerSetting('truehost', 'DEFAULT_NS2');
+    const ns3 = providerSetting('truehost', 'DEFAULT_NS3');
+    if (!ns1 || !ns2) {
+      console.info('Truehost hosting is active; automatic DNS update skipped because TRUEHOST_DEFAULT_NS1/2 are not configured.');
+      return;
+    }
 
-  const { data: domainServices, error } = await admin.from('service_instances')
-    .select('provider,configuration')
-    .eq('user_id', userId)
-    .eq('service_type', 'domain')
-    .eq('status', 'active');
-  if (error) throw error;
-  const matchingDomain = (domainServices ?? []).find((service) => {
-    const config = service.configuration && typeof service.configuration === 'object'
-      ? service.configuration as Record<string, unknown>
-      : {};
-    return stringConfig(config, 'domain')?.toLowerCase() === domain.toLowerCase()
-      || stringConfig(config, 'requestedDomain')?.toLowerCase() === domain.toLowerCase();
-  });
-  if (!matchingDomain?.provider) return; // External domains are configured by their current registrar/customer.
+    const { data: domainServices, error } = await admin.from('service_instances')
+      .select('provider,configuration')
+      .eq('user_id', userId)
+      .eq('service_type', 'domain')
+      .eq('status', 'active');
+    if (error) throw error;
+    const matchingDomain = (domainServices ?? []).find((service) => {
+      const config = service.configuration && typeof service.configuration === 'object'
+        ? service.configuration as Record<string, unknown>
+        : {};
+      return stringConfig(config, 'domain')?.toLowerCase() === domain.toLowerCase()
+        || stringConfig(config, 'requestedDomain')?.toLowerCase() === domain.toLowerCase();
+    });
+    if (!matchingDomain?.provider) return; // External domains are configured by their current registrar/customer.
 
-  const registrar = getProviderByName(matchingDomain.provider);
-  if (!registrar.capabilities.includes('domain.nameservers')) return;
-  const nameservers = [ns1, ns2, ...(ns3 ? [ns3] : [])];
-  const updated = await registrar.updateDomainNameservers(domain, nameservers);
-  if (!updated.ok) {
-    // Hosting provisioning has already succeeded. Do not retry/create another
-    // hosting account just because a registrar DNS update needs attention.
-    console.error('Truehost hosting is active but registrar nameserver update failed:', updated.message);
+    const registrar = getProviderByName(matchingDomain.provider);
+    if (!registrar.capabilities.includes('domain.nameservers')) return;
+    const nameservers = [ns1, ns2, ...(ns3 ? [ns3] : [])];
+    const updated = await registrar.updateDomainNameservers(domain, nameservers);
+    if (!updated.ok) {
+      console.error('Truehost hosting is active but registrar nameserver update failed:', updated.message);
+    }
+  } catch (error) {
+    // DNS pointing is a follow-up task after hosting has been created. It must
+    // never make HostSuite retry the paid hosting purchase and create a duplicate.
+    console.error('Truehost hosting is active but automatic registrar DNS update needs attention:', error);
   }
 }
 
