@@ -1,5 +1,6 @@
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getProviderByName } from '@/lib/providers';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { DomainContact, ProviderResult } from '@/lib/providers/types';
 
 type ServiceInstance = {
@@ -57,13 +58,23 @@ function productPlanRef(metadata: unknown, providerName: string): string | null 
   return typeof legacy === 'string' && legacy.trim() ? legacy.trim() : null;
 }
 
+function runtimeEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  try {
+    const runtime = getCloudflareContext().env as unknown as Record<string, string | undefined>;
+    for (const [key, value] of Object.entries(runtime)) if (typeof value === 'string') env[key] = value;
+  } catch { /* Local Node execution falls back to process.env. */ }
+  return env;
+}
+
 function providerSetting(providerName: string, suffix: string): string | null {
+  const env = runtimeEnvironment();
   const key = `${providerName.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_${suffix}`;
-  const value = process.env[key]?.trim();
+  const value = env[key]?.trim();
   if (value) return value;
   // Keep the existing WhoGoHost nameserver variables working for legacy domain products.
   if (providerName === 'whogohost' || providerName === 'go54') {
-    const legacy = process.env[`WHOGOHOST_${suffix}`]?.trim();
+    const legacy = env[`WHOGOHOST_${suffix}`]?.trim();
     if (legacy) return legacy;
   }
   return null;
@@ -88,6 +99,45 @@ function contactConfig(config: Record<string, unknown>): DomainContact | null {
     country: value.country as string,
     phonenumber: value.phonenumber as string,
   };
+}
+
+async function pointRegisteredDomainToTruehost(
+  admin: ReturnType<typeof createAdminSupabaseClient>,
+  userId: string,
+  domain: string,
+): Promise<void> {
+  const ns1 = providerSetting('truehost', 'DEFAULT_NS1');
+  const ns2 = providerSetting('truehost', 'DEFAULT_NS2');
+  const ns3 = providerSetting('truehost', 'DEFAULT_NS3');
+  if (!ns1 || !ns2) {
+    console.info('Truehost hosting is active; automatic DNS update skipped because TRUEHOST_DEFAULT_NS1/2 are not configured.');
+    return;
+  }
+
+  const { data: domainServices, error } = await admin.from('service_instances')
+    .select('provider,configuration')
+    .eq('user_id', userId)
+    .eq('service_type', 'domain')
+    .eq('status', 'active');
+  if (error) throw error;
+  const matchingDomain = (domainServices ?? []).find((service) => {
+    const config = service.configuration && typeof service.configuration === 'object'
+      ? service.configuration as Record<string, unknown>
+      : {};
+    return stringConfig(config, 'domain')?.toLowerCase() === domain.toLowerCase()
+      || stringConfig(config, 'requestedDomain')?.toLowerCase() === domain.toLowerCase();
+  });
+  if (!matchingDomain?.provider) return; // External domains are configured by their current registrar/customer.
+
+  const registrar = getProviderByName(matchingDomain.provider);
+  if (!registrar.capabilities.includes('domain.nameservers')) return;
+  const nameservers = [ns1, ns2, ...(ns3 ? [ns3] : [])];
+  const updated = await registrar.updateDomainNameservers(domain, nameservers);
+  if (!updated.ok) {
+    // Hosting provisioning has already succeeded. Do not retry/create another
+    // hosting account just because a registrar DNS update needs attention.
+    console.error('Truehost hosting is active but registrar nameserver update failed:', updated.message);
+  }
 }
 
 async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome> {
@@ -134,6 +184,12 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     if (authUserError) throw authUserError;
     const result = await provider.provisionHosting({ customerId: instance.user_id, domain, planRef, email: authUser.user?.email ?? undefined });
     if (!result.ok) return failure(result);
+    // When the customer purchases Vobels/Truehost hosting for a domain already
+    // registered through HostSuite, point that registrar record at Truehost.
+    // Domain-only orders are never forced onto these nameservers.
+    if (provider.name === 'truehost') {
+      await pointRegisteredDomainToTruehost(admin, instance.user_id, domain);
+    }
     // Control-panel sessions are short-lived. Generate them on demand from the authenticated portal, never persist them in service records.
     const termMonths = Number(productMetadata.term_months ?? 0);
     const paidAt = instance.paid_at ? new Date(instance.paid_at) : new Date();
