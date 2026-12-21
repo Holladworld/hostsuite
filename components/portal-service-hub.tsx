@@ -10,7 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { supabase, useAuth } from '@/lib/supabase-client';
 
 type Instance = { id: string; service_type: string; service_name: string; status: string; fulfilment_stage: string | null; configuration: Record<string, unknown> | null };
-type ManagedAsset = { id: string; service_type: string; name: string; identifier: string; provider_name: string | null; management_mode: string; status: string };
+type ManagedAsset = { id: string; service_type: string; name: string; identifier: string; management_mode: string; status: string };
 
 const services = [
   { type: 'hosting', label: 'Hosting', description: 'Get hosting or manage the hosting you already have.', icon: Server, href: '/portal/hosting/get' },
