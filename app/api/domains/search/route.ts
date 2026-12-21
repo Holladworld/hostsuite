@@ -60,7 +60,7 @@ export async function GET(request: Request) {
     // Registry discovery must not depend on the reseller inventory API. Keep bare-name
     // searches to a useful first page so one Worker invocation cannot fan out across
     // dozens of RDAP requests. Exact-domain searches remain unrestricted.
-    const priorityTlds = ['.com', '.com.ng', '.ng', '.net', '.org', '.africa', '.online', '.org.ng', '.co.uk', '.io'];
+    const priorityTlds = ['.com', '.com.ng', '.ng', '.org', '.net', '.africa'];
     const discoveryTlds = Array.from(new Set([...priorityTlds, ...supportedTlds, ...COMMON_RDAP_TLDS]));
     const candidateList = domainCandidates(query, discoveryTlds);
     if (!candidateList) {
@@ -79,14 +79,19 @@ export async function GET(request: Request) {
     }
 
     const priorityOrder = ['.com', '.com.ng', '.ng', '.net', '.org', '.africa', '.online', '.org.ng', '.co.uk', '.io'];
-    const candidates = query.includes('.') ? candidateList : candidateList
-      .sort((a, b) => {
-        const rank = (domain: string) => {
-          const suffix = priorityOrder.find((tld) => domain.endsWith(tld));
-          return suffix ? priorityOrder.indexOf(suffix) : priorityOrder.length;
-        };
-        return rank(a) - rank(b);
-      }).slice(0, 10);
+    const candidates = query.includes('.')
+      ? Array.from(new Set([
+          query,
+          ...priorityTlds.map((tld) => `${query.split('.')[0]}${tld}`).filter((domain) => domain !== query),
+        ]))
+      : candidateList
+        .sort((a, b) => {
+          const rank = (domain: string) => {
+            const suffix = priorityOrder.find((tld) => domain.endsWith(tld));
+            return suffix ? priorityOrder.indexOf(suffix) : priorityOrder.length;
+          };
+          return rank(a) - rank(b);
+        }).slice(0, 6);
 
     const results = await Promise.all(candidates.map(async (domain) => {
       const tld = [...discoveryTlds, ...COMMON_RDAP_TLDS]
