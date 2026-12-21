@@ -12,6 +12,7 @@ import { supabase, useAuth } from '@/lib/supabase-client';
 
 type HostingInstance = { id: string; service_name: string; status: string; provider: string | null; configuration: Record<string, unknown> | null; provisioned_at: string | null; renewal_due_at: string | null; auto_renew: boolean; fulfilment_stage: string | null; fulfilment_customer_note: string | null; fulfilment_updated_at: string | null };
 type CapabilityResponse = { capabilities?: string[] };
+type FulfilmentEvent = { id: string; service_instance_id: string; stage: string; message: string; created_at: string };
 
 function value(input: unknown, fallback = 'Not provided') { return typeof input === 'string' && input.trim() ? input : fallback; }
 function statusLabel(status: string) { return ({ active: 'Active', paid: 'Payment received', provisioning: 'Setting up', provisioning_failed: 'Needs attention', attention_needed: 'Needs attention', pending_setup: 'Preparing' } as Record<string, string>)[status] ?? status.replaceAll('_', ' '); }
@@ -28,6 +29,7 @@ export default function HostingPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const [services, setServices] = useState<HostingInstance[]>([]);
+  const [eventsByService, setEventsByService] = useState<Record<string, FulfilmentEvent[]>>({});
   const [capabilities, setCapabilities] = useState<string[]>([]);
   const [dataError, setDataError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -69,7 +71,28 @@ export default function HostingPage() {
         fetch('/api/provider/capabilities').catch(() => null),
       ]);
       setDataError(Boolean(error));
-      if (!error) setServices((data as HostingInstance[]) ?? []);
+      if (!error) {
+        const rows = (data as HostingInstance[]) ?? [];
+        setServices(rows);
+        if (rows.length) {
+          const { data: eventRows, error: eventError } = await supabase
+            .from('hosting_fulfilment_events')
+            .select('id,service_instance_id,stage,message,created_at')
+            .in('service_instance_id', rows.map((service) => service.id))
+            .order('created_at', { ascending: false });
+          if (!eventError) {
+            const grouped: Record<string, FulfilmentEvent[]> = {};
+            for (const event of (eventRows as FulfilmentEvent[]) ?? []) {
+              (grouped[event.service_instance_id] ??= []).push(event);
+            }
+            setEventsByService(grouped);
+          } else {
+            setEventsByService({});
+          }
+        } else {
+          setEventsByService({});
+        }
+      }
       if (capabilityResponse?.ok) {
         const result = await capabilityResponse.json() as CapabilityResponse;
         setCapabilities(result.capabilities ?? []);
@@ -99,7 +122,7 @@ export default function HostingPage() {
 
     {!dataError && services.length === 0 && <Card className="mt-7 border-dashed"><CardHeader><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Server className="h-6 w-6" /></div><CardTitle className="mt-2">No HostSuite hosting service yet</CardTitle><CardDescription>Buy a hosting plan or tell us about an existing hosting account. We won't show a service here until it is actually connected to your account.</CardDescription></CardHeader><CardContent className="flex flex-wrap gap-3"><Button asChild><Link href="/portal/hosting/get">Choose a hosting plan <ArrowRight className="ml-2 h-4 w-4" /></Link></Button><Button asChild variant="outline"><Link href="/portal/hosting/get">I already have hosting</Link></Button></CardContent></Card>}
 
-    {!dataError && services.length > 0 && <section className="mt-7 space-y-4">{services.map((service) => { const config = service.configuration ?? {}; const domain = value(config.domain); const plan = value(config.planRef ?? config.plan_id); const ready = service.status === 'active'; return <Card key={service.id} className="overflow-hidden"><CardContent className="p-0"><div className="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between"><div className="flex min-w-0 gap-4"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Server className="h-5 w-5" /></div><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="truncate font-semibold">{service.service_name}</h2><Badge variant="outline" className={`capitalize ${statusClass(service.status)}`}>{statusLabel(service.status)}</Badge></div><div className="mt-2 grid gap-x-6 gap-y-1 text-sm text-muted-foreground sm:grid-cols-2"><span>Domain: <strong className="font-medium text-foreground">{domain}</strong></span><span>Plan: <strong className="font-medium text-foreground">{plan}</strong></span><span>Renewal due: <strong className="font-medium text-foreground">{dateLabel(service.renewal_due_at)}</strong></span><span>Automatic renewal: <strong className="font-medium text-foreground">{service.auto_renew ? 'On' : 'Off'}</strong></span></div>{service.provider === 'manual' && service.fulfilment_stage && service.fulfilment_stage !== 'completed' && <div className="mt-3 rounded-xl bg-muted/50 px-3 py-2 text-sm"><p className="font-medium text-foreground">{fulfilmentLabel(service.fulfilment_stage)}</p><p className="mt-1 text-muted-foreground">{service.fulfilment_customer_note || 'Your hosting setup is progressing.'}</p></div>}</div></div><div className="flex shrink-0 flex-wrap gap-2">{ready && (canOpenControlPanel || service.provider === 'manual') && <Button onClick={() => void openControlPanel(service.id)} disabled={openingServiceId === service.id}>{openingServiceId === service.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Open control panel</Button>}<Button asChild variant="outline"><Link href={`/portal/services/${service.id}`}>Manage service <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></div></div>{['provisioning_failed', 'attention_needed'].includes(service.status) && <div className="border-t border-destructive/20 bg-destructive/5 px-5 py-4 text-sm sm:px-6"><div className="flex gap-3"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" /><div><p className="font-medium text-destructive">Provisioning needs attention</p><p className="mt-1 text-muted-foreground">Your hosting setup needs attention. Please contact HostSuite support for help.</p></div></div></div>}{ready && <div className="border-t px-5 py-3 text-xs text-muted-foreground sm:px-6"><CheckCircle2 className="mr-1 inline h-3.5 w-3.5 text-primary" /> Your hosting is active and ready to use{service.provisioned_at ? ` · provisioned ${new Date(service.provisioned_at).toLocaleDateString()}` : ''}.</div>}</CardContent></Card>; })}</section>}
+    {!dataError && services.length > 0 && <section className="mt-7 space-y-4">{services.map((service) => { const config = service.configuration ?? {}; const domain = value(config.domain); const plan = value(config.planRef ?? config.plan_id); const ready = service.status === 'active'; return <Card key={service.id} className="overflow-hidden"><CardContent className="p-0"><div className="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between"><div className="flex min-w-0 gap-4"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Server className="h-5 w-5" /></div><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="truncate font-semibold">{service.service_name}</h2><Badge variant="outline" className={`capitalize ${statusClass(service.status)}`}>{statusLabel(service.status)}</Badge></div><div className="mt-2 grid gap-x-6 gap-y-1 text-sm text-muted-foreground sm:grid-cols-2"><span>Domain: <strong className="font-medium text-foreground">{domain}</strong></span><span>Plan: <strong className="font-medium text-foreground">{plan}</strong></span><span>Renewal due: <strong className="font-medium text-foreground">{dateLabel(service.renewal_due_at)}</strong></span><span>Automatic renewal: <strong className="font-medium text-foreground">{service.auto_renew ? 'On' : 'Off'}</strong></span></div>{service.provider === 'manual' && ((service.fulfilment_stage && service.fulfilment_stage !== 'completed') || (eventsByService[service.id]?.length ?? 0) > 0) && <div className="mt-3 rounded-xl bg-muted/50 px-3 py-2 text-sm"><p className="font-medium text-foreground">{fulfilmentLabel(service.fulfilment_stage)}</p><p className="mt-1 text-muted-foreground">{service.fulfilment_customer_note || 'Your hosting setup is progressing.'}</p>{(eventsByService[service.id]?.length ?? 0) > 0 && <ol className="mt-3 space-y-2 border-l pl-3">{eventsByService[service.id].map((event) => <li key={event.id} className="text-xs"><p className="font-medium text-foreground">{fulfilmentLabel(event.stage)}</p><p className="text-muted-foreground">{event.message}</p><p className="mt-0.5 text-muted-foreground">{new Date(event.created_at).toLocaleDateString('en-NG',{day:'numeric',month:'short',year:'numeric'})}</p></li>)}</ol>}</div>}</div></div><div className="flex shrink-0 flex-wrap gap-2">{ready && (canOpenControlPanel || service.provider === 'manual') && <Button onClick={() => void openControlPanel(service.id)} disabled={openingServiceId === service.id}>{openingServiceId === service.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Open control panel</Button>}<Button asChild variant="outline"><Link href={`/portal/services/${service.id}`}>Manage service <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></div></div>{['provisioning_failed', 'attention_needed'].includes(service.status) && <div className="border-t border-destructive/20 bg-destructive/5 px-5 py-4 text-sm sm:px-6"><div className="flex gap-3"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" /><div><p className="font-medium text-destructive">Provisioning needs attention</p><p className="mt-1 text-muted-foreground">Your hosting setup needs attention. Please contact HostSuite support for help.</p></div></div></div>}{ready && <div className="border-t px-5 py-3 text-xs text-muted-foreground sm:px-6"><CheckCircle2 className="mr-1 inline h-3.5 w-3.5 text-primary" /> Your hosting is active and ready to use{service.provisioned_at ? ` · provisioned ${new Date(service.provisioned_at).toLocaleDateString()}` : ''}.</div>}</CardContent></Card>; })}</section>}
 
 
   </div></main>;
