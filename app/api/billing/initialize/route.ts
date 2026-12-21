@@ -8,6 +8,21 @@ import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { customerMessages } from '@/lib/customer-messages';
 
+function getDebugError(error: unknown) {
+  if (error instanceof Error) {
+    const detail = error as Error & { code?: unknown; details?: unknown; hint?: unknown };
+    return {
+      name: detail.name,
+      message: detail.message,
+      stack: detail.stack,
+      code: detail.code,
+      details: detail.details,
+      hint: detail.hint,
+    };
+  }
+  return { value: error };
+}
+
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
   paymentProvider: z.enum(['paystack', 'flutterwave']).optional(),
@@ -172,10 +187,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
     } catch (providerError) {
       console.error('Payment provider initialization failed', providerError);
-      return NextResponse.json({ error: customerMessages.paymentPageFailed }, { status: 502 });
+      const debug = getDebugError(providerError);
+      return NextResponse.json({ error: debug.message || String(providerError), debug }, { status: 502 });
     }
   } catch (error) {
     console.error('Billing initialization failed', error);
-    return NextResponse.json({ error: customerMessages.paymentStartFailed }, { status: 500 });
+    const debug = getDebugError(error);
+    return NextResponse.json({ error: debug.message || String(error), debug }, { status: 500 });
   }
 }
