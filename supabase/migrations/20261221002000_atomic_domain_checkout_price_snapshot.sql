@@ -21,6 +21,12 @@ DECLARE
   qty numeric;
   item_metadata jsonb;
   order_total numeric(14,2) := 0;
+  fee_pct numeric(7,4) := 0;
+  fee_fixed numeric(14,2) := 0;
+  fee_cap numeric(14,2);
+  fee_pass boolean := false;
+  fee_amount numeric(14,2) := 0;
+  final_total numeric(14,2) := 0;
   new_order_id uuid;
   fingerprint text;
   item_count integer := 0;
@@ -59,6 +65,23 @@ BEGIN
       OR existing_order.request_fingerprint IS DISTINCT FROM fingerprint THEN
       RAISE EXCEPTION 'IDEMPOTENCY_KEY_CONFLICT';
     END IF;
+    SELECT rule.percentage_fee,rule.fixed_fee,rule.fee_cap,rule.pass_to_customer
+    INTO fee_pct,fee_fixed,fee_cap,fee_pass
+    FROM public.billing_payment_fee_rules AS rule
+    WHERE rule.provider=p_provider AND rule.currency=existing_order.currency AND rule.active=true
+      AND rule.starts_at<=now() AND (rule.ends_at IS NULL OR rule.ends_at>now())
+    ORDER BY rule.starts_at DESC,rule.created_at DESC LIMIT 1;
+
+    fee_amount := 0;
+    IF COALESCE(fee_pass,false) THEN
+      fee_amount := round(existing_order.subtotal * COALESCE(fee_pct,0) / 100 + COALESCE(fee_fixed,0),2);
+      IF fee_cap IS NOT NULL THEN fee_amount := least(fee_amount,fee_cap); END IF;
+    END IF;
+    IF existing_order.payment_fee_total <> fee_amount
+      OR existing_order.total <> existing_order.subtotal + fee_amount THEN
+      RAISE EXCEPTION 'CHECKOUT_TOTAL_CHANGED_RESTART';
+    END IF;
+
     RETURN QUERY
       SELECT existing_order.id, existing_order.total, existing_order.currency,
         (SELECT i.invoice_number FROM public.billing_invoices i WHERE i.order_id = existing_order.id ORDER BY i.created_at LIMIT 1),
@@ -215,12 +238,31 @@ BEGIN
     RAISE EXCEPTION 'INVALID_CHECKOUT_TOTAL';
   END IF;
 
+  SELECT rule.percentage_fee,rule.fixed_fee,rule.fee_cap,rule.pass_to_customer
+  INTO fee_pct,fee_fixed,fee_cap,fee_pass
+  FROM public.billing_payment_fee_rules AS rule
+  WHERE rule.provider=p_provider AND rule.currency='NGN' AND rule.active=true
+    AND rule.starts_at<=now() AND (rule.ends_at IS NULL OR rule.ends_at>now())
+  ORDER BY rule.starts_at DESC,rule.created_at DESC
+  LIMIT 1;
+
+  IF COALESCE(fee_pass,false) THEN
+    fee_amount := round(order_total * COALESCE(fee_pct,0) / 100 + COALESCE(fee_fixed,0),2);
+    IF fee_cap IS NOT NULL THEN fee_amount := least(fee_amount,fee_cap); END IF;
+  END IF;
+  final_total := order_total + fee_amount;
+
   INSERT INTO public.billing_orders(
-    user_id,status,currency,subtotal,total,provider,provider_reference,
+    user_id,status,currency,subtotal,total,payment_fee_total,pricing_snapshot,provider,provider_reference,
     idempotency_key,request_fingerprint,metadata
   ) VALUES (
-    p_user_id,'pending','NGN',order_total,order_total,p_provider,
-    p_provider_reference,p_idempotency_key,fingerprint,
+    p_user_id,'pending','NGN',order_total,final_total,fee_amount,
+    jsonb_build_object(
+      'subtotal',order_total,
+      'checkout_fee',jsonb_build_object('rate_pct',COALESCE(fee_pct,0),'fixed_fee',COALESCE(fee_fixed,0),'amount',fee_amount),
+      'total',final_total
+    ),
+    p_provider,p_provider_reference,p_idempotency_key,fingerprint,
     jsonb_build_object('source','portal')
   ) ON CONFLICT (idempotency_key) DO NOTHING
   RETURNING id INTO new_order_id;
@@ -257,12 +299,17 @@ BEGIN
   END LOOP;
 
   INSERT INTO public.billing_invoices(
-    user_id,order_id,invoice_number,status,currency,subtotal,total
+    user_id,order_id,invoice_number,status,currency,subtotal,total,payment_fee_total,pricing_snapshot
   ) VALUES (
-    p_user_id,new_order_id,p_invoice_number,'open','NGN',order_total,order_total
+    p_user_id,new_order_id,p_invoice_number,'open','NGN',order_total,final_total,fee_amount,
+    jsonb_build_object(
+      'subtotal',order_total,
+      'checkout_fee',jsonb_build_object('rate_pct',COALESCE(fee_pct,0),'fixed_fee',COALESCE(fee_fixed,0),'amount',fee_amount),
+      'total',final_total
+    )
   );
 
-  RETURN QUERY SELECT new_order_id,order_total,'NGN'::text,p_invoice_number,true;
+  RETURN QUERY SELECT new_order_id,final_total,'NGN'::text,p_invoice_number,true;
 END;
 $$;
 
