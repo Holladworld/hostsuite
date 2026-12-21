@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { supabase, useAuth } from '@/lib/supabase-client';
 
-type HostingInstance = { id: string; service_name: string; status: string; provider: string | null; provider_status: string | null; provider_resource_id: string | null; control_panel_url: string | null; last_error: string | null; configuration: Record<string, unknown> | null; created_at: string; provisioned_at: string | null; renewal_due_at: string | null; auto_renew: boolean };
+type HostingInstance = { id: string; service_name: string; status: string; provider_resource_id: string | null; last_error: string | null; configuration: Record<string, unknown> | null; provisioned_at: string | null; renewal_due_at: string | null; auto_renew: boolean };
 type CapabilityResponse = { capabilities?: string[] };
 
 function value(input: unknown, fallback = 'Not provided') { return typeof input === 'string' && input.trim() ? input : fallback; }
@@ -64,7 +64,7 @@ export default function HostingPage() {
     setRefreshing(true);
     try {
       const [{ data, error }, capabilityResponse] = await Promise.all([
-        supabase.from('service_instances').select('id,service_name,status,provider,provider_status,provider_resource_id,control_panel_url,last_error,configuration,created_at,provisioned_at,renewal_due_at,auto_renew').eq('user_id', user.id).eq('service_type', 'hosting').order('created_at', { ascending: false }),
+        supabase.from('service_instances').select('id,service_name,status,provider_resource_id,last_error,configuration,provisioned_at,renewal_due_at,auto_renew').eq('user_id', user.id).eq('service_type', 'hosting').order('created_at', { ascending: false }),
         fetch('/api/provider/capabilities').catch(() => null),
       ]);
       setDataError(Boolean(error));
