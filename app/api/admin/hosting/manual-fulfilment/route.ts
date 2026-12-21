@@ -154,6 +154,13 @@ export async function POST(request: Request) {
     }).eq('id', service.id).or('status.in.(paid,provisioning_failed),and(status.eq.active,provider.eq.manual,fulfilment_stage.eq.connected)').select('id').maybeSingle();
     if (update.error) throw update.error;
     if (!update.data) return NextResponse.json({ error: 'This order changed while it was being updated. Refresh and try again.' }, { status: 409 });
+    const { error: eventError } = await admin.from('hosting_fulfilment_events').insert({
+      service_instance_id: service.id,
+      user_id: service.user_id,
+      stage: input.stage,
+      message: stageNotes[input.stage],
+    });
+    if (eventError) throw eventError;
     return NextResponse.json({ success: true, connected: isConnected, completed: isComplete });
   } catch (error) {
     console.error('Manual hosting fulfilment failed:', error);
