@@ -126,6 +126,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, reconciliation: 'required' });
     }
 
+    const { error: paidSetupTicketError } = await admin.rpc('create_paid_setup_ticket', { p_order_id: order.id });
+    if (paidSetupTicketError) throw paidSetupTicketError;
+
     if (order.metadata?.source === 'managed_plan') {
       const providerSubscription = data.subscription ?? data;
       const managedPlan = await activateManagedPlanSubscription({ ...order, paid_at: now, provider: 'paystack' }, {
