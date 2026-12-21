@@ -47,7 +47,7 @@ export async function GET() {
     const { data, error } = await admin.from('service_instances')
       .select('id,user_id,order_id,service_name,status,configuration,provider,created_at,paid_at,fulfilment_stage')
       .eq('service_type', 'hosting')
-      .or('status.in.(paid,provisioning_failed),and(status.eq.active,provider.eq.manual,fulfilment_stage.neq.completed)')
+      .or('status.in.(paid,provisioning_failed),and(status.in.(active,provisioning),provider.eq.manual,fulfilment_stage.neq.completed)')
       .order('paid_at', { ascending: true })
       .limit(100);
     if (error) throw error;
@@ -114,8 +114,8 @@ export async function POST(request: Request) {
       .eq('id', input.serviceId).maybeSingle();
     if (serviceError) throw serviceError;
     if (!service || service.service_type !== 'hosting') return NextResponse.json({ error: 'Hosting order not found.' }, { status: 404 });
-    const canContinueConnected = service.status === 'active' && service.provider === 'manual' && service.fulfilment_stage !== 'completed';
-    if (!['paid', 'provisioning_failed'].includes(service.status) && !canContinueConnected) {
+    const canContinueManual = ['active', 'provisioning'].includes(service.status) && service.provider === 'manual' && service.fulfilment_stage !== 'completed';
+    if (!['paid', 'provisioning_failed'].includes(service.status) && !canContinueManual) {
       return NextResponse.json({ error: 'This order is not waiting for manual fulfilment.' }, { status: 409 });
     }
     const { data: order, error: orderError } = await admin.from('billing_orders')
