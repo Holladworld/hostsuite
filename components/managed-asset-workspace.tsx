@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { supabase, useAuth } from '@/lib/supabase-client';
 
 type ServiceType = 'hosting' | 'domain' | 'email' | 'website';
-type ManagedAsset = { id: string; service_type: ServiceType; name: string; identifier: string; provider_name: string | null; management_mode: string; status: string; details?: Record<string, unknown> };
+type ManagedAsset = { id: string; service_type: ServiceType; name: string; identifier: string; management_mode: string; status: string; details?: Record<string, unknown> };
 
 const icons: Record<ServiceType, typeof Server> = { hosting: Server, domain: Globe, email: Mail, website: WandSparkles };
 
