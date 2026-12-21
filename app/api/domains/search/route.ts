@@ -99,9 +99,7 @@ export async function GET(request: Request) {
       // Preserve the exact requested domain and all confirmed available alternatives.
       // RDAP availability is independent from registrar catalogue coverage.
 
-      const metadata = (product?.metadata ?? {}) as Record<string, unknown>;
       const savedOperations = product ? operationPricesByProduct.get(product.id) : null;
-      const savedRegistration = savedOperations?.get('register');
       const allOperationsVerified = ['register','renew','transfer'].every((operation) => {
         const row = savedOperations?.get(operation);
         return Boolean(row && row.quote_status === 'live_verified' && row.verified_at && Number(row.supplier_cost) > 0);
