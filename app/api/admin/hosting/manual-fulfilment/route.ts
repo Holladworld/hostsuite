@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 const fulfilSchema = z.object({
   serviceId: z.string().uuid(),
-  stage: z.enum(['awaiting_purchase', 'purchased', 'configuring', 'connected', 'completed']),
+  stage: z.enum(['awaiting_purchase', 'purchased', 'configuring', 'connected', 'completed', 'failed']),
   supplierName: z.string().trim().min(2).max(120),
   supplierAccountReference: z.string().trim().max(160).optional(),
   purchaseCost: z.number().finite().nonnegative().optional(),
@@ -16,6 +16,7 @@ const fulfilSchema = z.object({
   renewalCurrency: z.string().trim().regex(/^[A-Z]{3}$/).default('NGN'),
   purchasedAt: z.string().datetime().optional(),
   internalNotes: z.string().trim().max(3000).optional(),
+  internalFailureReason: z.string().trim().min(3).max(3000).optional(),
   username: z.string().trim().max(32).regex(/^[a-zA-Z0-9_]+$/).optional(),
   controlPanelUrl: z.string().url().max(500).optional(),
   renewalDueAt: z.string().datetime().optional(),
@@ -27,6 +28,7 @@ const stageNotes: Record<z.infer<typeof fulfilSchema>['stage'], string> = {
   configuring: 'Your hosting account is being configured.',
   connected: 'Your hosting account is connected to your HostSuite dashboard.',
   completed: 'Your hosting setup is complete. You can now manage it from HostSuite.',
+  failed: 'We’re sorry, your hosting setup has been delayed. Our team is reviewing it and will update you shortly.',
 };
 
 function validControlPanelUrl(value: string) {
@@ -52,7 +54,7 @@ export async function GET() {
     const ids = (data ?? []).map((service) => service.id);
     const { data: records, error: recordsError } = ids.length
       ? await admin.from('hosting_supplier_records')
-          .select('service_instance_id,supplier_name,supplier_account_reference,purchase_cost,purchase_currency,renewal_cost,renewal_currency,purchased_at,internal_notes')
+          .select('service_instance_id,supplier_name,supplier_account_reference,purchase_cost,purchase_currency,renewal_cost,renewal_currency,purchased_at,internal_notes,internal_failure_reason')
           .in('service_instance_id', ids)
       : { data: [], error: null };
     if (recordsError) throw recordsError;
@@ -80,6 +82,7 @@ export async function GET() {
         renewalCurrency: record?.renewal_currency ?? 'NGN',
         purchasedAt: record?.purchased_at ? String(record.purchased_at).slice(0, 10) : '',
         internalNotes: record?.internal_notes ?? '',
+        internalFailureReason: record?.internal_failure_reason ?? '',
       };
     }) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
@@ -94,6 +97,9 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Check the supplier and hosting fulfilment details.' }, { status: 400 });
   const input = parsed.data;
   const needsPanel = input.stage === 'connected' || input.stage === 'completed';
+  if (input.stage === 'failed' && !input.internalFailureReason) {
+    return NextResponse.json({ error: 'Add an internal reason before marking this order as failed.' }, { status: 400 });
+  }
   if (needsPanel && (!input.username || !input.controlPanelUrl || !validControlPanelUrl(input.controlPanelUrl))) {
     return NextResponse.json({ error: 'Add a valid cPanel username and secure cPanel URL before connecting the account.' }, { status: 400 });
   }
@@ -127,6 +133,7 @@ export async function POST(request: Request) {
       renewal_currency: input.renewalCurrency,
       purchased_at: input.purchasedAt ?? null,
       internal_notes: input.internalNotes || null,
+      internal_failure_reason: input.stage === 'failed' ? input.internalFailureReason : null,
     }, { onConflict: 'service_instance_id' });
     if (supplierError) throw supplierError;
 
@@ -136,6 +143,7 @@ export async function POST(request: Request) {
       ? service.configuration as Record<string, unknown> : {};
     const update = await admin.from('service_instances').update({
       fulfilment_stage: input.stage,
+      ...(input.stage === 'failed' ? { status: 'provisioning_failed', provider_status: 'failed' } : {}),
       fulfilment_customer_note: stageNotes[input.stage],
       fulfilment_updated_at: now,
       provider: 'manual',
