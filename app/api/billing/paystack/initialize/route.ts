@@ -104,17 +104,19 @@ export async function POST(request: Request) {
               updatedPrice: currentRetailPrice,
             }, { status: 409 });
           }
-          const { error: refreshPriceError } = await admin.rpc('admin_upsert_domain_operation_price', {
-            p_product_id: productId,
-            p_operation: 'register',
-            p_term_years: 1,
-            p_supplier_cost: supplierQuote.data.amount,
-            p_markup_pct: markupPct,
-            p_retail_price: currentRetailPrice,
-            p_quote_status: 'live_verified',
-            p_verified_at: new Date().toISOString(),
-          });
-          if (refreshPriceError) throw refreshPriceError;
+          normalizedMetadata[productId] = {
+            ...normalizedMetadata[productId],
+            domainPriceSnapshot: {
+              operation: 'register',
+              termYears: 1,
+              supplierCost: supplierQuote.data.amount,
+              markupPct,
+              retailPrice: currentRetailPrice,
+              quoteStatus: 'live_verified',
+              currency: 'NGN',
+              verifiedAt: new Date().toISOString(),
+            },
+          };
         }
       }
     }
