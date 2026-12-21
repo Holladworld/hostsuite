@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       const serviceKind = String(product.metadata?.service_kind ?? '');
       const setupKind = String(product.metadata?.setupKind ?? '');
       const includedForAnyPlan = (activePlanKeys.has('starter_ops') || activePlanKeys.has('managed_growth'))
-        && (['backup_monthly','backup_weekly'].includes(serviceKind) || setupKind === 'email_setup');
+        && setupKind === 'email_setup';
       const includedForGrowth = activePlanKeys.has('managed_growth')
         && ['website_business_audit','ga4_setup','search_console_setup','availability_monitoring'].includes(serviceKind);
       if (includedForAnyPlan || includedForGrowth) {
