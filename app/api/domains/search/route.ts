@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     // when the inventory endpoint is temporarily unavailable.
     const supplierInventory = await getWhoGoHostAvailableTlds();
     const supplierTlds = supplierInventory.ok ? supplierInventory.data.tlds : [];
-    const discoveryTlds = Array.from(new Set([...supportedTlds, ...supplierTlds]));
+    const discoveryTlds = Array.from(new Set([...supportedTlds, ...supplierTlds, ...COMMON_RDAP_TLDS]));
     const candidates = domainCandidates(query, discoveryTlds);
     if (!candidates) {
       return NextResponse.json({ error: 'Enter a valid name or choose an extension currently available in our domain catalogue.' }, { status: 400 });
@@ -124,12 +124,9 @@ export async function GET(request: Request) {
       const supplierCostMatches = liveQuote?.ok && savedRegistration?.quote_status === 'live_verified'
         && Boolean(savedRegistration.verified_at) && savedSupplierCost > 0
         && Math.abs(liveQuote.data.amount - savedSupplierCost) < 0.01;
-      // A domain is shown as available only when RDAP says it is free,
-      // WhoGoHost returns a live registration quote, and that supplier cost
-      // matches the verified supplier-cost basis in our active catalogue.
-      // RDAP-only and unconfigured extensions must never be labelled available.
+      // Registry availability is independent of supplier fulfilment. Keep
+      // pricing and checkout verification separate from the RDAP result.
       const priceVerified = Boolean(product && allOperationsVerified && supplierCostMatches);
-      const confirmedAvailable = lookup.status === 'available' && priceVerified;
       const displayedPrice = priceVerified ? Number(product!.price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
         ? !liveQuote?.ok
@@ -143,13 +140,13 @@ export async function GET(request: Request) {
       return {
         domain,
         tld,
-        status: confirmedAvailable ? 'available' : lookup.status === 'registered' ? 'registered' : lookup.status === 'available' && liveQuote?.ok ? 'pricing_unavailable' : 'indeterminate',
-        available: confirmedAvailable ? true : lookup.status === 'registered' ? false : null,
+        status: lookup.status === 'available' ? 'available' : lookup.status === 'registered' ? 'registered' : 'indeterminate',
+        available: lookup.status === 'available' ? true : lookup.status === 'registered' ? false : null,
         isExactMatch,
         price: displayedPrice,
         currency: product?.currency ?? 'NGN',
         productId: product?.id ?? null,
-        checkoutAvailable: confirmedAvailable,
+        checkoutAvailable: priceVerified,
         priceEstimated: false,
         priceMessage: verificationMessage,
         checkoutMessage: !liveQuote?.ok
@@ -173,8 +170,11 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       query,
-      results: results.filter((result): result is NonNullable<typeof result> =>
-        result !== null && (result.status === 'available' || result.status === 'pricing_unavailable' || result.isExactMatch)),
+      // Return every checked extension for a bare-name search. Previously the
+      // route discarded registered and indeterminate candidates, so a registry
+      // timeout/rate limit across candidates produced a misleading empty result.
+      // Exact-domain searches already contain a single candidate and must remain visible.
+      results: results.filter((result): result is NonNullable<typeof result> => result !== null),
 
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
