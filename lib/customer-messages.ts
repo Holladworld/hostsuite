@@ -18,4 +18,8 @@ export const customerMessages = {
   signInFailed: 'We could not sign you in. Check your email and password, then try again.',
   paymentCheckFailed: 'We could not check your payment right now. Please try again shortly.',
   accessDenied: 'You do not have permission to view that page.',
+  billingLoadFailed: 'We could not load your billing information. Please try again.',
+  renewalUpdateFailed: 'We could not update your renewal settings. Please try again.',
+  paymentMethodFailed: 'We could not open the payment settings. Please try again.',
+  supportPaymentFailed: 'We could not start payment for this request. Please try again.',
 } as const;
