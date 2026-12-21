@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       if (product.product_type === 'managed_service' && (product.billing_mode !== 'one_time' || !['email_setup','wordpress_install','wordpress_config'].includes(String(product.metadata?.setupKind)))) {
         return NextResponse.json({ error: 'This plan needs its dedicated checkout process.' }, { status: 400 });
       }
-      if (!['domain', 'hosting', 'email', 'website', 'managed_service'].includes(product.product_type)) {
+      if (!['domain', 'hosting', 'email', 'website', 'managed_service', 'other'].includes(product.product_type)) {
         return NextResponse.json({ error: 'This service is not available for online purchase yet.' }, { status: 409 });
       }
       if (product.billing_mode !== 'one_time') {
