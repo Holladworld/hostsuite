@@ -47,8 +47,8 @@ export default function KnowledgeArticlePage() {
             This guide may have been moved or is no longer published.
           </p>
           <Button asChild className="mt-6 bg-primary text-primary-foreground hover:bg-primary/90">
-            <Link href="/knowledge" className="gap-2">
-              <ArrowLeft className="h-4 w-4" /> Back to Knowledge Center
+            <Link href="/help" className="gap-2">
+              <ArrowLeft className="h-4 w-4" /> Back to Help Centre
             </Link>
           </Button>
         </div>
@@ -65,8 +65,8 @@ export default function KnowledgeArticlePage() {
       {/* Breadcrumb */}
       <div className="border-b border-border bg-muted/30">
         <div className="mx-auto flex max-w-4xl items-center gap-2 px-4 py-3 text-sm sm:px-6">
-          <Link href="/knowledge" className="text-muted-foreground hover:text-foreground">
-            Knowledge Center
+          <Link href="/help" className="text-muted-foreground hover:text-foreground">
+            Help Centre
           </Link>
           <span className="text-muted-foreground/50">/</span>
           <span className="truncate text-foreground">{article.title}</span>
@@ -80,7 +80,7 @@ export default function KnowledgeArticlePage() {
           transition={{ duration: 0.4 }}
         >
           <Link
-            href="/knowledge"
+            href="/help"
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" /> All Guides
@@ -185,7 +185,7 @@ export default function KnowledgeArticlePage() {
               {related.map((rel) => (
                 <Link
                   key={rel.id}
-                  href={`/knowledge/${rel.slug}`}
+                  href={`/help/${rel.slug}`}
                   className="group rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/20 hover:shadow-md"
                 >
                   <h3 className="font-display text-sm font-semibold text-foreground group-hover:text-primary">
