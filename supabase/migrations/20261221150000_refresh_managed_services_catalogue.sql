@@ -704,3 +704,91 @@ $$;
 REVOKE ALL ON FUNCTION public.create_service_instances_for_order(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_service_instances_for_order(uuid) TO service_role;
 
+
+
+-- Apply managed-plan CMS edits atomically so a partial admin save cannot leave
+-- launch and standard price rows with mismatched public definitions.
+CREATE OR REPLACE FUNCTION public.admin_update_managed_plan_catalogue(
+  p_plan_key text,
+  p_public_name text,
+  p_tagline text,
+  p_features jsonb,
+  p_launch_annual numeric,
+  p_standard_prices jsonb
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  plan_count integer;
+  updated_count integer;
+  required_interval text;
+BEGIN
+  IF p_plan_key NOT IN ('starter_ops','managed_growth')
+    OR NULLIF(trim(p_public_name),'') IS NULL
+    OR length(trim(p_public_name)) > 100
+    OR p_tagline IS NULL OR length(trim(p_tagline)) > 300
+    OR jsonb_typeof(p_features) IS DISTINCT FROM 'array'
+    OR jsonb_array_length(p_features) < 1 OR jsonb_array_length(p_features) > 20
+    OR p_launch_annual <= 0
+    OR jsonb_typeof(p_standard_prices) IS DISTINCT FROM 'object' THEN
+    RAISE EXCEPTION 'INVALID_MANAGED_PLAN_CATALOGUE';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_features) AS feature(value)
+    WHERE jsonb_typeof(value) IS DISTINCT FROM 'string'
+      OR length(trim(value #>> '{}')) < 1
+      OR length(trim(value #>> '{}')) > 180
+  ) THEN
+    RAISE EXCEPTION 'INVALID_MANAGED_PLAN_FEATURES';
+  END IF;
+
+  FOREACH required_interval IN ARRAY ARRAY['monthly','quarterly','yearly'] LOOP
+    IF COALESCE(p_standard_prices->>required_interval,'') !~ '^[0-9]+$'
+      OR (p_standard_prices->>required_interval)::numeric <= 0 THEN
+      RAISE EXCEPTION 'INVALID_MANAGED_PLAN_PRICES';
+    END IF;
+  END LOOP;
+
+  SELECT count(*) INTO plan_count
+  FROM public.billing_products
+  WHERE product_type='managed_service'
+    AND billing_mode='subscription'
+    AND metadata->>'plan_key'=p_plan_key
+    AND (
+      (metadata->>'pricing_stage'='launch' AND interval='yearly')
+      OR (metadata->>'pricing_stage'='standard' AND interval IN ('monthly','quarterly','yearly'))
+    );
+  IF plan_count <> 4 THEN RAISE EXCEPTION 'MANAGED_PLAN_CATALOGUE_INCOMPLETE'; END IF;
+
+  UPDATE public.billing_products
+  SET name=trim(p_public_name),
+      price=CASE
+        WHEN metadata->>'pricing_stage'='launch' THEN p_launch_annual
+        ELSE (p_standard_prices->>interval)::numeric
+      END,
+      metadata=metadata || jsonb_build_object(
+        'public_name',trim(p_public_name),
+        'tagline',trim(p_tagline),
+        'features',p_features
+      ),
+      updated_at=now()
+  WHERE product_type='managed_service'
+    AND billing_mode='subscription'
+    AND metadata->>'plan_key'=p_plan_key
+    AND (
+      (metadata->>'pricing_stage'='launch' AND interval='yearly')
+      OR (metadata->>'pricing_stage'='standard' AND interval IN ('monthly','quarterly','yearly'))
+    );
+
+  GET DIAGNOSTICS updated_count = ROW_COUNT;
+  IF updated_count <> 4 THEN RAISE EXCEPTION 'MANAGED_PLAN_CATALOGUE_UPDATE_INCOMPLETE'; END IF;
+  RETURN true;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_update_managed_plan_catalogue(text,text,text,jsonb,numeric,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_update_managed_plan_catalogue(text,text,text,jsonb,numeric,jsonb) TO service_role;
