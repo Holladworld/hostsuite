@@ -64,8 +64,7 @@ jobs:
           console.log('Dependency audit:', JSON.stringify(counts));
           for (const [name, issue] of Object.entries(report.vulnerabilities ?? {})) {
             const advisories = (issue.via ?? [])
-              .filter((entry) => typeof entry === 'object')
-              .map((entry) => entry.title + ' [' + entry.range + ']')
+              .map((entry) => typeof entry === 'string' ? entry : entry.title + ' [' + entry.range + ']')
               .join('; ');
             console.log([
               issue.severity.toUpperCase(),
