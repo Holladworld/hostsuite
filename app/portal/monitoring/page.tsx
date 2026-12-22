@@ -19,6 +19,8 @@ type Monitor = {
   expiresAt: string | null;
   renewalDueAt: string | null;
   unavailable?: boolean;
+  incidents?: Array<{ id: string; event_type: string; event_status: string; message: string | null; occurred_at: string; duration_seconds: number | null }>;
+  notificationPreferences?: { emailEnabled: boolean; dashboardEnabled: boolean };
 };
 
 type Dashboard = { entitled?: boolean; includedInPlan?: boolean; monitors?: Monitor[]; error?: string };
@@ -56,7 +58,7 @@ export default function MonitoringPage() {
       if (refresh) {
         for (const monitor of result.monitors ?? []) {
           const previous = previousStatuses.current[monitor.serviceInstanceId];
-          if (previous && previous !== monitor.status) {
+          if (previous && previous !== monitor.status && (monitor.notificationPreferences?.dashboardEnabled ?? true)) {
             if (monitor.status.toUpperCase() === 'UP') toast.success(`${monitor.friendlyName} is back online.`);
             else if (['DOWN', 'LOOKS_DOWN'].includes(monitor.status.toUpperCase())) toast.error(`${monitor.friendlyName} is down.`);
           }
@@ -72,6 +74,36 @@ export default function MonitoringPage() {
     }
   }, []);
 
+  const updatePreferences = useCallback(async (
+    monitor: Monitor,
+    changes: Partial<{ emailEnabled: boolean; dashboardEnabled: boolean }>
+  ) => {
+    const current = monitor.notificationPreferences ?? { emailEnabled: true, dashboardEnabled: true };
+    const next = { ...current, ...changes };
+    try {
+      const response = await fetch('/api/portal/monitoring/preferences', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          serviceInstanceId: monitor.serviceInstanceId,
+          emailEnabled: next.emailEnabled,
+          dashboardEnabled: next.dashboardEnabled,
+        }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error || 'Unable to save notification preferences.');
+      setDashboard((previous) => previous ? ({
+        ...previous,
+        monitors: (previous.monitors ?? []).map((item) => item.serviceInstanceId === monitor.serviceInstanceId
+          ? { ...item, notificationPreferences: next }
+          : item),
+      }) : previous);
+      toast.success('Notification preferences saved.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to save notification preferences.');
+    }
+  }, []);
+  
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
@@ -117,7 +149,45 @@ export default function MonitoringPage() {
               <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Uptime ratio</p><p className="mt-1 text-xl font-semibold">{monitor.uptimeRatio === null ? '—' : `${monitor.uptimeRatio}%`}</p></div>
               <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Service expiry</p><p className="mt-1 text-xl font-semibold">{displayDate(monitor.expiresAt)}</p></div>
             </div>
-            <p className="mt-4 border-t pt-4 text-xs text-muted-foreground">Status refreshes automatically while this page is open. Online/offline changes appear as in-dashboard alerts.</p>
+            <div className="mt-5 rounded-xl border border-border p-4">
+              <h3 className="text-sm font-semibold">Notification preferences</h3>
+              <div className="mt-3 flex flex-wrap gap-x-6 gap-y-3 text-sm">
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={monitor.notificationPreferences?.emailEnabled ?? true}
+                    onChange={(event) => void updatePreferences(monitor, { emailEnabled: event.target.checked })}
+                  />
+                  Email outage and recovery alerts
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={monitor.notificationPreferences?.dashboardEnabled ?? true}
+                    onChange={(event) => void updatePreferences(monitor, { dashboardEnabled: event.target.checked })}
+                  />
+                  In-dashboard alerts
+                </label>
+              </div>
+            </div>
+            <div className="mt-5 border-t pt-4">
+              <h3 className="text-sm font-semibold">Incident history</h3>
+              {(monitor.incidents?.length ?? 0) === 0
+                ? <p className="mt-2 text-sm text-muted-foreground">No recorded incidents yet. New down and recovery events will appear here.</p>
+                : <ol className="mt-3 space-y-3">
+                  {monitor.incidents?.slice(0, 8).map((incident) => (
+                    <li key={incident.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-muted/40 p-3 text-sm">
+                      <div>
+                        <p className="font-medium">{incident.event_type === 'down' ? 'Website went down' : 'Website recovered'}</p>
+                        {incident.message && <p className="mt-1 text-muted-foreground">{incident.message}</p>}
+                        <p className="mt-1 text-xs text-muted-foreground">{new Date(incident.occurred_at).toLocaleString()}</p>
+                      </div>
+                      {incident.duration_seconds !== null && <span className="text-xs text-muted-foreground">Duration: {Math.floor(incident.duration_seconds / 60)} min</span>}
+                    </li>
+                  ))}
+                </ol>}
+            </div>
+            <p className="mt-4 border-t pt-4 text-xs text-muted-foreground">Status refreshes automatically while this page is open. Incident history is updated by provider webhook events.</p>
           </CardContent>
         </Card>)}</div>}
         <p className="mt-8 text-xs leading-5 text-muted-foreground">Monitoring is available only while an individual monitoring service or an active subscription entitlement is in effect. Availability checks do not guarantee that every part of a website is functioning correctly.</p>
