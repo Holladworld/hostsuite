@@ -771,7 +771,7 @@ BEGIN
     OR p_launch_annual <= 0
     OR jsonb_typeof(p_standard_prices) IS DISTINCT FROM 'object'
     OR jsonb_typeof(p_included_service_kinds) IS DISTINCT FROM 'array'
-    OR jsonb_array_length(p_included_service_kinds) > 5 THEN
+    OR jsonb_array_length(p_included_service_kinds) > 7 THEN
     RAISE EXCEPTION 'INVALID_MANAGED_PLAN_CATALOGUE';
   END IF;
 
