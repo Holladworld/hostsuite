@@ -65,6 +65,13 @@ export function Pricing() {
             const features = catalogueFeatures.length ? catalogueFeatures : plan.features;
             const tagline = typeof product?.metadata.tagline === 'string' ? product.metadata.tagline : plan.tagline;
             const publicName = typeof product?.metadata.public_name === 'string' ? product.metadata.public_name : plan.name;
+            // Compare only services with a published standalone equivalent. Annualised
+            // recurring items are shown as 12 monthly purchases; unpriced management,
+            // daily backups and security work are deliberately excluded.
+            const standaloneValue = plan.id === 'starter_ops' ? 130000 : 160000;
+            const launchPrice = plan.id === 'starter_ops' ? 70000 : 110000;
+            const launchSaving = standaloneValue - launchPrice;
+            const launchSavingPercent = Math.round((launchSaving / standaloneValue) * 100);
             return (
               <motion.article key={plan.id} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.5, delay: reduce ? 0 : index * 0.05 }} className="grid gap-6 border-b border-[#E8E1D8] py-8 lg:grid-cols-[0.85fr_0.7fr_1.5fr_auto] lg:items-start lg:gap-8">
                 <div>
@@ -79,9 +86,25 @@ export function Pricing() {
                     {stage === 'launch' && <p className="mt-2 text-xs font-semibold text-[#5D2A86]">Launch offer · one payment for the year</p>}
                   </> : <p className="text-sm text-[#8A7E93]">Currently unavailable</p>}
                 </div>
-                <ul className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
-                  {features.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-[#71657B]"><span className="mt-[0.55rem] h-1 w-1 shrink-0 rounded-full bg-[#5D2A86]" />{feature}</li>)}
-                </ul>
+                <div className="space-y-4">
+                  <ul className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
+                    {features.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-[#71657B]"><span className="mt-[0.55rem] h-1 w-1 shrink-0 rounded-full bg-[#5D2A86]" />{feature}</li>)}
+                  </ul>
+                  {stage === 'launch' && product && (
+                    <div className="border-l-2 border-[#5D2A86] bg-[#F7F3FA] px-4 py-3">
+                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5D2A86]">Launch bundle value</p>
+                      <p className="mt-1 text-sm text-[#51445D]">Comparable individual services cost about <strong>{formatNaira(standaloneValue)}</strong> over 12 months.</p>
+                      <p className="mt-1 text-sm text-[#51445D]">Your annual subscription is <strong>{formatNaira(launchPrice)}</strong> — saving <strong>{formatNaira(launchSaving)} ({launchSavingPercent}%)</strong> on those listed services alone.</p>
+                      <p className="mt-2 text-[11px] leading-5 text-[#71657B]">{plan.id === 'starter_ops'
+                        ? 'Includes email setup for up to 5 accounts (₦10,000) and weekly backup service for 12 months (₦10,000/month).'
+                        : 'Includes email setup for up to 15 accounts, priced against the 25-account standalone tier (₦25,000), an initial audit (₦25,000), GA4 setup (₦25,000), Search Console setup (₦25,000) and 12 months of website monitoring (₦5,000/month).'}
+                        {' '}This comparison excludes ongoing website management, support and other plan benefits that do not have a like-for-like standalone catalogue price.</p>
+                    </div>
+                  )}
+                  {stage === 'standard' && product && (
+                    <p className="border-l-2 border-[#D8CCDF] px-4 py-2 text-xs leading-5 text-[#71657B]">Standard subscription pricing covers ongoing website operations and support as well as the listed inclusions. The standalone comparison is only a partial service-value reference, not the full value of the plan.</p>
+                  )}
+                </div>
                 <div className="lg:pt-1">
                   <Button asChild disabled={!product} className="h-11 w-full rounded-none bg-[#281936] px-5 text-white hover:bg-[#5D2A86] lg:w-auto">
                     <Link href={product ? `/portal/managed-plan?plan=${encodeURIComponent(String(product.metadata.plan_key))}&interval=${encodeURIComponent(product.interval)}` : '#pricing'}>Subscribe to this service</Link>
