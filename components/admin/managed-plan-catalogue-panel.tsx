@@ -175,6 +175,8 @@ export function ManagedPlanCataloguePanel() {
                   ['website_business_audit', 'Website & Business Audit'],
                   ['ga4_setup', 'Google Analytics 4 setup'],
                   ['search_console_setup', 'Google Search Console setup'],
+                  ['backup_weekly', 'Weekly website backups'],
+                  ['backup_daily', 'Daily website backups'],
                   ['availability_monitoring', 'Website availability monitoring'],
                 ].map(([value, label]) => (
                   <label key={value} className="flex items-center gap-2 text-sm">
