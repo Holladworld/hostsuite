@@ -13,6 +13,11 @@ export default function ServicePolicyPage() {
           'Managed Growth includes up to fifteen corporate email accounts where the selected hosting or email arrangement supports that capacity, daily backup service, migration support subject to the stated credit arrangement, SSL certificate management where supported, website availability monitoring, monthly security and health reviews, scoped performance optimization, an initial Website & Business Audit, Google Analytics 4 setup, Google Search Console setup, and priority WhatsApp support.',
           'An email allowance does not override mailbox or storage limits imposed by a hosting or email provider. If a different email arrangement or hosting upgrade is needed, we will explain any additional cost before proceeding.'
         ]},
+        { heading: 'Initial setup delivery target', body: [
+          'For Starter Ops and Managed Growth subscriptions, HostSuite targets completion of the agreed initial onboarding and setup within 14 calendar days after the customer has supplied all required website access credentials, content, materials and onboarding information.',
+          'The 14-day target applies to the setup tasks expressly included in the selected plan and confirmed during onboarding. The delivery period pauses while required customer information or access is outstanding.',
+          'The target does not include major repairs, redesigns, custom development, server-level infrastructure work, unsupported migrations, third-party approval or verification, or work outside the agreed plan scope. If a dependency or technical issue is likely to affect delivery, HostSuite will explain the blocker and revised expectation to the customer.'
+        ]},
         { heading: 'Supported environments and exclusions', body: [
           'Standard subscriptions are intended for supported website platforms and ordinary managed hosting, including compatible WordPress, Shopify, Wix, Squarespace, Webflow and similar environments.',
           'VPS, dedicated servers, customer-managed cloud instances, AWS, Azure, Google Cloud, Kubernetes and environments requiring server-level administration are not included in Starter Ops or Managed Growth. These require a separate assessment and written Custom Infrastructure Management quotation.',
