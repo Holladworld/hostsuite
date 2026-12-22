@@ -159,7 +159,12 @@ export async function POST(request: Request) {
           }
           const availability = await verifyDomainAvailability(requestedDomain);
           if (!availability.ok) return NextResponse.json({ error: 'We could not confirm this domain is available. Please return to domain search and try again.' }, { status: 409 });
-          if (providerName === 'whogohost' || providerName === 'go54') {
+          if (providerName === 'go54') {
+            // GO54 does not yet have its own verified pricing adapter. Never
+            // validate a GO54 order against WhoGoHost's unrelated price list.
+            return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
+          }
+          if (providerName === 'whogohost') {
             // Use the reseller's supported bulk TLD price list for the final
             // payment-time recheck. The per-domain pricing endpoint is not
             // enabled for this reseller account and must not block checkout.
