@@ -2,13 +2,13 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getPaymentProvider } from '@/lib/payments/providers';
+import { getPaymentProvider, isAmbiguousPaymentInitializationError } from '@/lib/payments/providers';
 import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProviderName, validateCheckoutItemConfiguration, verifyDomainAvailability, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
 import { getWhoGoHostTldPricingForExtension } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { customerMessages } from '@/lib/customer-messages';
 import { validatePublicMonitorUrl, verifyUptimeRobotConnection } from '@/lib/providers/uptimerobot';
-import { claimPaymentInitialization, completePaymentInitialization, releasePaymentInitialization } from '@/lib/billing/payment-initialization';
+import { claimPaymentInitialization, completePaymentInitialization, markPaymentInitializationUncertain, releasePaymentInitialization } from '@/lib/billing/payment-initialization';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
@@ -271,12 +271,15 @@ export async function POST(request: Request) {
     }
 
     const [{ data: order, error: orderError }, { data: invoice, error: invoiceError }] = await Promise.all([
-      admin.from('billing_orders').select('id,total,currency,provider_reference,status,payment_authorization_url').eq('id', orderId).eq('user_id', user.id).single(),
+      admin.from('billing_orders').select('id,total,currency,provider_reference,status,payment_authorization_url,metadata').eq('id', orderId).eq('user_id', user.id).single(),
       admin.from('billing_invoices').select('invoice_number').eq('order_id', orderId).single(),
     ]);
     if (orderError) throw orderError;
     if (invoiceError) throw invoiceError;
     if (order.status !== 'pending') return NextResponse.json({ error: 'This order is no longer awaiting payment. Refresh your billing page.' }, { status: 409 });
+    if (order.metadata?.payment_initialization_uncertain === true) {
+      return NextResponse.json({ error: 'We could not confirm the payment session. Please contact support before trying again.' }, { status: 409 });
+    }
     const paymentClaim = await claimPaymentInitialization(admin, order.id);
     if (paymentClaim.status === 'ready') {
       return NextResponse.json({ authorizationUrl: paymentClaim.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
@@ -299,6 +302,15 @@ export async function POST(request: Request) {
       const authorizationUrl = await completePaymentInitialization(admin, order.id, paymentClaim.claimAt, payment.authorizationUrl);
       return NextResponse.json({ authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
     } catch (providerError) {
+      if (isAmbiguousPaymentInitializationError(providerError)) {
+        try {
+          await markPaymentInitializationUncertain(admin, order.id, paymentClaim.claimAt, order.metadata);
+        } catch (reconciliationError) {
+          console.error('Unable to hold ambiguous payment initialization for reconciliation', reconciliationError);
+        }
+        console.error('Payment initialization outcome is uncertain; automatic retry is blocked', providerError);
+        return NextResponse.json({ error: 'We could not confirm whether the payment session was created. Please contact support before trying again.' }, { status: 409 });
+      }
       try {
         await releasePaymentInitialization(admin, order.id, paymentClaim.claimAt);
       } catch (releaseError) {
