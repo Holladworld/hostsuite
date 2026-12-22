@@ -129,8 +129,9 @@ export async function POST(request: Request) {
     if (paidSetupTicketError) throw paidSetupTicketError;
 
     if (order.metadata?.source === 'managed_plan') {
-      const providerSubscriptionId = order.metadata?.auto_renew === true && payload.data?.id != null
-        ? await findFlutterwaveSubscriptionByTransaction(payload.data.id, secret)
+      const transactionId = payload.data?.id;
+      const providerSubscriptionId = order.metadata?.auto_renew === true && (typeof transactionId === 'string' || typeof transactionId === 'number')
+        ? await findFlutterwaveSubscriptionByTransaction(transactionId, secret)
         : null;
       if (order.metadata?.auto_renew === true && !providerSubscriptionId) {
         throw new Error('FLUTTERWAVE_SUBSCRIPTION_NOT_FOUND');
