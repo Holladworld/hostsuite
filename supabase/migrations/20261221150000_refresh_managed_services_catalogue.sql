@@ -116,6 +116,15 @@ BEGIN
     ) ||
     CASE WHEN item.metadata ? 'emailAddresses'
       THEN E'\nEmail addresses: ' || COALESCE(item.metadata->'emailAddresses','[]'::jsonb)::text
+      ELSE '' END ||
+    CASE WHEN item.metadata ? 'websiteUrl'
+      THEN E'\nWebsite: ' || COALESCE(item.metadata->>'websiteUrl','')
+      ELSE '' END ||
+    CASE WHEN item.metadata ? 'businessName'
+      THEN E'\nBusiness name: ' || COALESCE(item.metadata->>'businessName','')
+      ELSE '' END ||
+    CASE WHEN item.metadata ? 'businessLocation'
+      THEN E'\nBusiness location: ' || COALESCE(item.metadata->>'businessLocation','')
       ELSE '' END,
     E'\n\n' ORDER BY product.name
   )
