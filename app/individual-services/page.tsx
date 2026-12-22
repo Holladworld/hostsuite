@@ -64,12 +64,12 @@ export default function IndividualServicesPage() {
     if (product.productType === 'managed_service') {
       const domainInput = window.prompt('Enter the domain for this setup (for example, yourbusiness.com):');
       if (!domainInput?.trim()) return;
-      const domain = domainInput.trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/\\/$/, '');
+      const domain = domainInput.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
       configuration = { domain };
       if (product.setupKind === 'email_setup') {
         const addressesInput = window.prompt('Enter the email addresses to set up, separated by commas:');
         if (!addressesInput?.trim()) return;
-        const emailAddresses = addressesInput.split(/[,;\\n]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
+        const emailAddresses = addressesInput.split(/[,;\n]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
         if (!emailAddresses.length || (product.accountLimit && emailAddresses.length > product.accountLimit)) {
           toast.error('The number of email addresses must fit the selected setup option.');
           return;
