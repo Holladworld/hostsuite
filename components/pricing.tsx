@@ -87,10 +87,10 @@ export function Pricing() {
             const emailTier = findEmailTier(plan.id === 'starter_ops' ? 5 : 15);
             const standaloneItems = plan.id === 'starter_ops'
               ? [emailTier, findService('backup_weekly')]
-              : [findService('website_business_audit'), findService('ga4_setup'), findService('search_console_setup'), findService('availability_monitoring')];
+              : [findService('website_business_audit'), findService('ga4_setup'), findService('search_console_setup')];
             const comparisonReady = standaloneItems.every((item) => item && Number.isFinite(item.price) && item.price > 0);
             const standaloneValue = comparisonReady
-              ? standaloneItems.reduce((total, item, index) => total + Number(item!.price) * (plan.id === 'starter_ops' && index === 1 || plan.id === 'managed_growth' && index === 3 ? 12 : 1), 0)
+              ? standaloneItems.reduce((total, item, index) => total + Number(item!.price) * (plan.id === 'starter_ops' && index === 1 ? 12 : 1), 0)
               : 0;
             const launchPrice = Number(products.find((item) => item.metadata.plan_key === plan.id && item.metadata.pricing_stage === 'launch' && item.interval === 'yearly')?.price ?? 0);
             const launchSaving = standaloneValue - launchPrice;
@@ -120,7 +120,7 @@ export function Pricing() {
                       <p className="mt-1 text-sm text-[#51445D]">Your annual subscription is <strong>{formatNaira(launchPrice)}</strong> — saving <strong>{formatNaira(launchSaving)} ({launchSavingPercent}%)</strong> on those listed services alone.</p>
                       <p className="mt-2 text-[11px] leading-5 text-[#71657B]">{plan.id === 'starter_ops'
                         ? `Includes email setup for up to 5 accounts (${formatNaira(emailTier!.price)}) and weekly backup service for 12 months (${formatNaira(findService('backup_weekly')!.price)} per month).`
-                        : `Uses an initial Website & Business Audit (${formatNaira(findService('website_business_audit')!.price)}), GA4 setup (${formatNaira(findService('ga4_setup')!.price)}), Search Console setup (${formatNaira(findService('search_console_setup')!.price)}) and 12 months of website monitoring (${formatNaira(findService('availability_monitoring')!.price)} per month). Email setup is excluded from this comparison because the standalone catalogue has no like-for-like 15-account tier.`}
+                        : `Uses an initial Website & Business Audit (${formatNaira(findService('website_business_audit')!.price)}), GA4 setup (${formatNaira(findService('ga4_setup')!.price)}), Search Console setup (${formatNaira(findService('search_console_setup')!.price)}). Email setup and daily backups are excluded from this comparison because the standalone catalogue has no like-for-like 15-account email or daily-backup tier.`}
                         {' '}This comparison uses current catalogue prices and excludes ongoing website management, support and other plan benefits without a like-for-like standalone price.</p>
                     </div>
                   )}
