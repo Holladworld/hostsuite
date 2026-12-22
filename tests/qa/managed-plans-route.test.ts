@@ -53,7 +53,8 @@ function createAdmin(feePassToCustomer = true) {
   const client = {
     from: vi.fn((table: string) => {
       if (table === 'billing_payment_fee_rules') {
-        const query = {
+        const query: any = {};
+        Object.assign(query, {
           select: vi.fn(() => query),
           eq: vi.fn(() => query),
           lte: vi.fn(() => query),
@@ -61,7 +62,7 @@ function createAdmin(feePassToCustomer = true) {
           order: vi.fn(() => query),
           limit: vi.fn(() => query),
           maybeSingle: vi.fn(async () => ({ data: state.feeRule, error: null })),
-        };
+        });
         return query;
       }
       if (table === 'billing_products') {
