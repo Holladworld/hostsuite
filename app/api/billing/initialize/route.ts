@@ -45,7 +45,8 @@ export async function POST(request: Request) {
     const { data: activeSubscriptions, error: activeSubscriptionsError } = await admin.from('billing_subscriptions')
       .select('product_id')
       .eq('user_id', user.id)
-      .eq('status', 'active');
+      .eq('status', 'active')
+      .gt('current_period_end', new Date().toISOString());
     if (activeSubscriptionsError) throw activeSubscriptionsError;
     const activeSubscriptionProductIds = (activeSubscriptions ?? []).map((subscription) => subscription.product_id).filter(Boolean);
     let activeIncludedKinds = new Set<string>();
