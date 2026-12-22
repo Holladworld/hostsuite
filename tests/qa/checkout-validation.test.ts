@@ -7,8 +7,12 @@ describe('HostSuite checkout input validation', () => {
     expect(validateCheckoutItemConfiguration('other', 101, {})).toMatchObject({ ok: false });
   });
 
-  it('requires one unit for provisionable services', () => {
+  it('requires one unit for provisionable and individual services', () => {
     expect(validateCheckoutItemConfiguration('hosting', 2, { domain: 'example.com' })).toMatchObject({ ok: false });
+    expect(validateCheckoutItemConfiguration('individual_service', 2, { websiteUrl: 'https://example.com' })).toMatchObject({
+      ok: false,
+      diagnostic: { rule: 'quantity.single_unit_service' },
+    });
   });
 
   it('rejects browser attempts to override provider plan references', () => {
