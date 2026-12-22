@@ -58,10 +58,11 @@ export const SOCIAL_LINKS = [
 ] as const;
 
 export const KB_CATEGORIES = [
-  'Email & Deliverability',
-  'Access & Recovery',
-  'Uptime & Performance',
-  'Billing & SLAs',
+  'Getting Started',
+  'Hosting Guides',
+  'Domain Guides',
+  'Email Guides',
+  'Troubleshooting',
 ] as const;
 
 export const ADMIN_EMAIL = 'vobels.co@gmail.com';
