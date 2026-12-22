@@ -2,6 +2,10 @@
   "name": "nextjs",
   "version": "0.1.0",
   "private": true,
+  "overrides": {
+    "@node-minify/terser": "11.1.0",
+    "terser": "5.51.4"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
