@@ -85,10 +85,13 @@ export async function POST(request: Request) {
 
       const quantity = parsed.data.quantities?.[productId] ?? 1;
       const rawConfiguration = parsed.data.metadata?.[productId] ?? {};
+      const validationType = product.product_type === 'other' && product.metadata?.catalogue_group === 'individual'
+        ? 'individual_service'
+        : product.product_type;
       const validationConfiguration = product.product_type === 'managed_service'
         ? { ...rawConfiguration, setupKind: product.metadata?.setupKind }
         : rawConfiguration;
-      const configuration = validateCheckoutItemConfiguration(product.product_type, quantity, validationConfiguration);
+      const configuration = validateCheckoutItemConfiguration(validationType, quantity, validationConfiguration);
       if (!configuration.ok) {
         // Internal diagnostics deliberately exclude submitted metadata and all customer contact values.
         console.error('Checkout item configuration rejected', {
