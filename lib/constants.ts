@@ -145,7 +145,7 @@ export const PRICING = [
     name: 'Starter Ops',
     tagline: 'Reliable day-to-day care for one business website',
     monthly: 5000,
-    annual: 70000,
+    annual: 120000,
     currency: '₦',
     features: [
       '1 managed website',
@@ -164,7 +164,7 @@ export const PRICING = [
     name: 'Managed Growth',
     tagline: 'More active oversight for an established business website',
     monthly: 12000,
-    annual: 110000,
+    annual: 216000,
     currency: '₦',
     features: [
       '1 managed website',
