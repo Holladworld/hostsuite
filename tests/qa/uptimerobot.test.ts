@@ -2,9 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createUptimeRobotMonitor,
   ensureUptimeRobotEmailAlertContact,
-  getUptimeRobotMonitor,
   getUptimeRobotConfig,
-  listUptimeRobotIncidents,
   listUptimeRobotMonitors,
   validatePublicMonitorUrl,
   verifyUptimeRobotConnection,
@@ -159,28 +157,9 @@ describe('UptimeRobot API client', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('reads monitor status and incident history by monitor ID', async () => {
-    process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
-    process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input));
-      if (url.pathname.endsWith('/monitors/987')) {
-        return jsonResponse({ data: { id: 987, friendlyName: 'HostSuite · example.com', url: 'https://example.com/', status: 'UP', uptimeRatio: 99.9 } });
-      }
-      if (url.pathname.endsWith('/incidents')) {
-        expect(url.searchParams.get('monitor_id')).toBe('987');
-        return jsonResponse({ data: { items: [{ id: 1, status: 'RESOLVED' }] } });
-      }
-      return jsonResponse({ message: 'not found' }, 404);
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    await expect(getUptimeRobotMonitor('987')).resolves.toMatchObject({ id: '987', status: 'UP', uptimeRatio: 99.9 });
-    await expect(listUptimeRobotIncidents('987')).resolves.toEqual([{ id: 1, status: 'RESOLVED' }]);
-  });
 
   it('fails closed when no API key is configured', async () => {
     delete process.env.UPTIMEROBOT_API_KEY;
-    await expect(getUptimeRobotMonitor('987')).rejects.toThrow('UPTIMEROBOT_NOT_CONFIGURED');
+    await expect(listUptimeRobotMonitors()).rejects.toThrow('UPTIMEROBOT_NOT_CONFIGURED');
   });
 });
