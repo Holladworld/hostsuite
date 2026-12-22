@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  createAdminSupabaseClient: vi.fn(),
+  processFlutterwaveManagedPlanEvent: vi.fn(),
+}));
+
+vi.mock('@/lib/supabase-admin', () => ({ createAdminSupabaseClient: mocks.createAdminSupabaseClient }));
+vi.mock('@/lib/billing/managed-plan-webhook-events', () => ({
+  processFlutterwaveManagedPlanEvent: mocks.processFlutterwaveManagedPlanEvent,
+}));
+vi.mock('@/lib/services/provisioning', () => ({ provisionServiceInstance: vi.fn() }));
+vi.mock('@/lib/billing/managed-plan-settlement', () => ({ activateManagedPlanSubscription: vi.fn() }));
+
+import { POST } from '@/app/api/billing/flutterwave/webhook/route';
+
+function makeAdmin(orderStatus = 'pending') {
+  const state = {
+    orderUpdates: [] as Array<Record<string, unknown>>,
+    invoiceUpdates: [] as Array<Record<string, unknown>>,
+    rpcCalls: [] as Array<{ name: string; args: Record<string, unknown> }>,
+  };
+  const orderRead = {
+    select: vi.fn(() => orderRead),
+    eq: vi.fn(() => orderRead),
+    maybeSingle: vi.fn(async () => ({
+      data: {
+        id: 'order-123',
+        user_id: 'user-123',
+        total: 129000,
+        currency: 'NGN',
+        metadata: {},
+        status: orderStatus,
+        paid_at: null,
+        provider: 'flutterwave',
+      },
+      error: null,
+    })),
+  };
+  const orderUpdate = {
+    eq: vi.fn(async () => ({ error: null })),
+  };
+  const invoiceUpdate = {
+    eq: vi.fn(async () => ({ error: null })),
+  };
+  const client = {
+    rpc: vi.fn(async (name: string, args: Record<string, unknown>) => {
+      state.rpcCalls.push({ name, args });
+      return { data: name === 'claim_billing_webhook_event' ? 'claimed' : null, error: null };
+    }),
+    from: vi.fn((table: string) => {
+      if (table === 'billing_orders') {
+        return {
+          select: orderRead.select,
+          eq: orderRead.eq,
+          maybeSingle: orderRead.maybeSingle,
+          update: vi.fn((values: Record<string, unknown>) => {
+            state.orderUpdates.push(values);
+            return orderUpdate;
+          }),
+        };
+      }
+      if (table === 'billing_invoices') {
+        return {
+          update: vi.fn((values: Record<string, unknown>) => {
+            state.invoiceUpdates.push(values);
+            return invoiceUpdate;
+          }),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    }),
+  };
+  return { client, state };
+}
+
+function webhookRequest(status: string) {
+  return new Request('https://hostsuite.test/api/billing/flutterwave/webhook', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'flutterwave-signature': 'test-secret-hash',
+    },
+    body: JSON.stringify({
+      id: 'event-123',
+      type: 'charge.completed',
+      data: {
+        id: 456,
+        tx_ref: 'HS-FLUTTERWAVE-order-123',
+        status,
+      },
+    }),
+  });
+}
+
+function verifiedResponse(status: string) {
+  return new Response(JSON.stringify({
+    status: 'success',
+    data: {
+      id: 456,
+      tx_ref: 'HS-FLUTTERWAVE-order-123',
+      status,
+      amount: 129000,
+      currency: 'NGN',
+      meta: { order_id: 'order-123', user_id: 'user-123' },
+    },
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+}
+
+describe('Flutterwave webhook payment-state handling', () => {
+  beforeEach(() => {
+    process.env.FLW_SECRET_HASH = 'test-secret-hash';
+    process.env.FLW_SECRET_KEY = 'flutterwave-test-secret';
+    mocks.processFlutterwaveManagedPlanEvent.mockResolvedValue(false);
+  });
+
+  afterEach(() => {
+    delete process.env.FLW_SECRET_HASH;
+    delete process.env.FLW_SECRET_KEY;
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it('does not mark a pending verified transaction failed or void its invoice', async () => {
+    const admin = makeAdmin();
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    vi.stubGlobal('fetch', vi.fn(async () => verifiedResponse('pending')));
+
+    const response = await POST(webhookRequest('pending'));
+
+    expect(response.status).toBe(500);
+    expect(admin.state.orderUpdates).toHaveLength(0);
+    expect(admin.state.invoiceUpdates).toHaveLength(0);
+    expect(admin.state.rpcCalls).toContainEqual(expect.objectContaining({
+      name: 'finish_billing_webhook_event',
+      args: expect.objectContaining({ p_success: false }),
+    }));
+  });
+
+  it('marks an explicitly failed verified transaction failed and voids its invoice', async () => {
+    const admin = makeAdmin();
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    vi.stubGlobal('fetch', vi.fn(async () => verifiedResponse('failed')));
+
+    const response = await POST(webhookRequest('failed'));
+
+    expect(response.status).toBe(200);
+    expect(admin.state.orderUpdates).toContainEqual({ status: 'failed' });
+    expect(admin.state.invoiceUpdates).toContainEqual({ status: 'void' });
+    expect(admin.state.rpcCalls).toContainEqual(expect.objectContaining({
+      name: 'finish_billing_webhook_event',
+      args: expect.objectContaining({ p_success: true }),
+    }));
+  });
+
+  it('rejects an invalid webhook signature before touching billing records', async () => {
+    const admin = makeAdmin();
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    const request = new Request('https://hostsuite.test/api/billing/flutterwave/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'flutterwave-signature': 'wrong' },
+      body: JSON.stringify({ id: 'event-123', data: { id: 456, tx_ref: 'HS-FLUTTERWAVE-order-123' } }),
+    });
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(401);
+    expect(mocks.createAdminSupabaseClient).not.toHaveBeenCalled();
+  });
+});
