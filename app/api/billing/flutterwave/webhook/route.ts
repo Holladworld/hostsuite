@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     if (!order) throw new Error('BILLING_ORDER_NOT_FOUND');
 
     if (!verify.ok || result?.status !== 'success' || transaction?.tx_ref !== reference) throw new Error('PAYMENT_VERIFICATION_PENDING_OR_FAILED');
-    if (transaction?.status !== 'successful') {
+    if (transaction?.status === 'failed') {
       const { error: failedOrderError } = await admin.from('billing_orders').update({ status: 'failed' }).eq('id', order.id);
       if (failedOrderError) throw failedOrderError;
       const { error: failedInvoiceError } = await admin.from('billing_invoices').update({ status: 'void' }).eq('order_id', order.id);
@@ -61,6 +61,9 @@ export async function POST(request: Request) {
       const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
       if (finishError) throw finishError;
       return NextResponse.json({ received: true, payment: 'failed' });
+    }
+    if (transaction?.status !== 'successful') {
+      throw new Error('PAYMENT_VERIFICATION_PENDING_OR_FAILED');
     }
     if (Number(transaction?.amount) !== Number(order.total) || transaction?.currency !== order.currency) {
       const { error: reconciliationError } = await admin.from('billing_orders').update({ metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Flutterwave transaction amount or currency does not match the HostSuite order.', reconciliation_marked_at: new Date().toISOString() } }).eq('id', order.id);
