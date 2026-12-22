@@ -261,7 +261,7 @@ SET metadata = metadata || jsonb_build_object(
       '1 managed website',
       'Up to 5 corporate email accounts, including setup',
       'Weekly website backup service, subject to hosting access and storage limits',
-      'Migration from compatible hosting environments',
+      'One standard migration from a compatible hosting environment at no additional migration service fee',
       'SSL certificate management where supported',
       'Basic website health checks',
       'Email and ticket support',
@@ -278,7 +278,7 @@ SET metadata = metadata || jsonb_build_object(
       'Performance optimization within the agreed scope',
       'Initial Website & Business Audit',
       'Google Analytics 4 and Search Console setup',
-      'Priority WhatsApp support'
+      'Priority WhatsApp support with a target first response within two hours during published support hours'
     )
   END,
   'included_service_kinds', CASE metadata->>'plan_key'
