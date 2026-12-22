@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, MessageCircle } from 'lucide-react';
+import { Menu, X, MessageCircle, Search, ShoppingBag } from 'lucide-react';
 import { BRAND, NAV_LINKS, waLink } from '@/lib/constants';
 
 export function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
   const pathname = usePathname();
 
   useEffect(() => {
@@ -20,6 +21,22 @@ export function Header() {
   }, []);
 
   useEffect(() => setMobileOpen(false), [pathname]);
+
+  useEffect(() => {
+    const updateCartCount = () => {
+      try {
+        const value = JSON.parse(sessionStorage.getItem('hostsuite:commerce-cart') || '[]');
+        setCartCount(Array.isArray(value) ? value.length : 0);
+      } catch { setCartCount(0); }
+    };
+    updateCartCount();
+    window.addEventListener('hostsuite:cart-updated', updateCartCount);
+    window.addEventListener('storage', updateCartCount);
+    return () => {
+      window.removeEventListener('hostsuite:cart-updated', updateCartCount);
+      window.removeEventListener('storage', updateCartCount);
+    };
+  }, []);
 
   return (
     <>
@@ -35,7 +52,9 @@ export function Header() {
             {NAV_LINKS.map((link) => <Link key={link.href} href={link.href} scroll className="text-[13px] font-semibold text-[#55555C] transition-colors hover:text-[#5D2A86]">{link.label}</Link>)}
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <Link href="/search" aria-label="Search HostSuite" className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#5D2A86] transition-colors hover:bg-[#F4F4F5]"><Search className="h-5 w-5" /></Link>
+            <Link href="/checkout" aria-label="Basket" className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#5D2A86] transition-colors hover:bg-[#F4F4F5]"><ShoppingBag className="h-5 w-5" />{cartCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#5D2A86] px-1 text-[10px] font-bold text-white">{cartCount > 99 ? '99+' : cartCount}</span>}</Link>
             <Link href="/portal" className="hidden rounded-md px-4 py-2.5 text-[13px] font-semibold text-[#55555C] transition-colors hover:bg-[#F5F5F6] hover:text-[#5D2A86] sm:inline-flex">Sign in</Link>
             <Link href="/#diagnostic" className="hidden min-h-11 items-center justify-center rounded-md bg-[#5D2A86] px-6 text-[13px] font-bold text-white transition-colors hover:bg-[#482069] sm:inline-flex">Get help</Link>
             <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#5D2A86] transition-colors hover:bg-[#F4F4F5] lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu" aria-expanded={mobileOpen}><Menu className="h-5 w-5" /></button>
