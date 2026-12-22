@@ -151,6 +151,7 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
       const item = { productId: selected.id, service, metadata: buildCheckoutMetadata() };
       const next = [...current.filter((entry) => entry?.productId !== selected.id), item];
       sessionStorage.setItem('hostsuite:commerce-cart', JSON.stringify(next));
+      window.dispatchEvent(new Event('hostsuite:cart-updated'));
       toast.success('Added to your basket.');
       router.push('/checkout');
     } catch {
