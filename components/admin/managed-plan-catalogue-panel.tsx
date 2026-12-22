@@ -12,6 +12,7 @@ type Plan = {
   name: string;
   tagline: string;
   features: string[];
+  includedServiceKinds: string[];
   launchAnnual: number | null;
   standard: { monthly: number | null; quarterly: number | null; yearly: number | null };
 };
@@ -39,6 +40,7 @@ export function ManagedPlanCataloguePanel() {
         name: plan.name,
         tagline: plan.tagline,
         features: plan.features,
+        includedServiceKinds: plan.includedServiceKinds,
         launchAnnual: String(plan.launchAnnual ?? ''),
         standard: {
           monthly: String(plan.standard.monthly ?? ''),
@@ -64,6 +66,7 @@ export function ManagedPlanCataloguePanel() {
       name: draft.name.trim(),
       tagline: draft.tagline.trim(),
       features: draft.features.map((item) => item.trim()).filter(Boolean),
+      includedServiceKinds: draft.includedServiceKinds,
       launchAnnual: amount(draft.launchAnnual),
       standard: {
         monthly: amount(draft.standard.monthly),
@@ -119,6 +122,31 @@ export function ManagedPlanCataloguePanel() {
             <label className="block space-y-1.5 text-xs font-medium text-muted-foreground">Included features — one per line
               <Textarea rows={7} value={draft.features.join('\n')} onChange={(event) => setDrafts((current) => ({ ...current, [plan.planKey]: { ...draft, features: event.target.value.split('\n') } }))} />
             </label>
+            <fieldset className="space-y-2">
+              <legend className="text-xs font-medium text-muted-foreground">Services included in this plan</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[
+                  ['email_setup', 'Corporate email setup'],
+                  ['website_business_audit', 'Website & Business Audit'],
+                  ['ga4_setup', 'Google Analytics 4 setup'],
+                  ['search_console_setup', 'Google Search Console setup'],
+                  ['availability_monitoring', 'Website availability monitoring'],
+                ].map(([value, label]) => (
+                  <label key={value} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={draft.includedServiceKinds.includes(value)} onChange={(event) => setDrafts((current) => ({
+                      ...current,
+                      [plan.planKey]: {
+                        ...draft,
+                        includedServiceKinds: event.target.checked
+                          ? [...draft.includedServiceKinds, value]
+                          : draft.includedServiceKinds.filter((item) => item !== value),
+                      },
+                    }))} className="h-4 w-4 accent-primary" />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Launch annual price (₦)
                 <Input inputMode="numeric" value={draft.launchAnnual} onChange={(event) => setDrafts((current) => ({ ...current, [plan.planKey]: { ...draft, launchAnnual: event.target.value } }))} />
