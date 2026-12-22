@@ -31,7 +31,7 @@ export async function GET() {
         if (planProductsError) throw planProductsError;
         includedKinds = new Set((planProducts ?? []).flatMap((product) =>
           Array.isArray(product.metadata?.included_service_kinds)
-            ? product.metadata.included_service_kinds.filter((kind): kind is string => typeof kind === 'string')
+            ? product.metadata.included_service_kinds.filter((kind: unknown): kind is string => typeof kind === 'string')
             : [],
         ));
       }
