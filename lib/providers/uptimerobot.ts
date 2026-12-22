@@ -230,6 +230,9 @@ export async function createUptimeRobotMonitor(input: {
 let monitorInventoryCache: { expiresAt: number; monitors: UptimeRobotMonitor[] } | null = null;
 
 export async function listUptimeRobotMonitors(): Promise<UptimeRobotMonitor[]> {
+  // Validate current credentials before returning a cached account inventory.
+  // A warm cache must never make a disconnected or misconfigured provider look available.
+  if (!getUptimeRobotConfig()) throw new Error('UPTIMEROBOT_NOT_CONFIGURED');
   if (monitorInventoryCache && monitorInventoryCache.expiresAt > Date.now()) return monitorInventoryCache.monitors;
   const payload = await request<unknown>('/monitors?limit=100');
   const root = record(payload);
