@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getCheckoutProviderBlock, getProductProviderName } from '@/lib/billing/checkout-validation';
+import { getCheckoutProviderBlock, getProductProviderName, verifyHostingProductPlan } from '@/lib/billing/checkout-validation';
 import { getAvailablePaymentProviders, getPaymentProvider } from '@/lib/payments/providers';
 import { customerMessages } from '@/lib/customer-messages';
 import { getWhoGoHostDomainPricing } from '@/lib/providers/whogohost';
@@ -52,7 +52,15 @@ export async function GET(request: Request) {
         admin.from('billing_products').select('id,name,description,product_type,billing_mode,currency,price,interval,metadata').eq('active',true).eq('product_type','managed_service').eq('billing_mode','one_time').order('price',{ascending:true}),
         admin.from('billing_products').select('id,name,description,product_type,billing_mode,currency,price,interval,metadata').eq('active',true).eq('product_type','managed_service').eq('billing_mode','subscription').eq('interval','yearly').order('price',{ascending:true}),
       ]);
-      hostingOptions = (hosting ?? []).map(({metadata,...product}) => ({...product,checkoutAvailable:true,resources:getResourceLimits(metadata)}));
+      hostingOptions = await Promise.all((hosting ?? []).map(async ({metadata,...product}) => {
+        const providerName = getProductProviderName('hosting', metadata);
+        const providerBlock = getCheckoutProviderBlock('hosting', providerName);
+        const providerReady = !providerBlock && await verifyHostingProductPlan(providerName, metadata);
+        const values = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata as Record<string, unknown> : {};
+        const plans = values.providerPlans && typeof values.providerPlans === 'object' && !Array.isArray(values.providerPlans) ? values.providerPlans as Record<string, unknown> : {};
+        const manualFulfilmentAvailable = typeof plans.truehost === 'string' && plans.truehost.trim().length > 0;
+        return { ...product, checkoutAvailable: providerReady || manualFulfilmentAvailable, providerReady, manualFulfilmentAvailable, resources:getResourceLimits(metadata) };
+      }));
       setupOptions = (setups ?? []).map(({metadata,...product}) => ({...product,setupKind:metadata?.setupKind,accountLimit:metadata?.accountLimit}));
       managedPlans = (plans ?? []).map(({metadata,...product}) => product);
     }
@@ -81,25 +89,32 @@ export async function GET(request: Request) {
     // Catalogue visibility must not depend on live supplier probes or payment
     // configuration. Domain checkout additionally requires all three verified
     // one-year supplier operation prices before a product can be selected.
-    const checks = products.map((product) => {
+    const checks = await Promise.all(products.map(async (product) => {
       const providerName = getProductProviderName(parsed.data, product.metadata);
       const providerBlock = getCheckoutProviderBlock(parsed.data, providerName);
-      const metadata = product.metadata && typeof product.metadata === 'object'
+      const metadata = product.metadata && typeof product.metadata === 'object' && !Array.isArray(product.metadata)
         ? product.metadata as Record<string, unknown> : {};
-      const plans = metadata.providerPlans && typeof metadata.providerPlans === 'object'
+      const plans = metadata.providerPlans && typeof metadata.providerPlans === 'object' && !Array.isArray(metadata.providerPlans)
         ? metadata.providerPlans as Record<string, unknown> : {};
-      const hasManualHostingMapping = parsed.data === 'hosting'
+      const manualFulfilmentAvailable = parsed.data === 'hosting'
         && typeof plans.truehost === 'string' && plans.truehost.trim().length > 0;
+      const providerReady = parsed.data === 'hosting' && !providerBlock
+        ? await verifyHostingProductPlan(providerName, product.metadata)
+        : false;
       const domainPriceBlock = parsed.data === 'domain' && !verifiedDomainProductIds.has(product.id)
         ? customerMessages.domainNotForSale
         : null;
-      // A mapped hosting plan can still be sold for manual fulfilment if the
-      // reseller integration is offline. The admin fulfils the paid order.
-      const message = parsed.data === 'hosting' && hasManualHostingMapping
-        ? null
+      const message = parsed.data === 'hosting'
+        ? providerReady ? null : manualFulfilmentAvailable
+          ? 'Self-service provisioning is not currently verified. Choose Managed Hosting by Vobels or try again later.'
+          : providerBlock ? customerMessages.checkoutUnavailable : 'This hosting package is not verified for online fulfilment.'
         : providerBlock ? customerMessages.checkoutUnavailable : domainPriceBlock;
-      return { available: !message, message };
-    });
+      return {
+        available: parsed.data === 'hosting' ? providerReady || manualFulfilmentAvailable : !message,
+        message,
+        ...(parsed.data === 'hosting' ? { providerReady, manualFulfilmentAvailable } : {}),
+      };
+    }));
 
     // The fee is display metadata only here; the authoritative amount is
     // calculated by the checkout RPC. A fee-rule lookup/configuration problem
@@ -134,7 +149,7 @@ export async function GET(request: Request) {
         ...product,
         checkoutAvailable: checks[index].available,
         checkoutMessage: checks[index].message,
-        ...(parsed.data === 'hosting' ? { resources: getResourceLimits(metadata) } : {}),
+        ...(parsed.data === 'hosting' ? { resources: getResourceLimits(metadata), providerReady: checks[index].providerReady, manualFulfilmentAvailable: checks[index].manualFulfilmentAvailable } : {}),
       })),
       availabilityMessage: products.length === 0 ? 'No active products are configured in the HostSuite billing catalogue.' : null,
       checkoutAvailabilityMessage: firstBlocked?.message ?? null,
