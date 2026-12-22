@@ -102,7 +102,7 @@ export function CommerceCart() {
   const formatCurrency = (amount: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
   const canCheckout = entries.length > 0 && entries.every((item) => {
     const product = products[item.productId];
-    return Boolean(product) && product.checkoutAvailable !== false && product.availableForPurchase !== false;
+    return product !== undefined && product.checkoutAvailable !== false && product.availableForPurchase !== false;
   }) && entries.every((item) => products[item.productId]?.currency === currency);
 
   function persist(next: CartEntry[]) {
