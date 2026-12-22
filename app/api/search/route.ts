@@ -33,7 +33,7 @@ export async function GET(request: Request) {
       admin.from('blogs')
         .select('id,title,slug,excerpt,tags,content')
         .eq('published', true)
-        .or(`title.ilike.${pattern},excerpt.ilike.${pattern}`)
+        .or(`title.ilike.${pattern},excerpt.ilike.${pattern},content.ilike.${pattern}`)
         .limit(8),
       admin.from('billing_products')
         .select('id,name,description,metadata')
