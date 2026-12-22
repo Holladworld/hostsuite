@@ -12,18 +12,6 @@ function objectValue(value: unknown): ProductMetadata {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as ProductMetadata : {};
 }
 
-function safeIncident(value: unknown) {
-  const incident = objectValue(value);
-  return {
-    id: String(incident.id ?? ''),
-    status: String(incident.status ?? incident.alertType ?? 'UNKNOWN'),
-    startedAt: typeof incident.startedAt === 'string' ? incident.startedAt : typeof incident.startTime === 'string' ? incident.startTime : null,
-    resolvedAt: typeof incident.resolvedAt === 'string' ? incident.resolvedAt : null,
-    duration: typeof incident.duration === 'number' ? incident.duration : null,
-    description: typeof incident.description === 'string' ? incident.description.slice(0, 500) : null,
-  };
-}
-
 export async function GET(request: Request) {
   const authenticated = await getVerifiedUser(request);
   const user = authenticated?.user;
