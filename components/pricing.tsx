@@ -40,7 +40,9 @@ export function Pricing() {
     })();
   }, []);
 
-  const stage = products.some((product) => product.metadata.pricing_stage === 'standard') ? 'standard' : 'launch';
+  // Keep the one-time launch offer visible while an active annual launch product exists.
+  // Standard monthly/quarterly/annual choices become the public schedule once launch is disabled.
+  const stage = products.some((product) => product.metadata.pricing_stage === 'launch' && product.interval === 'yearly') ? 'launch' : 'standard';
   const availableProducts = useMemo(
     () => products.filter((product) => product.metadata.pricing_stage === stage),
     [products, stage],
