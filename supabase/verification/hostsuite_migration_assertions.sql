@@ -402,14 +402,29 @@ BEGIN
     'auto_renew',true,
     'service_terms_accepted_at',now(),
     'service_terms_version','hostsuite-managed-care-terms-2026-12',
-    'renewal_consent_at',now(),
+    'renewal_consent_at',NULL,
     'renewal_terms_version','managed-care-recurring-v1',
     'provider_plan_id','PLN_ci_standard',
     'provider','paystack',
     'customer_email',test_email
   );
 
+  BEGIN
+    PERFORM created.order_id FROM public.create_managed_plan_checkout_order(
+      test_user_id, standard_product.id, 'paystack',
+      'HS-CI-NO-CONSENT-' || gen_random_uuid()::text,
+      'HS-CI-NO-CONSENT-' || gen_random_uuid()::text,
+      test_idempotency_key || '-no-consent', order_metadata
+    ) AS created;
+    RAISE EXCEPTION 'Standard auto-renew without recurring consent was unexpectedly accepted';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'RECURRING_CONSENT_OR_PLAN_MISSING' THEN RAISE; END IF;
+  END;
+
+  order_metadata := order_metadata || jsonb_build_object('renewal_consent_at',now());
+
   SELECT created.order_id INTO duplicate_order_id
+
   FROM public.create_managed_plan_checkout_order(
     test_user_id, standard_product.id, 'paystack',
     'HS-CI-STANDARD-' || gen_random_uuid()::text,
