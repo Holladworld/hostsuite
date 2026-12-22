@@ -1,0 +1,147 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Loader2, RefreshCw, Save } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from 'sonner';
+
+type Plan = {
+  planKey: 'starter_ops' | 'managed_growth';
+  name: string;
+  tagline: string;
+  features: string[];
+  launchAnnual: number | null;
+  standard: { monthly: number | null; quarterly: number | null; yearly: number | null };
+};
+type Draft = Omit<Plan, 'launchAnnual' | 'standard'> & {
+  launchAnnual: string;
+  standard: { monthly: string; quarterly: string; yearly: string };
+};
+
+export function ManagedPlanCataloguePanel() {
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch('/api/admin/billing/managed-catalogue', { cache: 'no-store' });
+      const result = await response.json() as { plans?: Plan[]; error?: string };
+      if (!response.ok) throw new Error(result.error || 'Unable to load managed plans.');
+      const items = result.plans ?? [];
+      setPlans(items);
+      setDrafts(Object.fromEntries(items.map((plan) => [plan.planKey, {
+        planKey: plan.planKey,
+        name: plan.name,
+        tagline: plan.tagline,
+        features: plan.features,
+        launchAnnual: String(plan.launchAnnual ?? ''),
+        standard: {
+          monthly: String(plan.standard.monthly ?? ''),
+          quarterly: String(plan.standard.quarterly ?? ''),
+          yearly: String(plan.standard.yearly ?? ''),
+        },
+      }])));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Unable to load managed plans.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function save(planKey: string) {
+    const draft = drafts[planKey];
+    if (!draft) return;
+    const amount = (value: string) => Number(value);
+    const payload = {
+      planKey: draft.planKey,
+      name: draft.name.trim(),
+      tagline: draft.tagline.trim(),
+      features: draft.features.map((item) => item.trim()).filter(Boolean),
+      launchAnnual: amount(draft.launchAnnual),
+      standard: {
+        monthly: amount(draft.standard.monthly),
+        quarterly: amount(draft.standard.quarterly),
+        yearly: amount(draft.standard.yearly),
+      },
+    };
+    setSaving(planKey);
+    try {
+      const response = await fetch('/api/admin/billing/managed-catalogue', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json() as { success?: boolean; error?: string };
+      if (!response.ok || !result.success) throw new Error(result.error || 'Unable to save managed plan.');
+      toast.success('Managed plan definition and pricing saved.');
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Unable to save managed plan.');
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  if (loading) return <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-display text-lg font-semibold">Managed plan catalogue</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Edit public plan names, descriptions, included features and the complete price schedule. Launch or standard availability is still controlled separately below.</p>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={saving !== null}>
+          <RefreshCw className="mr-2 h-4 w-4" />Refresh
+        </Button>
+      </div>
+      {plans.map((plan) => {
+        const draft = drafts[plan.planKey];
+        if (!draft) return null;
+        return (
+          <div key={plan.planKey} className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+            <h4 className="font-semibold">{plan.name}</h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Public plan name
+                <Input value={draft.name} maxLength={100} onChange={(event) => setDrafts((current) => ({ ...current, [plan.planKey]: { ...draft, name: event.target.value } }))} />
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Short description
+                <Input value={draft.tagline} maxLength={300} onChange={(event) => setDrafts((current) => ({ ...current, [plan.planKey]: { ...draft, tagline: event.target.value } }))} />
+              </label>
+            </div>
+            <label className="block space-y-1.5 text-xs font-medium text-muted-foreground">Included features — one per line
+              <Textarea rows={7} value={draft.features.join('\n')} onChange={(event) => setDrafts((current) => ({ ...current, [plan.planKey]: { ...draft, features: event.target.value.split('\n') } }))} />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Launch annual price (₦)
+                <Input inputMode="numeric" value={draft.launchAnnual} onChange={(event) => setDrafts((current) => ({ ...current, [plan.planKey]: { ...draft, launchAnnual: event.target.value } }))} />
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Standard monthly (₦)
+                <Input inputMode="numeric" value={draft.standard.monthly} onChange={(event) => setDrafts((current) => ({ ...current, [plan.planKey]: { ...draft, standard: { ...draft.standard, monthly: event.target.value } } }))} />
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Standard quarterly (₦)
+                <Input inputMode="numeric" value={draft.standard.quarterly} onChange={(event) => setDrafts((current) => ({ ...current, [plan.planKey]: { ...draft, standard: { ...draft.standard, quarterly: event.target.value } } }))} />
+              </label>
+              <label className="space-y-1.5 text-xs font-medium text-muted-foreground">Standard annual (₦)
+                <Input inputMode="numeric" value={draft.standard.yearly} onChange={(event) => setDrafts((current) => ({ ...current, [plan.planKey]: { ...draft, standard: { ...draft.standard, yearly: event.target.value } } }))} />
+              </label>
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" onClick={() => void save(plan.planKey)} disabled={saving !== null}>
+                {saving === plan.planKey ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Save {plan.name}
+              </Button>
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
