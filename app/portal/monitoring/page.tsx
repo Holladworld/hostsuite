@@ -29,6 +29,15 @@ function displayDate(value: string | null) {
   return Number.isNaN(date.getTime()) ? 'Not available' : date.toLocaleDateString();
 }
 
+function formatDuration(seconds: number | null) {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return '—';
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+}
+
 function statusLabel(status: string) {
   const normalized = status.toUpperCase();
   if (normalized === 'UP') return 'Online';
@@ -115,10 +124,14 @@ export default function MonitoringPage() {
             {monitor.notificationStatus === 'alert_contact_pending' && <p className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800">Email alerts are waiting for verification. Check your inbox for the UptimeRobot confirmation email and verify the monitoring alert contact.</p>}
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Uptime ratio</p><p className="mt-1 text-xl font-semibold">{monitor.uptimeRatio === null ? '—' : `${monitor.uptimeRatio}%`}</p></div>
-              <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Response time</p><p className="mt-1 text-xl font-semibold">{monitor.responseTime === null ? '—' : `${monitor.responseTime} ms`}</p></div>
+              <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Current state duration</p><p className="mt-1 text-xl font-semibold">{formatDuration(monitor.currentStateDuration)}</p></div>
               <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Service expiry</p><p className="mt-1 text-xl font-semibold">{displayDate(monitor.expiresAt)}</p></div>
             </div>
-            <div className="mt-5 flex items-center gap-2 border-t pt-4 text-sm text-muted-foreground"><Activity className="h-4 w-4 text-primary" />Status refreshes automatically while this page is open. Online/offline changes appear as in-dashboard alerts.</div>
+            <div className="mt-5 border-t pt-4">
+              <div className="flex items-center gap-2 font-semibold"><Activity className="h-4 w-4 text-primary" />Latest incident</div>
+              {monitor.lastIncident ? <div className="mt-2 rounded-lg border p-3 text-sm"><p className="font-medium">{monitor.lastIncident.status.replaceAll('_',' ')}</p><p className="mt-1 text-xs text-muted-foreground">{displayDate(monitor.lastIncident.startedAt)}{monitor.lastIncident.duration !== null ? ` · ${formatDuration(monitor.lastIncident.duration)}` : ''}</p>{monitor.lastIncident.reason && <p className="mt-2 text-sm text-muted-foreground">{monitor.lastIncident.reason}</p>}</div> : <p className="mt-2 text-sm text-muted-foreground">No incident is currently reported by UptimeRobot.</p>}
+              <p className="mt-3 text-xs text-muted-foreground">Status refreshes automatically while this page is open. Online/offline changes appear as in-dashboard alerts.</p>
+            </div>
           </CardContent>
         </Card>)}</div>}
         <p className="mt-8 text-xs leading-5 text-muted-foreground">Monitoring is available only while an individual monitoring service or an active subscription entitlement is in effect. Availability checks do not guarantee that every part of a website is functioning correctly.</p>
