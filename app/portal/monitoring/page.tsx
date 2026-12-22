@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Activity, AlertCircle, ArrowLeft, ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { toast } from 'sonner';
 
 type Incident = {
   id: string;
@@ -50,6 +51,7 @@ export default function MonitoringPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const previousStatuses = useRef<Record<string, string>>({});
 
   const load = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -59,6 +61,17 @@ export default function MonitoringPage() {
       const response = await fetch('/api/portal/monitoring', { cache: 'no-store' });
       const result = await response.json() as Dashboard;
       if (!response.ok) throw new Error(result.error || 'Unable to load monitoring.');
+      const nextStatuses = Object.fromEntries((result.monitors ?? []).map((monitor) => [monitor.serviceInstanceId, monitor.status]));
+      if (refresh) {
+        for (const monitor of result.monitors ?? []) {
+          const previous = previousStatuses.current[monitor.serviceInstanceId];
+          if (previous && previous !== monitor.status) {
+            if (monitor.status.toUpperCase() === 'UP') toast.success(`${monitor.friendlyName} is back online.`);
+            else if (monitor.status.toUpperCase() === 'DOWN') toast.error(`${monitor.friendlyName} is down.`);
+          }
+        }
+      }
+      previousStatuses.current = nextStatuses;
       setDashboard(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load monitoring.');
@@ -69,6 +82,13 @@ export default function MonitoringPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load(true);
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, [load]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -106,9 +126,7 @@ export default function MonitoringPage() {
               <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Response time</p><p className="mt-1 text-xl font-semibold">{monitor.responseTime === null ? '—' : `${monitor.responseTime} ms`}</p></div>
               <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Service expiry</p><p className="mt-1 text-xl font-semibold">{displayDate(monitor.expiresAt)}</p></div>
             </div>
-            <div className="mt-5 border-t pt-4"><div className="flex items-center gap-2 font-semibold"><Activity className="h-4 w-4 text-primary" />Recent incidents</div>
-              {monitor.incidents.length ? <div className="mt-3 space-y-2">{monitor.incidents.slice(0,10).map((incident) => <div key={incident.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-medium">{incident.status.replaceAll('_',' ')}</p><p className="mt-1 text-xs text-muted-foreground">{displayDate(incident.startedAt)}{incident.resolvedAt ? ` · Resolved ${displayDate(incident.resolvedAt)}` : ''}</p>{incident.description && <p className="mt-1 text-xs text-muted-foreground">{incident.description}</p>}</div>{incident.duration !== null && <span className="text-xs text-muted-foreground">{Math.round(incident.duration/60)} min</span>}</div>)}</div> : <p className="mt-2 text-sm text-muted-foreground">No recent incidents were returned.</p>}
-            </div>
+            <div className="mt-5 flex items-center gap-2 border-t pt-4 text-sm text-muted-foreground"><Activity className="h-4 w-4 text-primary" />Status refreshes automatically while this page is open. Online/offline changes appear as in-dashboard alerts.</div>
           </CardContent>
         </Card>)}</div>}
         <p className="mt-8 text-xs leading-5 text-muted-foreground">Monitoring is available only while an individual monitoring service or an active subscription entitlement is in effect. Availability checks do not guarantee that every part of a website is functioning correctly.</p>
