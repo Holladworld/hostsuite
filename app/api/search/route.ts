@@ -44,7 +44,7 @@ export async function GET(request: Request) {
         .limit(8),
       // Vobels exposes a public, published-only post index. Only metadata is
       // forwarded to the browser; article bodies and draft records are not.
-      fetch('https://vobels.com.ng/api/v1/posts', { cache: 'no-store' })
+      fetch('https://vobels.com.ng/api/v1/posts', { cache: 'no-store', signal: AbortSignal.timeout(5_000) })
         .then(async (response) => response.ok ? await response.json() as { posts?: Array<{ id?: string; title?: string; slug?: string; snippet?: string; content?: string; category?: string; tags?: string[]; draft?: boolean }> } : { posts: [] })
         .catch(() => ({ posts: [] })),
     ]);
