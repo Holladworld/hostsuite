@@ -70,7 +70,7 @@ describe('payment provider initialization safeguards', () => {
       userId: 'user-456',
     })).resolves.toEqual({ authorizationUrl: 'https://flutterwave.test/authorize' });
 
-    expect(timeout).toHaveBeenCalledWith(20_000);
+    expect(timeout).toHaveBeenCalledWith(30_000);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
