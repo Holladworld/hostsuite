@@ -175,7 +175,11 @@ export function ServicePurchaseFlow({ service, managementMode = 'self', initialP
     if (!user) {
       try {
         const current = JSON.parse(sessionStorage.getItem('hostsuite:commerce-cart') || '[]') as Array<{ productId: string }>;
-        const additions = productIds.map((productId) => ({ productId, service: 'domain', metadata: itemMetadata[productId] }));
+        const additions = productIds.map((productId) => ({
+          productId,
+          service: productId === selected.id ? service : productId === hostingId ? 'hosting' : 'domain',
+          metadata: itemMetadata[productId],
+        }));
         const next = [...current.filter((entry) => !productIds.includes(entry?.productId)), ...additions];
         sessionStorage.setItem('hostsuite:commerce-cart', JSON.stringify(next));
         router.push(`/portal?next=${encodeURIComponent('/checkout')}`);
