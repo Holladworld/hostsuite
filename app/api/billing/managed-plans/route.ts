@@ -5,6 +5,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { createRecurringPaymentPlan, getPaymentProvider } from '@/lib/payments/providers';
 import { getManagedPlan, type ManagedPlanInterval, type ManagedPlanKey } from '@/lib/billing/managed-plans';
 import { calculateCheckoutFee } from '@/lib/billing/checkout-fee';
+import { claimPaymentInitialization, completePaymentInitialization, releasePaymentInitialization } from '@/lib/billing/payment-initialization';
 
 const planSchema = z.object({
   planKey: z.enum(['starter_ops', 'managed_growth']),
@@ -160,8 +161,12 @@ export async function POST(request: Request) {
       .eq('id', orderId).eq('user_id', user.id).single();
     if (orderLookupError) throw orderLookupError;
     if (order.status !== 'pending') return NextResponse.json({ error: 'This checkout is no longer awaiting payment.' }, { status: 409 });
-    if (order.payment_authorization_url) {
-      return NextResponse.json({ authorizationUrl: order.payment_authorization_url, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
+    const paymentClaim = await claimPaymentInitialization(admin, order.id);
+    if (paymentClaim.status === 'ready') {
+      return NextResponse.json({ authorizationUrl: paymentClaim.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
+    }
+    if (paymentClaim.status === 'busy') {
+      return NextResponse.json({ error: 'Your payment session is being prepared. Please retry in a moment; do not start another payment.' }, { status: 409 });
     }
 
     const callbackUrl = new URL('/checkout/success', process.env.NEXT_PUBLIC_SITE_URL || request.url).toString();
@@ -176,12 +181,14 @@ export async function POST(request: Request) {
         userId: user.id,
         recurringPlanId: recurringPlanId ?? undefined,
       });
-      const { error: persistError } = await admin.from('billing_orders')
-        .update({ payment_authorization_url: payment.authorizationUrl, payment_initialized_at: new Date().toISOString() })
-        .eq('id', order.id).eq('status', 'pending');
-      if (persistError) throw persistError;
-      return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
+      const authorizationUrl = await completePaymentInitialization(admin, order.id, paymentClaim.claimAt, payment.authorizationUrl);
+      return NextResponse.json({ authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
     } catch (providerError) {
+      try {
+        await releasePaymentInitialization(admin, order.id, paymentClaim.claimAt);
+      } catch (releaseError) {
+        console.error('Managed-plan payment initialization lease release failed', releaseError);
+      }
       console.error('Managed-plan payment initialization failed', providerError);
       if (providerError instanceof Error && providerError.message === 'PAYMENT_PROVIDER_NOT_CONFIGURED') {
         return NextResponse.json({ error: 'Online payment is temporarily unavailable. Please try again later.' }, { status: 503 });
