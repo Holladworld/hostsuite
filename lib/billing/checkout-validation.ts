@@ -215,7 +215,7 @@ export function domainMatchesProductExtension(domain: string, rawMetadata: unkno
 }
 
 export async function verifyDomainAvailability(domain: string, _providerName?: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const result = await lookupDomainAvailability(domain);
+  const result = await lookupDomainAvailability(domain, fetch, { cache: false });
   if (result.status === 'indeterminate') return { ok: false, error: result.message };
   if (result.status === 'registered') return { ok: false, error: 'This domain is no longer available. Search for another domain before continuing.' };
   return { ok: true };
