@@ -59,7 +59,7 @@ export default function AdminDashboardPage() {
     { label: 'New Leads', value: newLeadsCount, icon: Inbox },
     { label: 'Open Tickets', value: openTicketsCount, icon: Ticket },
     { label: 'Blog Posts', value: blogs.length, icon: Newspaper },
-    { label: 'KB Guides', value: articles.length, icon: BookOpen },
+    { label: 'Help Guides', value: articles.length, icon: BookOpen },
   ];
 
   return <div className="min-h-screen bg-muted/30">
