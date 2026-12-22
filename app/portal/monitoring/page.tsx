@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
+import { AlertCircle, ArrowLeft, ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
 
 type Monitor = {
   serviceInstanceId: string;
