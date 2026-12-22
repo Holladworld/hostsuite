@@ -41,6 +41,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Upgrade npm for patched peer-dependency resolver
+        run: npm install --global npm@11.21.2
+
       - name: Refresh dependency lockfile for patched versions
         run: |
           rm package-lock.json
