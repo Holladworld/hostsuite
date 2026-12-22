@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { getAvailablePaymentProviders } from '@/lib/payments/providers';
@@ -15,13 +16,26 @@ function includedInPlan(product: { metadata: Record<string, unknown> | null }, i
 export async function GET() {
   try {
     const admin = createAdminSupabaseClient();
-    const sessionClient = await createServerSupabaseClient();
-    const { data: { user } } = await sessionClient.auth.getUser();
+    // Public catalogue requests do not need to initialise Supabase Auth. This is
+    // important for anonymous visitors and preview deployments where only the
+    // server-side database credentials are required. If a session cookie exists,
+    // resolve it before calculating subscription entitlements.
+    const cookieStore = await cookies();
+    const hasAuthSessionCookie = cookieStore.getAll().some(({ name }) =>
+      /^sb-.+-auth-token(?:\\.\\d+)?$/.test(name),
+    );
+    let userId: string | null = null;
+    if (hasAuthSessionCookie) {
+      const sessionClient = await createServerSupabaseClient();
+      const { data, error: authError } = await sessionClient.auth.getUser();
+      if (authError) throw authError;
+      userId = data.user?.id ?? null;
+    }
     let includedKinds = new Set<string>();
-    if (user) {
+    if (userId) {
       const { data: subscriptions, error: subscriptionError } = await admin.from('billing_subscriptions')
         .select('product_id')
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .eq('status', 'active')
         .gt('current_period_end', new Date().toISOString());
       if (subscriptionError) throw subscriptionError;
