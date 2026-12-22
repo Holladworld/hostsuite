@@ -1,4 +1,4 @@
--- Read-only assertions run only against the disposable local Supabase database in CI.
+-- Assertions and rollback-only checkout exercises run against the disposable local Supabase database in CI.
 DO $$
 DECLARE
   missing_objects text[];
@@ -270,3 +270,164 @@ BEGIN
   RAISE NOTICE 'HostSuite migration assertions passed: % migrations, required billing/customer-care schema, RLS and RPC permissions verified', migration_count;
 END
 $$;
+
+
+-- Exercise the real managed-plan order RPC against the disposable CI database.
+-- All test rows and temporary pricing-stage changes are rolled back at the end.
+BEGIN;
+DO $$
+DECLARE
+  test_user_id uuid := gen_random_uuid();
+  test_email text := 'managed-plan-ci-' || gen_random_uuid()::text || '@example.test';
+  launch_product public.billing_products%ROWTYPE;
+  standard_product public.billing_products%ROWTYPE;
+  fee_amount numeric(14,2);
+  total_amount numeric(14,2);
+  order_id uuid;
+  duplicate_order_id uuid;
+  invoice_number text;
+  duplicate_invoice_number text;
+  order_total numeric(14,2);
+  order_fee numeric(14,2);
+  invoice_total numeric(14,2);
+  invoice_fee numeric(14,2);
+  order_metadata jsonb;
+  idempotency_key text := 'managed-plan-ci-' || gen_random_uuid()::text;
+BEGIN
+  INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
+  VALUES (test_user_id, 'authenticated', 'authenticated', test_email, 'unused-ci-password', now(), '{}'::jsonb, '{}'::jsonb);
+
+  SELECT * INTO launch_product
+  FROM public.billing_products
+  WHERE slug='starter-ops-launch-annual' AND active=true;
+  IF NOT FOUND OR launch_product.price <> 120000 THEN
+    RAISE EXCEPTION 'Starter Ops launch product is not active at the approved price';
+  END IF;
+
+  fee_amount := round(launch_product.price * 7.5 / 100, 2);
+  total_amount := launch_product.price + fee_amount;
+  order_metadata := jsonb_build_object(
+    'source','managed_plan',
+    'product_id',launch_product.id,
+    'plan_key','starter_ops',
+    'plan_name','Starter Ops',
+    'interval','yearly',
+    'term_amount',launch_product.price,
+    'checkout_fee_amount',fee_amount,
+    'checkout_fee_pct',7.5,
+    'total_amount',total_amount,
+    'currency','NGN',
+    'auto_renew',false,
+    'service_terms_accepted_at',now(),
+    'service_terms_version','hostsuite-managed-care-terms-2026-12',
+    'renewal_consent_at',NULL,
+    'renewal_terms_version','managed-care-recurring-v1',
+    'provider_plan_id',NULL,
+    'provider','paystack',
+    'customer_email',test_email
+  );
+
+  SELECT created.order_id, created.invoice_number
+  INTO order_id, invoice_number
+  FROM public.create_managed_plan_checkout_order(
+    test_user_id, launch_product.id, 'paystack',
+    'HS-CI-LAUNCH-' || gen_random_uuid()::text,
+    'HS-CI-LAUNCH-' || gen_random_uuid()::text,
+    idempotency_key, order_metadata
+  ) AS created;
+
+  SELECT total, payment_fee_total INTO order_total, order_fee
+  FROM public.billing_orders WHERE id=order_id;
+  SELECT total, payment_fee_total INTO invoice_total, invoice_fee
+  FROM public.billing_invoices WHERE order_id=order_id;
+
+  IF order_total <> total_amount OR order_fee <> fee_amount
+    OR invoice_total <> total_amount OR invoice_fee <> fee_amount THEN
+    RAISE EXCEPTION 'Launch order and invoice do not agree with the 7.5 percent fee-inclusive total';
+  END IF;
+
+  SELECT created.order_id, created.invoice_number
+  INTO duplicate_order_id, duplicate_invoice_number
+  FROM public.create_managed_plan_checkout_order(
+    test_user_id, launch_product.id, 'paystack',
+    'HS-CI-DUPLICATE-' || gen_random_uuid()::text,
+    'HS-CI-DUPLICATE-' || gen_random_uuid()::text,
+    idempotency_key, order_metadata
+  ) AS created;
+
+  IF duplicate_order_id IS DISTINCT FROM order_id
+    OR duplicate_invoice_number IS DISTINCT FROM invoice_number
+    OR (SELECT count(*) FROM public.billing_orders WHERE idempotency_key=idempotency_key) <> 1 THEN
+    RAISE EXCEPTION 'Duplicate launch checkout did not reuse its original order and invoice';
+  END IF;
+
+  BEGIN
+    PERFORM public.create_managed_plan_checkout_order(
+      test_user_id, launch_product.id, 'paystack',
+      'HS-CI-LAUNCH-RENEW-' || gen_random_uuid()::text,
+      'HS-CI-LAUNCH-RENEW-' || gen_random_uuid()::text,
+      idempotency_key || '-renew',
+      order_metadata || jsonb_build_object(
+        'auto_renew',true,
+        'renewal_consent_at',now(),
+        'provider_plan_id','PLN_ci_launch_should_reject'
+      )
+    );
+    RAISE EXCEPTION 'Launch auto-renew was unexpectedly accepted';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'MANAGED_PLAN_PRICE_OR_TERMS_MISMATCH' THEN RAISE; END IF;
+  END;
+
+  PERFORM public.set_managed_plan_pricing_stage('standard');
+  SELECT * INTO standard_product
+  FROM public.billing_products
+  WHERE slug='starter-ops-standard-monthly' AND active=true;
+  IF NOT FOUND OR standard_product.price <> 30000 THEN
+    RAISE EXCEPTION 'Starter Ops standard monthly product is not active at the approved price';
+  END IF;
+
+  fee_amount := round(standard_product.price * 7.5 / 100, 2);
+  total_amount := standard_product.price + fee_amount;
+  order_metadata := jsonb_build_object(
+    'source','managed_plan',
+    'product_id',standard_product.id,
+    'plan_key','starter_ops',
+    'plan_name','Starter Ops',
+    'interval','monthly',
+    'term_amount',standard_product.price,
+    'checkout_fee_amount',fee_amount,
+    'checkout_fee_pct',7.5,
+    'total_amount',total_amount,
+    'currency','NGN',
+    'auto_renew',true,
+    'service_terms_accepted_at',now(),
+    'service_terms_version','hostsuite-managed-care-terms-2026-12',
+    'renewal_consent_at',now(),
+    'renewal_terms_version','managed-care-recurring-v1',
+    'provider_plan_id','PLN_ci_standard',
+    'provider','paystack',
+    'customer_email',test_email
+  );
+
+  SELECT created.order_id INTO duplicate_order_id
+  FROM public.create_managed_plan_checkout_order(
+    test_user_id, standard_product.id, 'paystack',
+    'HS-CI-STANDARD-' || gen_random_uuid()::text,
+    'HS-CI-STANDARD-' || gen_random_uuid()::text,
+    idempotency_key || '-standard', order_metadata
+  ) AS created;
+
+  SELECT total, payment_fee_total INTO order_total, order_fee
+  FROM public.billing_orders WHERE id=duplicate_order_id;
+  SELECT total, payment_fee_total INTO invoice_total, invoice_fee
+  FROM public.billing_invoices WHERE order_id=duplicate_order_id;
+
+  IF order_total <> total_amount OR order_fee <> fee_amount
+    OR invoice_total <> total_amount OR invoice_fee <> fee_amount THEN
+    RAISE EXCEPTION 'Standard recurring order and invoice do not agree with the 7.5 percent fee-inclusive total';
+  END IF;
+
+  PERFORM public.set_managed_plan_pricing_stage('launch');
+END
+$$;
+ROLLBACK;
