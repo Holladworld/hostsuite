@@ -123,7 +123,7 @@ export function ManagedPlanCataloguePanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-display text-lg font-semibold">Managed plan catalogue</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Edit public plan names, descriptions, included features and the complete price schedule. Launch or standard availability is still controlled separately below.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Edit public plan names, descriptions, included features and the complete price schedule. Use the public pricing stage control above to choose which schedule customers can purchase.</p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={saving !== null}>
           <RefreshCw className="mr-2 h-4 w-4" />Refresh
