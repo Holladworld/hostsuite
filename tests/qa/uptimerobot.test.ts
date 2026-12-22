@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createUptimeRobotMonitor,
   ensureUptimeRobotEmailAlertContact,
+  ensureUptimeRobotWebhookIntegration,
   getUptimeRobotConfig,
   getUptimeRobotWebhookConfig,
   listUptimeRobotMonitors,
@@ -132,6 +133,38 @@ describe('UptimeRobot API client', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(verifyUptimeRobotConnection()).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('repairs the complete payload on an existing webhook integration', async () => {
+    process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
+    process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
+    process.env.UPTIMEROBOT_WEBHOOK_SECRET = 's'.repeat(40);
+    process.env.UPTIMEROBOT_WEBHOOK_URL = 'https://hostsuite.vobels.com.ng/api/webhooks/uptimerobot';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/integrations') && !init?.method) {
+        return jsonResponse({ data: { items: [{ id: 555, type: 'Webhook', data: { urlToNotify: 'https://hostsuite.vobels.com.ng/api/webhooks/uptimerobot' } }] } });
+      }
+      if (url.pathname.endsWith('/integrations/555') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body));
+        expect(body.data).toMatchObject({
+          friendlyName: 'HostSuite monitoring events',
+          urlToNotify: 'https://hostsuite.vobels.com.ng/api/webhooks/uptimerobot',
+          sendAsJSON: true,
+          sendAsQueryString: false,
+          sendAsPostParameters: false,
+          enableNotificationsFor: 'UpAndDown',
+        });
+        expect(body.data.postValue).toContain('*monitorID*');
+        expect(body.data.customHeaders.Authorization).toBe('Bearer ' + 's'.repeat(40));
+        return jsonResponse({ data: { id: 555 } });
+      }
+      return jsonResponse({ message: 'not found' }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(ensureUptimeRobotWebhookIntegration()).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('lists monitors in one bounded account request', async () => {
