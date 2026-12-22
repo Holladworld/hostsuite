@@ -54,6 +54,7 @@ export default function IndividualServicesPage() {
         catch { toast.error('Enter a valid website address.'); return; }
       }
       if (product.name.toLowerCase().includes('business profile')) {
+        if (!window.confirm('Confirm that your business has in-person customer contact and is eligible for a Google Business Profile under Google’s guidelines.')) return;
         const businessName = window.prompt('Enter your business name:');
         const businessLocation = window.prompt('Enter your business address or service area:');
         if (!businessName?.trim() || !businessLocation?.trim()) return;
