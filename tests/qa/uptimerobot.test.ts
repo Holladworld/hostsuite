@@ -3,6 +3,7 @@ import {
   createUptimeRobotMonitor,
   ensureUptimeRobotEmailAlertContact,
   getUptimeRobotConfig,
+  getUptimeRobotWebhookConfig,
   listUptimeRobotMonitors,
   validatePublicMonitorUrl,
   verifyUptimeRobotConnection,
@@ -10,6 +11,8 @@ import {
 
 const originalKey = process.env.UPTIMEROBOT_API_KEY;
 const originalOperationsEmail = process.env.UPTIMEROBOT_OPERATIONS_EMAIL;
+const originalWebhookSecret = process.env.UPTIMEROBOT_WEBHOOK_SECRET;
+const originalWebhookUrl = process.env.UPTIMEROBOT_WEBHOOK_URL;
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } });
@@ -20,6 +23,10 @@ afterEach(() => {
   else process.env.UPTIMEROBOT_API_KEY = originalKey;
   if (originalOperationsEmail === undefined) delete process.env.UPTIMEROBOT_OPERATIONS_EMAIL;
   else process.env.UPTIMEROBOT_OPERATIONS_EMAIL = originalOperationsEmail;
+  if (originalWebhookSecret === undefined) delete process.env.UPTIMEROBOT_WEBHOOK_SECRET;
+  else process.env.UPTIMEROBOT_WEBHOOK_SECRET = originalWebhookSecret;
+  if (originalWebhookUrl === undefined) delete process.env.UPTIMEROBOT_WEBHOOK_URL;
+  else process.env.UPTIMEROBOT_WEBHOOK_URL = originalWebhookUrl;
   vi.unstubAllGlobals();
 });
 
@@ -30,6 +37,19 @@ describe('UptimeRobot configuration and URL safety', () => {
     process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
     process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
     expect(getUptimeRobotConfig()).toEqual({ apiKey: 'server-only-key', operationsEmail: 'alerts@vobels.com.ng' });
+  });
+
+  it('requires a strong webhook secret and an HTTPS webhook URL', () => {
+    process.env.UPTIMEROBOT_WEBHOOK_SECRET = 'short';
+    process.env.UPTIMEROBOT_WEBHOOK_URL = 'https://hostsuite.vobels.com.ng/api/webhooks/uptimerobot';
+    expect(getUptimeRobotWebhookConfig()).toBeNull();
+    process.env.UPTIMEROBOT_WEBHOOK_SECRET = 's'.repeat(40);
+    expect(getUptimeRobotWebhookConfig()).toEqual({
+      secret: 's'.repeat(40),
+      url: 'https://hostsuite.vobels.com.ng/api/webhooks/uptimerobot',
+    });
+    process.env.UPTIMEROBOT_WEBHOOK_URL = 'http://hostsuite.vobels.com.ng/api/webhooks/uptimerobot';
+    expect(getUptimeRobotWebhookConfig()).toBeNull();
   });
 
   it('accepts public HTTP and HTTPS websites', () => {
@@ -87,15 +107,31 @@ describe('UptimeRobot API client', () => {
   it('verifies the account connection before allowing monitoring checkout', async () => {
     process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
     process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    process.env.UPTIMEROBOT_WEBHOOK_SECRET = 's'.repeat(40);
+    process.env.UPTIMEROBOT_WEBHOOK_URL = 'https://hostsuite.vobels.com.ng/api/webhooks/uptimerobot';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
       if (url.pathname.endsWith('/monitors')) return jsonResponse({ data: { id: 123 } });
       if (url.pathname.endsWith('/alert-contacts')) return jsonResponse({ data: [{ id: 123, type: 'Email', value: 'alerts@vobels.com.ng', status: 2 }] });
+      if (url.pathname.endsWith('/integrations') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        expect(body).toMatchObject({
+          type: 'Webhook',
+          data: {
+            urlToNotify: 'https://hostsuite.vobels.com.ng/api/webhooks/uptimerobot',
+            sendAsJSON: true,
+            enableNotificationsFor: 'UpAndDown',
+          },
+        });
+        expect(body.data.customHeaders.Authorization).toBe('Bearer ' + 's'.repeat(40));
+        return jsonResponse({ data: { id: 555 } }, 201);
+      }
+      if (url.pathname.endsWith('/integrations')) return jsonResponse({ data: { items: [] } });
       return jsonResponse({ message: 'not found' }, 404);
     });
     vi.stubGlobal('fetch', fetchMock);
     await expect(verifyUptimeRobotConnection()).resolves.toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('lists monitors in one bounded account request', async () => {
