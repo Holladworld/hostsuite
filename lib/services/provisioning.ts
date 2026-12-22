@@ -2,7 +2,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getProviderByName } from '@/lib/providers';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { DomainContact, ProviderResult } from '@/lib/providers/types';
-import { createUptimeRobotMonitor, validatePublicMonitorUrl } from '@/lib/providers/uptimerobot';
+import { createUptimeRobotMonitor, ensureUptimeRobotEmailAlertContact, getUptimeRobotConfig, validatePublicMonitorUrl } from '@/lib/providers/uptimerobot';
 
 type ServiceInstance = {
   id: string;
@@ -20,7 +20,7 @@ type ServiceInstance = {
 };
 
 type ProvisionOutcome =
-  | { ok: true; status: 'active'; providerResourceId?: string; controlPanelUrl?: string; webmailUrl?: string; expiresAt?: string; renewalDueAt?: string }
+  | { ok: true; status: 'active'; providerResourceId?: string; providerStatus?: string; controlPanelUrl?: string; webmailUrl?: string; expiresAt?: string; renewalDueAt?: string }
   | { ok: false; status: 'provisioning_failed'; code: string; message: string };
 
 function addMonthsUtc(start: Date, months: number): Date {
@@ -161,12 +161,26 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
       return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Website availability monitoring requires a valid website URL.' };
     }
     let monitor;
+    let notificationStatus = 'active';
     try {
       const publicUrl = validatePublicMonitorUrl(websiteUrl);
       const hostname = new URL(publicUrl).hostname;
+      const uptimeConfig = getUptimeRobotConfig();
+      if (!uptimeConfig) throw new Error('UPTIMEROBOT_NOT_CONFIGURED');
+      const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(instance.user_id);
+      if (authUserError) throw authUserError;
+      const customerEmail = authUser.user?.email;
+      if (!customerEmail) throw new Error('CUSTOMER_EMAIL_UNAVAILABLE');
+      const [customerContact, operationsContact] = await Promise.all([
+        ensureUptimeRobotEmailAlertContact(customerEmail),
+        ensureUptimeRobotEmailAlertContact(uptimeConfig.operationsEmail),
+      ]);
+      const contacts = [customerContact, operationsContact];
+      if (contacts.some((contact) => contact.status !== 'active')) notificationStatus = 'alert_contact_pending';
       monitor = await createUptimeRobotMonitor({
         websiteUrl: publicUrl,
         friendlyName: `HostSuite · ${hostname}`,
+        alertContactIds: contacts.map((contact) => contact.id),
       });
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'UptimeRobot monitor setup failed.';
@@ -188,6 +202,7 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
       ok: true,
       status: 'active',
       providerResourceId: monitor.id,
+      providerStatus: notificationStatus,
       ...(expiresAt ? { expiresAt, renewalDueAt: expiresAt } : {}),
     };
   }
@@ -351,7 +366,7 @@ export async function provisionServiceInstance(serviceInstanceId: string): Promi
         status: 'active',
         provider_resource_id: outcome.providerResourceId ?? null,
         control_panel_url: outcome.controlPanelUrl ?? null,
-        provider_status: 'active',
+        provider_status: outcome.providerStatus ?? 'active',
         last_error: null,
         provisioned_at: now,
         expires_at: outcome.expiresAt ?? null,
