@@ -26,12 +26,12 @@ export async function GET(request: Request) {
     const pattern = `%${term}%`;
     const [helpResult, hostSuiteArticles, individualServices, vobelsResponse] = await Promise.all([
       admin.from('knowledge_base')
-        .select('id,title,slug,excerpt,category')
+        .select('id,title,slug,excerpt,category,content')
         .eq('published', true)
-        .or(`title.ilike.${pattern},excerpt.ilike.${pattern}`)
+        .or(`title.ilike.${pattern},excerpt.ilike.${pattern},content.ilike.${pattern}`)
         .limit(8),
       admin.from('blogs')
-        .select('id,title,slug,excerpt,tags')
+        .select('id,title,slug,excerpt,tags,content')
         .eq('published', true)
         .or(`title.ilike.${pattern},excerpt.ilike.${pattern}`)
         .limit(8),
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
       // Vobels exposes a public, published-only post index. Only metadata is
       // forwarded to the browser; article bodies and draft records are not.
       fetch('https://vobels.com.ng/api/v1/posts', { cache: 'no-store' })
-        .then(async (response) => response.ok ? await response.json() as { posts?: Array<{ id?: string; title?: string; slug?: string; snippet?: string; category?: string; tags?: string[]; draft?: boolean }> } : { posts: [] })
+        .then(async (response) => response.ok ? await response.json() as { posts?: Array<{ id?: string; title?: string; slug?: string; snippet?: string; content?: string; category?: string; tags?: string[]; draft?: boolean }> } : { posts: [] })
         .catch(() => ({ posts: [] })),
     ]);
 
@@ -80,7 +80,7 @@ export async function GET(request: Request) {
       })),
       ...(vobelsResponse.posts ?? [])
         .filter((post) => !post.draft && typeof post.title === 'string' && typeof post.slug === 'string')
-        .filter((post) => `${post.title} ${post.snippet ?? ''} ${post.category ?? ''} ${(post.tags ?? []).join(' ')}`.toLowerCase().includes(term.toLowerCase()))
+        .filter((post) => `${post.title} ${post.snippet ?? ''} ${post.content ?? ''} ${post.category ?? ''} ${(post.tags ?? []).join(' ')}`.toLowerCase().includes(term.toLowerCase()))
         .slice(0, 8)
         .map((post) => ({
           id: `vobels-${post.id ?? post.slug}`,
