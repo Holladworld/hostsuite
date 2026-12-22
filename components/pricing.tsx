@@ -90,7 +90,7 @@ export function Pricing() {
               : [findService('website_business_audit'), findService('ga4_setup'), findService('search_console_setup'), findService('availability_monitoring')];
             const comparisonReady = standaloneItems.every((item) => item && Number.isFinite(item.price) && item.price > 0);
             const standaloneValue = comparisonReady
-              ? standaloneItems.reduce((total, item, index) => total + Number(item!.price) * (plan.id === 'starter_ops' && index === 1 || plan.id === 'managed_growth' && index === 4 ? 12 : 1), 0)
+              ? standaloneItems.reduce((total, item, index) => total + Number(item!.price) * (plan.id === 'starter_ops' && index === 1 || plan.id === 'managed_growth' && index === 3 ? 12 : 1), 0)
               : 0;
             const launchPrice = Number(products.find((item) => item.metadata.plan_key === plan.id && item.metadata.pricing_stage === 'launch' && item.interval === 'yearly')?.price ?? 0);
             const launchSaving = standaloneValue - launchPrice;
