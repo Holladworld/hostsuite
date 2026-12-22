@@ -35,6 +35,9 @@ export async function GET() {
         includedServiceKinds: Array.isArray(metadata.included_service_kinds) ? metadata.included_service_kinds.filter((item: unknown): item is string => typeof item === 'string') : [],
         launchAnnual: launch ? Number(launch.price) : null,
         standard,
+        pricingStage: rows.some((row) => row.active && row.metadata?.pricing_stage === 'launch')
+          ? 'launch'
+          : rows.some((row) => row.active && row.metadata?.pricing_stage === 'standard') ? 'standard' : 'mixed',
       };
     });
     return NextResponse.json({ plans }, { headers: { 'Cache-Control': 'no-store' } });
@@ -83,5 +86,28 @@ export async function PATCH(request: Request) {
   } catch (error) {
     console.error('Managed catalogue admin update failed', error);
     return NextResponse.json({ error: 'Unable to save this managed plan.' }, { status: 500 });
+  }
+}
+
+
+const stageSchema = z.object({ pricingStage: z.enum(['launch', 'standard']) }).strict();
+
+export async function POST(request: Request) {
+  if (!(await verifyAdmin())) return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
+  const parsed = stageSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: 'Choose launch or standard pricing.' }, { status: 400 });
+  try {
+    const admin = createAdminSupabaseClient();
+    const { error } = await admin.rpc('set_managed_plan_pricing_stage', { p_stage: parsed.data.pricingStage });
+    if (error) {
+      if (error.message.includes('MANAGED_PLAN_CATALOGUE_INCOMPLETE')) {
+        return NextResponse.json({ error: 'Both managed plans must have complete pricing before changing the public pricing stage.' }, { status: 409 });
+      }
+      throw error;
+    }
+    return NextResponse.json({ success: true, pricingStage: parsed.data.pricingStage });
+  } catch (error) {
+    console.error('Managed plan pricing stage update failed', error);
+    return NextResponse.json({ error: 'Unable to change the public managed-plan pricing stage.' }, { status: 500 });
   }
 }
