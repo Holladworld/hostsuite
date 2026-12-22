@@ -812,4 +812,4 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.admin_update_managed_plan_catalogue(text,text,text,jsonb,numeric,jsonb,jsonb) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_update_managed_plan_catalogue(text,text,text,jsonb,numeric,jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.admin_update_managed_plan_catalogue(text,text,text,jsonb,numeric,jsonb,jsonb) TO service_role;
