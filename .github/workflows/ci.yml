@@ -45,6 +45,31 @@ jobs:
         id: install
         run: npm ci
 
+      - name: Report dependency security advisories
+        if: steps.install.outcome == 'success'
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/npm-audit.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          console.log('Dependency audit:', JSON.stringify(counts));
+          for (const [name, issue] of Object.entries(report.vulnerabilities ?? {})) {
+            const advisories = (issue.via ?? [])
+              .filter((entry) => typeof entry === 'object')
+              .map((entry) => entry.title + ' [' + entry.range + ']')
+              .join('; ');
+            console.log([
+              issue.severity.toUpperCase(),
+              name,
+              'direct=' + issue.isDirect,
+              'range=' + issue.range,
+              'fix=' + JSON.stringify(issue.fixAvailable),
+              advisories,
+            ].join(' | '));
+          }
+          NODE
+
       - name: Type check
         if: steps.install.outcome == 'success'
         run: npm run typecheck
