@@ -273,6 +273,13 @@ export async function verifyHostingProductPlan(providerName: string, rawMetadata
 
 /** Return a customer-safe reason when the configured supplier cannot fulfil this product. */
 export function getCheckoutProviderBlock(productType: string, providerName = getProductProviderName(productType, null)): string | null {
+  // GO54 is a candidate supplier, not a verified HostSuite integration yet.
+  // Do not expose domain products as purchasable merely because WhoGoHost
+  // credentials happen to be present in the Worker environment.
+  if (productType === 'domain' && providerName === 'go54') {
+    return 'Domain registration is temporarily unavailable while this supplier connection is being verified.';
+  }
+
   const requirements: Record<string, ProviderCapability[]> = {
     domain: ['domain.register'],
     hosting: ['hosting.provision'],
