@@ -4,7 +4,9 @@ import {
   getUptimeRobotMonitor,
   getUptimeRobotConfig,
   listUptimeRobotIncidents,
+  listUptimeRobotMonitors,
   validatePublicMonitorUrl,
+  verifyUptimeRobotConnection,
 } from '../../lib/providers/uptimerobot';
 
 const originalKey = process.env.UPTIMEROBOT_API_KEY;
@@ -71,6 +73,30 @@ describe('UptimeRobot API client', () => {
 
     await expect(createUptimeRobotMonitor({ websiteUrl: 'https://example.com', friendlyName: 'HostSuite · example.com' }))
       .resolves.toMatchObject({ id: '987', status: 'STARTED', url: 'https://example.com/' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('verifies the account connection before allowing monitoring checkout', async () => {
+    process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(new URL(String(input)).pathname).toBe('/user/me');
+      return jsonResponse({ data: { id: 123 } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(verifyUptimeRobotConnection()).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('lists monitors in one bounded account request', async () => {
+    process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe('/monitors');
+      expect(url.searchParams.get('limit')).toBe('100');
+      return jsonResponse({ data: { items: [{ id: 987, friendlyName: 'HostSuite · example.com', url: 'https://example.com/', status: 'UP' }] } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(listUptimeRobotMonitors()).resolves.toMatchObject([{ id: '987', status: 'UP' }]);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
