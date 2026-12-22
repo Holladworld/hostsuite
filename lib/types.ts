@@ -117,7 +117,7 @@ export type BlogInsert = {
 // ============================================================
 // Knowledge Base
 // ============================================================
-export type KBCategory = 'Email & Deliverability' | 'Access & Recovery' | 'Uptime & Performance' | 'Billing & SLAs';
+export type KBCategory = 'Getting Started' | 'Hosting Guides' | 'Domain Guides' | 'Email Guides' | 'Troubleshooting';
 
 export type KnowledgeBaseRow = {
   id: string;
