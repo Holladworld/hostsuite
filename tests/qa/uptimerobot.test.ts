@@ -89,8 +89,8 @@ describe('UptimeRobot API client', () => {
     process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
-      if (url.pathname === '/monitors') return jsonResponse({ data: { id: 123 } });
-      if (url.pathname === '/alert-contacts') return jsonResponse({ data: [{ id: 123, type: 'Email', value: 'alerts@vobels.com.ng', status: 2 }] });
+      if (url.pathname.endsWith('/monitors')) return jsonResponse({ data: { id: 123 } });
+      if (url.pathname.endsWith('/alert-contacts')) return jsonResponse({ data: [{ id: 123, type: 'Email', value: 'alerts@vobels.com.ng', status: 2 }] });
       return jsonResponse({ message: 'not found' }, 404);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -103,7 +103,7 @@ describe('UptimeRobot API client', () => {
     process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
-      expect(url.pathname).toBe('/monitors');
+      expect(url.pathname).toMatch(/\/v3\/monitors$/);
       expect(url.searchParams.get('limit')).toBe('100');
       return jsonResponse({ data: { items: [{
         id: 987,
