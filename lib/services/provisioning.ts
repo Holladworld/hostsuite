@@ -275,7 +275,21 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     for (const mailbox of addresses) {
       const localPart = mailbox.includes('@') ? mailbox.slice(0, mailbox.indexOf('@')) : mailbox;
       const result = await provider.createMailbox({ customerId: instance.user_id, domain, mailbox: localPart });
-      if (!result.ok) return failure(result);
+      if (!result.ok) {
+        if (resources.length > 0) {
+          // Some mailboxes already exist. Preserve their provider IDs and pause
+          // automatic retries so a partial order cannot create duplicates.
+          const { error: progressError } = await admin.from('service_instances')
+            .update({
+              provider_resource_id: JSON.stringify(resources),
+              provider_status: 'partial_email_provisioning',
+            })
+            .eq('id', instance.id);
+          if (progressError) throw progressError;
+          throw new Error(`PARTIAL_EMAIL_PROVISIONING_REQUIRES_RECONCILIATION:${resources.length}`);
+        }
+        return failure(result);
+      }
       resources.push(result.data.externalId);
     }
     const webmail = resources[0] ? await provider.getWebmailUrl(resources[0]) : null;
