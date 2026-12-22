@@ -37,6 +37,16 @@ function plan(planKey: 'starter_ops' | 'managed_growth', interval: 'monthly' | '
   };
 }
 
+type FeeQuery = {
+  select: () => FeeQuery;
+  eq: () => FeeQuery;
+  lte: () => FeeQuery;
+  or: () => FeeQuery;
+  order: () => FeeQuery;
+  limit: () => FeeQuery;
+  maybeSingle: () => Promise<{ data: { percentage_fee: number; fixed_fee: number; fee_cap: null; pass_to_customer: boolean }; error: null }>;
+};
+
 function createAdmin(feePassToCustomer = true) {
   const state = {
     feeRule: { percentage_fee: 7.5, fixed_fee: 0, fee_cap: null, pass_to_customer: feePassToCustomer },
@@ -53,16 +63,15 @@ function createAdmin(feePassToCustomer = true) {
   const client = {
     from: vi.fn((table: string) => {
       if (table === 'billing_payment_fee_rules') {
-        const query: any = {};
-        Object.assign(query, {
-          select: vi.fn(() => query),
-          eq: vi.fn(() => query),
-          lte: vi.fn(() => query),
-          or: vi.fn(() => query),
-          order: vi.fn(() => query),
-          limit: vi.fn(() => query),
-          maybeSingle: vi.fn(async () => ({ data: state.feeRule, error: null })),
-        });
+        const query: FeeQuery = {
+          select: () => query,
+          eq: () => query,
+          lte: () => query,
+          or: () => query,
+          order: () => query,
+          limit: () => query,
+          maybeSingle: async () => ({ data: state.feeRule, error: null }),
+        };
         return query;
       }
       if (table === 'billing_products') {
