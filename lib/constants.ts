@@ -2,7 +2,7 @@ export const BRAND = {
   name: 'HostSuite',
   parent: 'Vobels Limited',
   tagline: 'Simple technology support for growing businesses',
-  supportEmail: 'vobels.co@gmail.com',
+  supportEmail: 'hello@vobels.com.ng',
   whatsappDisplay: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER
     ? `+${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER.replace(/\\D/g, '')}`
     : 'WhatsApp support',
