@@ -3,8 +3,8 @@
 
 UPDATE public.billing_products
 SET price = CASE metadata->>'plan_key'
-  WHEN 'starter_ops' THEN 70000
-  WHEN 'managed_growth' THEN 110000
+  WHEN 'starter_ops' THEN 120000
+  WHEN 'managed_growth' THEN 216000
   ELSE price
 END,
 description = CASE metadata->>'plan_key'
@@ -15,6 +15,24 @@ END,
 updated_at = now()
 WHERE slug IN ('starter-ops-launch-annual','managed-growth-launch-annual')
   AND metadata->>'pricing_stage' = 'launch';
+
+-- Standard post-launch price schedule: monthly, quarterly and annual billing.
+UPDATE public.billing_products
+SET price = CASE
+  WHEN metadata->>'plan_key'='starter_ops' AND interval='monthly' THEN 30000
+  WHEN metadata->>'plan_key'='starter_ops' AND interval='quarterly' THEN 90000
+  WHEN metadata->>'plan_key'='starter_ops' AND interval='yearly' THEN 360000
+  WHEN metadata->>'plan_key'='managed_growth' AND interval='monthly' THEN 70000
+  WHEN metadata->>'plan_key'='managed_growth' AND interval='quarterly' THEN 210000
+  WHEN metadata->>'plan_key'='managed_growth' AND interval='yearly' THEN 840000
+  ELSE price
+END,
+updated_at=now()
+WHERE product_type='managed_service'
+  AND billing_mode='subscription'
+  AND metadata->>'pricing_stage'='standard'
+  AND metadata->>'plan_key' IN ('starter_ops','managed_growth')
+  AND interval IN ('monthly','quarterly','yearly');
 
 -- Make existing one-time setup products discoverable in the individual-services catalogue.
 UPDATE public.billing_products
