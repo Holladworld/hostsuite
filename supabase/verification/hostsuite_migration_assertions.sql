@@ -362,7 +362,7 @@ BEGIN
   END IF;
 
   BEGIN
-    PERFORM created.order_id FROM public.create_managed_plan_checkout_order(
+    PERFORM 1 FROM public.create_managed_plan_checkout_order(
       test_user_id, launch_product.id, 'paystack',
       'HS-CI-LAUNCH-RENEW-' || gen_random_uuid()::text,
       'HS-CI-LAUNCH-RENEW-' || gen_random_uuid()::text,
@@ -410,7 +410,7 @@ BEGIN
   );
 
   BEGIN
-    PERFORM created.order_id FROM public.create_managed_plan_checkout_order(
+    PERFORM 1 FROM public.create_managed_plan_checkout_order(
       test_user_id, standard_product.id, 'paystack',
       'HS-CI-NO-CONSENT-' || gen_random_uuid()::text,
       'HS-CI-NO-CONSENT-' || gen_random_uuid()::text,
