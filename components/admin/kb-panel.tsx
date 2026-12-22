@@ -34,7 +34,7 @@ const emptyForm = {
   id: undefined as string | undefined,
   title: '',
   slug: '',
-  category: 'Email & Deliverability' as KBCategory,
+  category: 'Getting Started' as KBCategory,
   excerpt: '',
   content: '',
   published: false,
