@@ -2,7 +2,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getProviderByName } from '@/lib/providers';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { DomainContact, ProviderResult } from '@/lib/providers/types';
-import { createUptimeRobotMonitor } from '@/lib/providers/uptimerobot';
+import { createUptimeRobotMonitor, validatePublicMonitorUrl } from '@/lib/providers/uptimerobot';
 
 type ServiceInstance = {
   id: string;
@@ -162,9 +162,10 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     }
     let monitor;
     try {
-      const hostname = new URL(websiteUrl).hostname;
+      const publicUrl = validatePublicMonitorUrl(websiteUrl);
+      const hostname = new URL(publicUrl).hostname;
       monitor = await createUptimeRobotMonitor({
-        websiteUrl,
+        websiteUrl: publicUrl,
         friendlyName: `HostSuite · ${hostname}`,
       });
     } catch (error) {
