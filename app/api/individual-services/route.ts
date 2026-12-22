@@ -37,7 +37,7 @@ export async function GET() {
       }
     }
     const { data, error } = await admin.from('billing_products')
-      .select('id,name,description,price,currency,product_type,metadata')
+      .select('id,name,description,price,currency,product_type,metadata,active')
       .eq('metadata->>catalogue_group', 'individual')
       .order('price', { ascending: true });
     if (error) throw error;
