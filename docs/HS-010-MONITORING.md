@@ -18,7 +18,7 @@
 - Ensure the operations mailbox can receive and complete the UptimeRobot email-contact verification.
 - Confirm the UptimeRobot account has sufficient monitor capacity for active customer services.
 
-The individual monitoring product is available to customers only when both configuration values exist and the account API check succeeds at checkout. The API key and operations email must be configured before enabling production purchases.
+The individual monitoring product remains inactive until its monthly customer price is approved. After approval, it can be enabled for customers only when both configuration values exist and the account API check succeeds at checkout. The API key and operations email must be configured before enabling production purchases.
 
 ## Monitoring behaviour
 
