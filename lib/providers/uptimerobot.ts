@@ -250,6 +250,30 @@ export async function ensureUptimeRobotEmailAlertContact(email: string): Promise
   };
 }
 
+export async function updateUptimeRobotCustomerEmailAlerts(
+  monitorId: string,
+  customerEmail: string,
+  enabled: boolean
+): Promise<void> {
+  if (!/^\\d+$/.test(monitorId)) throw new Error('INVALID_MONITOR_ID');
+  const config = getUptimeRobotConfig();
+  if (!config) throw new Error('UPTIMEROBOT_NOT_CONFIGURED');
+  const operationsContact = await ensureUptimeRobotEmailAlertContact(config.operationsEmail);
+  const contacts = enabled
+    ? [operationsContact, await ensureUptimeRobotEmailAlertContact(customerEmail)]
+    : [operationsContact];
+  await request<unknown>(`/monitors/${monitorId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      assignedAlertContacts: contacts.map((contact) => ({
+        alertContactId: contact.id,
+        threshold: 0,
+        recurrence: 0,
+      })),
+    }),
+  });
+}
+
 export async function createUptimeRobotMonitor(input: {
   websiteUrl: string;
   friendlyName: string;
