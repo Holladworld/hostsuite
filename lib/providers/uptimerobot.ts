@@ -132,6 +132,26 @@ export async function createUptimeRobotMonitor(input: {
   };
 }
 
+export async function listUptimeRobotMonitors(): Promise<UptimeRobotMonitor[]> {
+  const payload = await request<unknown>('/monitors');
+  const root = record(payload);
+  const candidates = Array.isArray(payload) ? payload
+    : Array.isArray(root.items) ? root.items
+      : Array.isArray(root.monitors) ? root.monitors : [];
+  return candidates.flatMap((value) => {
+    const monitor = record(value);
+    if (monitor.id === undefined || monitor.id === null) return [];
+    return [{
+      id: String(monitor.id),
+      friendlyName: String(monitor.friendlyName ?? ''),
+      url: String(monitor.url ?? ''),
+      status: String(monitor.status ?? 'UNKNOWN'),
+      ...(typeof monitor.uptimeRatio === 'number' ? { uptimeRatio: monitor.uptimeRatio } : {}),
+      ...(typeof monitor.responseTime === 'number' ? { responseTime: monitor.responseTime } : {}),
+    }];
+  });
+}
+
 export async function getUptimeRobotMonitor(monitorId: string): Promise<UptimeRobotMonitor> {
   if (!/^\d+$/.test(monitorId)) throw new Error('INVALID_MONITOR_ID');
   const payload = await request<unknown>(`/monitors/${monitorId}`);
