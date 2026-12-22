@@ -283,7 +283,7 @@ DECLARE
   standard_product public.billing_products%ROWTYPE;
   fee_amount numeric(14,2);
   total_amount numeric(14,2);
-  order_id uuid;
+  created_order_id uuid;
   duplicate_order_id uuid;
   invoice_number text;
   duplicate_invoice_number text;
@@ -292,7 +292,7 @@ DECLARE
   invoice_total numeric(14,2);
   invoice_fee numeric(14,2);
   order_metadata jsonb;
-  idempotency_key text := 'managed-plan-ci-' || gen_random_uuid()::text;
+  test_idempotency_key text := 'managed-plan-ci-' || gen_random_uuid()::text;
 BEGIN
   INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
   VALUES (test_user_id, 'authenticated', 'authenticated', test_email, 'unused-ci-password', now(), '{}'::jsonb, '{}'::jsonb);
@@ -328,18 +328,18 @@ BEGIN
   );
 
   SELECT created.order_id, created.invoice_number
-  INTO order_id, invoice_number
+  INTO created_order_id, invoice_number
   FROM public.create_managed_plan_checkout_order(
     test_user_id, launch_product.id, 'paystack',
     'HS-CI-LAUNCH-' || gen_random_uuid()::text,
     'HS-CI-LAUNCH-' || gen_random_uuid()::text,
-    idempotency_key, order_metadata
+    test_idempotency_key, order_metadata
   ) AS created;
 
   SELECT total, payment_fee_total INTO order_total, order_fee
-  FROM public.billing_orders WHERE id=order_id;
+  FROM public.billing_orders WHERE id=created_order_id;
   SELECT total, payment_fee_total INTO invoice_total, invoice_fee
-  FROM public.billing_invoices AS invoice WHERE invoice.order_id=order_id;
+  FROM public.billing_invoices AS invoice WHERE invoice.order_id=created_order_id;
 
   IF order_total <> total_amount OR order_fee <> fee_amount
     OR invoice_total <> total_amount OR invoice_fee <> fee_amount THEN
@@ -355,9 +355,9 @@ BEGIN
     idempotency_key, order_metadata
   ) AS created;
 
-  IF duplicate_order_id IS DISTINCT FROM order_id
+  IF duplicate_order_id IS DISTINCT FROM created_order_id
     OR duplicate_invoice_number IS DISTINCT FROM invoice_number
-    OR (SELECT count(*) FROM public.billing_orders AS orders WHERE orders.idempotency_key=idempotency_key) <> 1 THEN
+    OR (SELECT count(*) FROM public.billing_orders AS orders WHERE orders.idempotency_key=test_idempotency_key) <> 1 THEN
     RAISE EXCEPTION 'Duplicate launch checkout did not reuse its original order and invoice';
   END IF;
 
@@ -366,7 +366,7 @@ BEGIN
       test_user_id, launch_product.id, 'paystack',
       'HS-CI-LAUNCH-RENEW-' || gen_random_uuid()::text,
       'HS-CI-LAUNCH-RENEW-' || gen_random_uuid()::text,
-      idempotency_key || '-renew',
+      test_idempotency_key || '-renew',
       order_metadata || jsonb_build_object(
         'auto_renew',true,
         'renewal_consent_at',now(),
@@ -414,7 +414,7 @@ BEGIN
     test_user_id, standard_product.id, 'paystack',
     'HS-CI-STANDARD-' || gen_random_uuid()::text,
     'HS-CI-STANDARD-' || gen_random_uuid()::text,
-    idempotency_key || '-standard', order_metadata
+    test_idempotency_key || '-standard', order_metadata
   ) AS created;
 
   SELECT total, payment_fee_total INTO order_total, order_fee
