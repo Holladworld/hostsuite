@@ -47,7 +47,14 @@ export default function IndividualServicesPage() {
     if (!providers.length) return toast.error('Online payment is temporarily unavailable. Please try again later.');
     let configuration: Record<string, unknown> = {};
     if (product.productType === 'other') {
-      const websiteInput = window.prompt('Enter the website URL for this service (leave blank if you do not have a live website yet):');
+      const auditCanBeWithoutWebsite = product.name.toLowerCase().includes('audit') || product.name.toLowerCase().includes('business profile');
+      const websiteInput = window.prompt(auditCanBeWithoutWebsite
+        ? 'Enter your website URL (leave blank if you do not have a live website yet):'
+        : 'Enter the website URL this service will apply to:');
+      if (!websiteInput?.trim() && !auditCanBeWithoutWebsite) {
+        toast.error('Enter the website address this service will apply to.');
+        return;
+      }
       if (websiteInput?.trim()) {
         const websiteUrl = /^https?:\\/\\//i.test(websiteInput.trim()) ? websiteInput.trim() : 'https://' + websiteInput.trim();
         try { configuration.websiteUrl = new URL(websiteUrl).toString(); }
