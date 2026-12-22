@@ -69,7 +69,7 @@ export function validateCheckoutItemConfiguration(
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
     return validationFailure('Quantity must be a whole number between 1 and 100.', 'quantity.integer_range');
   }
-  if (['domain', 'hosting', 'email', 'website', 'managed_service'].includes(productType) && quantity !== 1) {
+  if (['domain', 'hosting', 'email', 'website', 'managed_service', 'individual_service'].includes(productType) && quantity !== 1) {
     return validationFailure('Services must be purchased one at a time.', 'quantity.single_unit_service');
   }
 
