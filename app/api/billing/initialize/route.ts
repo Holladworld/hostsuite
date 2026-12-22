@@ -7,7 +7,7 @@ import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProv
 import { getWhoGoHostTldPricingForExtension } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { customerMessages } from '@/lib/customer-messages';
-import { verifyUptimeRobotConnection } from '@/lib/providers/uptimerobot';
+import { validatePublicMonitorUrl, verifyUptimeRobotConnection } from '@/lib/providers/uptimerobot';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
@@ -109,7 +109,21 @@ export async function POST(request: Request) {
         });
         return NextResponse.json({ error: 'Please check the details you entered and try again.' }, { status: 400 });
       }
-      normalizedMetadata[productId] = configuration.metadata;
+      let normalizedItemMetadata = configuration.metadata;
+      if (product.metadata?.service_kind === 'availability_monitoring') {
+        if (typeof configuration.metadata.websiteUrl !== 'string') {
+          return NextResponse.json({ error: 'Enter the public website URL you want monitored.' }, { status: 400 });
+        }
+        try {
+          normalizedItemMetadata = {
+            ...configuration.metadata,
+            websiteUrl: validatePublicMonitorUrl(configuration.metadata.websiteUrl),
+          };
+        } catch {
+          return NextResponse.json({ error: 'Enter a public website URL using HTTP or HTTPS.' }, { status: 400 });
+        }
+      }
+      normalizedMetadata[productId] = normalizedItemMetadata;
       if (product.product_type === 'managed_service') {
         const setupKind = String(product.metadata?.setupKind ?? '');
         if (configuration.metadata.setupKind && configuration.metadata.setupKind !== setupKind) return NextResponse.json({ error: 'The selected setup option is not valid.' }, { status: 400 });
