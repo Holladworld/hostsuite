@@ -181,7 +181,9 @@ export async function verifyUptimeRobotConnection(): Promise<boolean> {
   try {
     await request<unknown>('/monitors?limit=1');
     const operationsContact = await ensureUptimeRobotEmailAlertContact(config.operationsEmail);
-    return operationsContact.status !== 'paused';
+    if (operationsContact.status !== 'active') return false;
+    await ensureUptimeRobotWebhookIntegration();
+    return true;
   } catch {
     return false;
   }
