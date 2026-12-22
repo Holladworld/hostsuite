@@ -119,22 +119,15 @@ export async function POST(request: Request) {
       if (['domain', 'hosting', 'email', 'website'].includes(product.product_type)) {
         const providerName = getProductProviderName(product.product_type, product.metadata);
         if (product.product_type === 'hosting') {
-          // Self-service hosting remains purchasable when reseller automation is
-          // unavailable. The paid service is then routed to the admin manual-
-          // fulfilment queue instead of rejecting the customer's order.
+          // Self-service hosting must pass a live WHM package/resource check.
+          // Only the explicitly selected Vobels-managed path may enter manual
+          // fulfilment while the external provider is being sourced.
           const managedByVobels = normalizedMetadata[productId]?.managementMode === 'hostsuite';
           const providerReady = managedByVobels ? false : await verifyHostingProductPlan(providerName, product.metadata);
-          const metadata = product.metadata && typeof product.metadata === 'object'
-            ? product.metadata as Record<string, unknown> : {};
-          const plans = metadata.providerPlans && typeof metadata.providerPlans === 'object'
-            ? metadata.providerPlans as Record<string, unknown> : {};
-          const hasManualPackageMapping = typeof plans.truehost === 'string' && plans.truehost.trim().length > 0;
-          if (!managedByVobels && !providerReady && !hasManualPackageMapping) {
-            return NextResponse.json({ error: 'This hosting plan is temporarily unavailable. Please contact HostSuite for assistance.' }, { status: 409 });
+          if (!managedByVobels && !providerReady) {
+            return NextResponse.json({ error: 'This hosting plan is temporarily unavailable for self-service checkout because its Truehost package or WHM connection could not be verified.' }, { status: 409 });
           }
-          // Snapshot manual routing for both Vobels-managed orders and
-          // self-service orders whose reseller package cannot be verified.
-          if (managedByVobels || !providerReady) manualHostingProductIds.add(productId);
+          if (managedByVobels) manualHostingProductIds.add(productId);
         } else {
           const providerBlock = getCheckoutProviderBlock(product.product_type, providerName);
           if (providerBlock) return NextResponse.json({ error: customerMessages.checkoutUnavailable }, { status: 409 });
