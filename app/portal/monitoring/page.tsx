@@ -7,15 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
 
-type Incident = {
-  id: string;
-  status: string;
-  startedAt: string | null;
-  resolvedAt: string | null;
-  duration: number | null;
-  description: string | null;
-};
-
 type Monitor = {
   serviceInstanceId: string;
   monitorId: string;
@@ -26,7 +17,6 @@ type Monitor = {
   responseTime: number | null;
   expiresAt: string | null;
   renewalDueAt: string | null;
-  incidents: Incident[];
   unavailable?: boolean;
 };
 
