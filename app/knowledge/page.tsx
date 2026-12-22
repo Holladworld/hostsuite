@@ -272,7 +272,7 @@ export default function KnowledgePage() {
               className="mt-6 bg-primary text-primary-foreground hover:bg-primary/90"
             >
               <a
-                href={waLink('Hello HostSuite, I need help — I could not find a guide in your Knowledge Center.')}
+                href={waLink('Hello HostSuite, I need help — I could not find a guide in the Help Centre.')}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="gap-2"
