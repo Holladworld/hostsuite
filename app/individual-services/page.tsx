@@ -56,7 +56,7 @@ export default function IndividualServicesPage() {
         return;
       }
       if (websiteInput?.trim()) {
-        const websiteUrl = /^https?:\\/\\//i.test(websiteInput.trim()) ? websiteInput.trim() : 'https://' + websiteInput.trim();
+        const websiteUrl = /^https?:\/\//i.test(websiteInput.trim()) ? websiteInput.trim() : 'https://' + websiteInput.trim();
         try { configuration.websiteUrl = new URL(websiteUrl).toString(); }
         catch { toast.error('Enter a valid website address.'); return; }
       }
