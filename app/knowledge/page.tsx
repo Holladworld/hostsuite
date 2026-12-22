@@ -41,7 +41,7 @@ const categoryDescriptions: Record<string, string> = {
 };
 
 export default function KnowledgePage() {
-  const { articles, loading } = usePublishedKnowledgeBase();
+  const { articles, loading, error } = usePublishedKnowledgeBase();
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<KBCategory | 'All'>('All');
 
