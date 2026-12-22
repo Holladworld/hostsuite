@@ -339,7 +339,7 @@ BEGIN
   SELECT total, payment_fee_total INTO order_total, order_fee
   FROM public.billing_orders WHERE id=order_id;
   SELECT total, payment_fee_total INTO invoice_total, invoice_fee
-  FROM public.billing_invoices WHERE order_id=order_id;
+  FROM public.billing_invoices AS invoice WHERE invoice.order_id=order_id;
 
   IF order_total <> total_amount OR order_fee <> fee_amount
     OR invoice_total <> total_amount OR invoice_fee <> fee_amount THEN
@@ -357,7 +357,7 @@ BEGIN
 
   IF duplicate_order_id IS DISTINCT FROM order_id
     OR duplicate_invoice_number IS DISTINCT FROM invoice_number
-    OR (SELECT count(*) FROM public.billing_orders WHERE idempotency_key=idempotency_key) <> 1 THEN
+    OR (SELECT count(*) FROM public.billing_orders AS orders WHERE orders.idempotency_key=idempotency_key) <> 1 THEN
     RAISE EXCEPTION 'Duplicate launch checkout did not reuse its original order and invoice';
   END IF;
 
