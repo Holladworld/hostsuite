@@ -13,6 +13,7 @@ type Monitor = {
   websiteUrl: string;
   friendlyName: string;
   status: string;
+  notificationStatus?: string;
   uptimeRatio: number | null;
   responseTime: number | null;
   expiresAt: string | null;
@@ -111,6 +112,7 @@ export default function MonitoringPage() {
           </CardHeader>
           <CardContent>
             {monitor.unavailable && <p className="mb-3 text-sm text-amber-700">The monitoring provider could not return the latest status. Try refreshing shortly.</p>}
+            {monitor.notificationStatus === 'alert_contact_pending' && <p className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800">Email alerts are waiting for verification. Check your inbox for the UptimeRobot confirmation email and verify the monitoring alert contact.</p>}
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Uptime ratio</p><p className="mt-1 text-xl font-semibold">{monitor.uptimeRatio === null ? '—' : `${monitor.uptimeRatio}%`}</p></div>
               <div className="rounded-xl bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Response time</p><p className="mt-1 text-xl font-semibold">{monitor.responseTime === null ? '—' : `${monitor.responseTime} ms`}</p></div>
