@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('UptimeRobot configuration and URL safety', () => {
-  it('requires a server-side API key and parses an optional operations alert contact', () => {
+  it('requires a server-side API key', () => {
     delete process.env.UPTIMEROBOT_API_KEY;
     expect(getUptimeRobotConfig()).toBeNull();
     process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
