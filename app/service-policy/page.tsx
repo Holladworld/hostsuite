@@ -28,7 +28,7 @@ export default function ServicePolicyPage() {
           'Work outside the agreed scope will be described and quoted separately. We will obtain your approval before beginning chargeable additional work.'
         ]},
         { heading: 'Backups, monitoring and third parties', body: [
-          'Backup frequency and monitoring coverage depend on the selected package, website platform and hosting provider. Backup storage, retention, off-site copies and restoration limits will be confirmed during onboarding; do not assume a backup is a guarantee against every form of data loss.',
+          'Backup frequency and monitoring coverage depend on the selected package, website platform and hosting provider. Scheduled backups may be performed manually through the available hosting tools; automated or off-site storage is not included unless expressly confirmed in writing. Backup storage, retention, off-site copies and restoration limits will be confirmed during onboarding; do not assume a backup is a guarantee against every form of data loss.',
           'Availability monitoring can identify certain outages or service failures, but it does not guarantee uninterrupted uptime or automatic resolution. Third-party providers, platforms, registrars and payment services remain subject to their own terms and availability.',
           'We will explain any material platform limitation or additional third-party cost before proceeding.'
         ]},
