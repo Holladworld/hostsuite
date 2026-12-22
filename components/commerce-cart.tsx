@@ -12,7 +12,7 @@ import { calculateCheckoutFee, type CheckoutFeeRule } from '@/lib/billing/checko
 
 type Service = 'domain' | 'hosting' | 'email' | 'website' | 'individual';
 type CartEntry = { productId: string; service: Service; metadata: Record<string, unknown> };
-type Product = { id: string; name: string; description: string | null; product_type: string; billing_mode: string; currency: string; price: number; interval?: string | null };
+type Product = { id: string; name: string; description: string | null; product_type: string; billing_mode: string; currency: string; price: number; interval?: string | null; checkoutAvailable?: boolean; availableForPurchase?: boolean };
 
 const CART_KEY = 'hostsuite:commerce-cart';
 const services: Service[] = ['domain', 'hosting', 'email', 'website', 'individual'];
@@ -59,12 +59,12 @@ export function CommerceCart() {
               fetch('/api/individual-services', { cache: 'no-store' }),
               fetch('/api/billing/catalog?service=website', { cache: 'no-store' }),
             ]);
-            const result = await individualResponse.json() as { products?: Array<{ id: string; name: string; description: string | null; price: number; currency: string; productType: string }>; paymentProviders?: Array<'paystack' | 'flutterwave'>; error?: string };
+            const result = await individualResponse.json() as { products?: Array<{ id: string; name: string; description: string | null; price: number; currency: string; productType: string; availableForPurchase?: boolean }>; paymentProviders?: Array<'paystack' | 'flutterwave'>; error?: string };
             const feeResult = await feeResponse.json() as { checkoutFee?: CheckoutFeeRule; error?: string };
             if (!individualResponse.ok) throw new Error(result.error || 'The individual services catalogue could not be checked.');
             if (!feeResponse.ok) throw new Error(feeResult.error || 'The checkout fee could not be checked.');
             return {
-              products: (result.products ?? []).map((product) => ({ ...product, product_type: product.productType, billing_mode: 'one_time' })),
+              products: (result.products ?? []).map((product) => ({ ...product, product_type: product.productType, billing_mode: 'one_time', checkoutAvailable: product.availableForPurchase })),
               checkoutFee: feeResult.checkoutFee ?? null,
               paymentProviders: result.paymentProviders ?? [],
             };
@@ -83,7 +83,7 @@ export function CommerceCart() {
         const availablePaymentProviders = Array.from(new Set(results.flatMap((result) => result.paymentProviders)));
         setPaymentProviders(availablePaymentProviders);
         if (availablePaymentProviders.length) setPaymentProvider(availablePaymentProviders[0]);
-        if (initial.some((item) => !available[item.productId])) {
+        if (initial.some((item) => !available[item.productId] || available[item.productId]?.checkoutAvailable === false || available[item.productId]?.availableForPurchase === false)) {
           setCatalogError('One or more items are no longer available for online checkout. Remove them or return to the catalogue.');
         }
       } catch (error) {
@@ -100,8 +100,10 @@ export function CommerceCart() {
   const checkoutFeeAmount = useMemo(() => calculateCheckoutFee(total, checkoutFeeRule), [total, checkoutFeeRule]);
   const payableTotal = total + checkoutFeeAmount;
   const formatCurrency = (amount: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
-  const canCheckout = entries.length > 0 && entries.every((item) => products[item.productId]) &&
-    entries.every((item) => products[item.productId]?.currency === currency);
+  const canCheckout = entries.length > 0 && entries.every((item) => {
+    const product = products[item.productId];
+    return Boolean(product) && product.checkoutAvailable !== false && product.availableForPurchase !== false;
+  }) && entries.every((item) => products[item.productId]?.currency === currency);
 
   function persist(next: CartEntry[]) {
     setEntries(next);
