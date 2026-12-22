@@ -16,4 +16,4 @@ WHERE product_type = 'managed_service'
   AND billing_mode = 'subscription'
   AND metadata->>'plan_key' IN ('starter_ops', 'managed_growth')
   AND metadata->>'pricing_stage' IN ('launch', 'standard')
-  AND NOT COALESCE(metadata->'features', '[]'::jsonb) ? 'Initial onboarding and agreed setup targeted for completion within 14 calendar days after all required access, content and onboarding information are received.';
+  AND NOT (COALESCE(metadata->'features', '[]'::jsonb) ? 'Initial onboarding and agreed setup targeted for completion within 14 calendar days after all required access, content and onboarding information are received.');
