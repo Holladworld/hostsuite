@@ -26,20 +26,31 @@ export function usePublishedBlogs() {
 export function usePublishedKnowledgeBase() {
   const [articles, setArticles] = useState<KnowledgeBaseRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
+    let active = true;
     (async () => {
-      const { data, error } = await supabase
-        .from('knowledge_base')
-        .select('*')
-        .eq('published', true)
-        .order('created_at', { ascending: false });
-      if (!error && data) setArticles(data as KnowledgeBaseRow[]);
-      setLoading(false);
+      try {
+        const { data, error: queryError } = await supabase
+          .from('knowledge_base')
+          .select('*')
+          .eq('published', true)
+          .order('created_at', { ascending: false })
+          .abortSignal(AbortSignal.timeout(10000));
+        if (queryError) throw queryError;
+        if (active && data) setArticles(data as KnowledgeBaseRow[]);
+      } catch (queryError) {
+        console.error('[HostSuite] Published Help Centre articles could not be loaded:', queryError);
+        if (active) setError(true);
+      } finally {
+        if (active) setLoading(false);
+      }
     })();
+    return () => { active = false; };
   }, []);
 
-  return { articles, loading };
+  return { articles, loading, error };
 }
 
 export function useSiteSettings() {
