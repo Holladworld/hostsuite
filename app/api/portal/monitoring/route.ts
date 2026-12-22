@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { getUptimeRobotMonitor, listUptimeRobotIncidents, getUptimeRobotConfig } from '@/lib/providers/uptimerobot';
+import { listUptimeRobotMonitors, getUptimeRobotConfig } from '@/lib/providers/uptimerobot';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -73,44 +73,27 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Monitoring is not connected yet. Please contact HostSuite support.' }, { status: 503 });
     }
 
-    const monitors = await Promise.all(entitledInstances.map(async (instance) => {
+    const providerMonitors = entitledInstances.length ? await listUptimeRobotMonitors() : [];
+    const providerMonitorById = new Map(providerMonitors.map((monitor) => [monitor.id, monitor]));
+    const monitors = entitledInstances.map((instance) => {
       const monitorId = String(instance.provider_resource_id);
       const config = objectValue(instance.configuration);
       const websiteUrl = typeof config.websiteUrl === 'string' ? config.websiteUrl : '';
-      try {
-        const [monitor, incidents] = await Promise.all([
-          getUptimeRobotMonitor(monitorId),
-          listUptimeRobotIncidents(monitorId, 20),
-        ]);
-        return {
-          serviceInstanceId: instance.id,
-          monitorId,
-          websiteUrl,
-          friendlyName: monitor.friendlyName || instance.service_name,
-          status: monitor.status,
-          uptimeRatio: monitor.uptimeRatio ?? null,
-          responseTime: monitor.responseTime ?? null,
-          expiresAt: instance.expires_at,
-          renewalDueAt: instance.renewal_due_at,
-          incidents: incidents.map(safeIncident),
-        };
-      } catch (error) {
-        console.error('Customer monitoring lookup failed:', { serviceInstanceId: instance.id, error });
-        return {
-          serviceInstanceId: instance.id,
-          monitorId,
-          websiteUrl,
-          friendlyName: instance.service_name,
-          status: 'UNKNOWN',
-          uptimeRatio: null,
-          responseTime: null,
-          expiresAt: instance.expires_at,
-          renewalDueAt: instance.renewal_due_at,
-          incidents: [],
-          unavailable: true,
-        };
-      }
-    }));
+      const monitor = providerMonitorById.get(monitorId);
+      return {
+        serviceInstanceId: instance.id,
+        monitorId,
+        websiteUrl,
+        friendlyName: monitor?.friendlyName || instance.service_name,
+        status: monitor?.status ?? 'UNKNOWN',
+        uptimeRatio: monitor?.uptimeRatio ?? null,
+        responseTime: monitor?.responseTime ?? null,
+        expiresAt: instance.expires_at,
+        renewalDueAt: instance.renewal_due_at,
+        incidents: [],
+        unavailable: !monitor,
+      };
+    });
 
     return NextResponse.json({
       entitled: monitors.length > 0 || includedInPlan,
