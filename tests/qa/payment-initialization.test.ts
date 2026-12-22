@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { claimPaymentInitialization, completePaymentInitialization, releasePaymentInitialization } from '../../lib/billing/payment-initialization';
+import { claimPaymentInitialization, completePaymentInitialization, markPaymentInitializationUncertain, releasePaymentInitialization } from '../../lib/billing/payment-initialization';
 import type { createAdminSupabaseClient } from '../../lib/supabase-admin';
 
 function mockAdmin(responses: Array<{ data: unknown; error: unknown }>) {
@@ -51,6 +51,26 @@ describe('payment initialization lease', () => {
     ]);
     await expect(completePaymentInitialization(admin, 'order-1', '2026-12-22T10:00:00.000Z', 'https://pay.example/old'))
       .resolves.toBe('https://pay.example/session');
+  });
+
+  it('holds an uncertain provider initialization for operations reconciliation', async () => {
+    const { admin, query } = mockAdmin([{ data: { id: 'order-1' }, error: null }]);
+    await expect(markPaymentInitializationUncertain(
+      admin,
+      'order-1',
+      '2026-12-22T10:00:00.000Z',
+      { source: 'managed_plan' },
+    )).resolves.toBeUndefined();
+
+    expect(query.update).toHaveBeenCalledWith(expect.objectContaining({
+      payment_initialized_at: expect.any(String),
+      metadata: expect.objectContaining({
+        source: 'managed_plan',
+        payment_initialization_uncertain: true,
+        payment_initialization_uncertain_at: expect.any(String),
+      }),
+    }));
+    expect(query.eq).toHaveBeenCalledWith('payment_initialized_at', '2026-12-22T10:00:00.000Z');
   });
 
   it('releases only the lease owned by the failed request', async () => {
