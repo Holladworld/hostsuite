@@ -1,6 +1,7 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { Search, Loader2, ArrowUpRight, BookOpen } from 'lucide-react';
 import { SiteShell } from '@/components/site-shell';
