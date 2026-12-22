@@ -10,7 +10,6 @@ import {
 } from '../../lib/providers/uptimerobot';
 
 const originalKey = process.env.UPTIMEROBOT_API_KEY;
-const originalContact = process.env.UPTIMEROBOT_ALERT_CONTACT_ID;
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } });
@@ -19,8 +18,6 @@ function jsonResponse(payload: unknown, status = 200): Response {
 afterEach(() => {
   if (originalKey === undefined) delete process.env.UPTIMEROBOT_API_KEY;
   else process.env.UPTIMEROBOT_API_KEY = originalKey;
-  if (originalContact === undefined) delete process.env.UPTIMEROBOT_ALERT_CONTACT_ID;
-  else process.env.UPTIMEROBOT_ALERT_CONTACT_ID = originalContact;
   vi.unstubAllGlobals();
 });
 
@@ -29,8 +26,7 @@ describe('UptimeRobot configuration and URL safety', () => {
     delete process.env.UPTIMEROBOT_API_KEY;
     expect(getUptimeRobotConfig()).toBeNull();
     process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
-    process.env.UPTIMEROBOT_ALERT_CONTACT_ID = '12345';
-    expect(getUptimeRobotConfig()).toEqual({ apiKey: 'server-only-key', alertContactId: 12345 });
+    expect(getUptimeRobotConfig()).toEqual({ apiKey: 'server-only-key' });
   });
 
   it('accepts public HTTP and HTTPS websites', () => {
@@ -54,9 +50,8 @@ describe('UptimeRobot configuration and URL safety', () => {
 });
 
 describe('UptimeRobot API client', () => {
-  it('creates an HTTP monitor using a server-side bearer token and operations alert contact', async () => {
+  it('creates an HTTP monitor using a server-side bearer token and account default alert contact', async () => {
     process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
-    process.env.UPTIMEROBOT_ALERT_CONTACT_ID = '12345';
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer server-only-key');
       const body = JSON.parse(String(init?.body));
@@ -65,7 +60,6 @@ describe('UptimeRobot API client', () => {
         url: 'https://example.com/',
         interval: 300,
         timeout: 30,
-        assignedAlertContacts: [{ alertContactId: 12345, threshold: 0, recurrence: 0 }],
       });
       return jsonResponse({ data: { id: 987, friendlyName: 'HostSuite · example.com', url: 'https://example.com/', status: 'STARTED' } }, 201);
     });
