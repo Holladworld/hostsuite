@@ -57,6 +57,7 @@ function createAdmin(feePassToCustomer = true) {
       provider_reference: 'HS-PAYSTACK-TEST',
       payment_authorization_url: null as string | null,
       payment_initialized_at: null as string | null,
+      metadata: {} as Record<string, unknown>,
     },
     rpcArgs: [] as Array<{ name: string; args: Record<string, unknown> }>,
   };
@@ -105,6 +106,10 @@ function createAdmin(feePassToCustomer = true) {
           if (selected === 'status,payment_authorization_url') {
             return { data: { status: state.order.status, payment_authorization_url: state.order.payment_authorization_url }, error: null };
           }
+          if (updateValues?.metadata) {
+            Object.assign(state.order, updateValues);
+            return { data: { id: state.order.id }, error: null };
+          }
           if (updateValues?.payment_authorization_url) {
             Object.assign(state.order, updateValues);
             return { data: { id: state.order.id }, error: null };
@@ -124,6 +129,9 @@ function createAdmin(feePassToCustomer = true) {
     rpc: vi.fn((name: string, args: Record<string, unknown>) => {
       state.rpcArgs.push({ name, args });
       state.order.total = Number(args.p_metadata && (args.p_metadata as Record<string, unknown>).total_amount);
+      if (!state.order.metadata || Object.keys(state.order.metadata).length === 0) {
+        state.order.metadata = { ...(args.p_metadata as Record<string, unknown>) };
+      }
       return {
         single: vi.fn(async () => ({
           data: { order_id: state.order.id, invoice_number: 'HS-2026-TEST' },
@@ -333,6 +341,30 @@ describe('managed-plan pricing and checkout route', () => {
     expect(metadata.renewal_consent_at).toEqual(expect.any(String));
     expect(metadata.provider_plan_id).toBe('RCP_test_plan');
     expect(provider.initialize).toHaveBeenCalledWith(expect.objectContaining({ recurringPlanId: 'RCP_test_plan' }));
+  });
+
+  it('creates a recurring provider plan only once for duplicate checkout submissions', async () => {
+    const admin = createAdmin(true);
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    mocks.getManagedPlan.mockResolvedValue(plan('managed_growth', 'monthly', 'standard'));
+
+    const body = checkoutBody({
+      planKey: 'managed_growth',
+      interval: 'monthly',
+      autoRenew: true,
+      recurringConsent: true,
+    });
+    const first = await POST(checkoutRequest(body));
+    const second = await POST(checkoutRequest(body));
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(mocks.createRecurringPaymentPlan).toHaveBeenCalledTimes(1);
+    expect(provider.initialize).toHaveBeenCalledTimes(1);
+    expect(provider.initialize).toHaveBeenCalledWith(expect.objectContaining({
+      recurringPlanId: 'RCP_test_plan',
+    }));
+    expect(admin.state.order.metadata.provider_plan_id).toBe('RCP_test_plan');
   });
 
   it('reuses the same pending order and saved authorization URL on duplicate submission', async () => {
