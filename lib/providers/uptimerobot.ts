@@ -107,10 +107,12 @@ export function validatePublicMonitorUrl(value: string): string {
 }
 
 export async function verifyUptimeRobotConnection(): Promise<boolean> {
-  if (!getUptimeRobotConfig()) return false;
+  const config = getUptimeRobotConfig();
+  if (!config) return false;
   try {
     await request<unknown>('/monitors?limit=1');
-    return true;
+    const operationsContact = await ensureUptimeRobotEmailAlertContact(config.operationsEmail);
+    return operationsContact.status !== 'paused';
   } catch {
     return false;
   }
