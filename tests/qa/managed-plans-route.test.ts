@@ -38,12 +38,12 @@ function plan(planKey: 'starter_ops' | 'managed_growth', interval: 'monthly' | '
 }
 
 type FeeQuery = {
-  select: () => FeeQuery;
-  eq: () => FeeQuery;
-  lte: () => FeeQuery;
-  or: () => FeeQuery;
-  order: () => FeeQuery;
-  limit: () => FeeQuery;
+  select: (...args: unknown[]) => FeeQuery;
+  eq: (...args: unknown[]) => FeeQuery;
+  lte: (...args: unknown[]) => FeeQuery;
+  or: (...args: unknown[]) => FeeQuery;
+  order: (...args: unknown[]) => FeeQuery;
+  limit: (...args: unknown[]) => FeeQuery;
   maybeSingle: () => Promise<{ data: { percentage_fee: number; fixed_fee: number; fee_cap: null; pass_to_customer: boolean }; error: null }>;
 };
 
@@ -64,12 +64,12 @@ function createAdmin(feePassToCustomer = true) {
     from: vi.fn((table: string) => {
       if (table === 'billing_payment_fee_rules') {
         const query: FeeQuery = {
-          select: () => query,
-          eq: () => query,
-          lte: () => query,
-          or: () => query,
-          order: () => query,
-          limit: () => query,
+          select: (..._args: unknown[]) => query,
+          eq: (..._args: unknown[]) => query,
+          lte: (..._args: unknown[]) => query,
+          or: (..._args: unknown[]) => query,
+          order: (..._args: unknown[]) => query,
+          limit: (..._args: unknown[]) => query,
           maybeSingle: async () => ({ data: state.feeRule, error: null }),
         };
         return query;
