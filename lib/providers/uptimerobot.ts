@@ -89,6 +89,16 @@ export function validatePublicMonitorUrl(value: string): string {
   return url.toString();
 }
 
+export async function verifyUptimeRobotConnection(): Promise<boolean> {
+  if (!getUptimeRobotConfig()) return false;
+  try {
+    await request<unknown>('/user/me');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function createUptimeRobotMonitor(input: {
   websiteUrl: string;
   friendlyName: string;
