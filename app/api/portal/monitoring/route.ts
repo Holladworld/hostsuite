@@ -77,9 +77,10 @@ export async function GET(request: Request) {
         notificationStatus: instance.provider_status ?? 'active',
         uptimeRatio: monitor?.uptimeRatio ?? null,
         responseTime: monitor?.responseTime ?? null,
+        currentStateDuration: monitor?.currentStateDuration ?? null,
+        lastIncident: monitor?.lastIncident ?? null,
         expiresAt: instance.expires_at,
         renewalDueAt: instance.renewal_due_at,
-        incidents: [],
         unavailable: !monitor,
       };
     });
