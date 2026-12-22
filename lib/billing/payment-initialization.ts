@@ -88,3 +88,38 @@ export async function releasePaymentInitialization(
     .eq('payment_initialized_at', claimAt);
   if (error) throw error;
 }
+
+/**
+ * Keep an ambiguous provider response from being retried with the same unique
+ * provider reference. Operations must reconcile the provider dashboard before
+ * clearing this state and allowing another initialization attempt.
+ */
+export async function markPaymentInitializationUncertain(
+  admin: AdminClient,
+  orderId: string,
+  claimAt: string,
+  metadata: unknown,
+): Promise<void> {
+  const currentMetadata = metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+    ? metadata as Record<string, unknown>
+    : {};
+  const holdUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await admin
+    .from('billing_orders')
+    .update({
+      payment_initialized_at: holdUntil,
+      metadata: {
+        ...currentMetadata,
+        payment_initialization_uncertain: true,
+        payment_initialization_uncertain_at: new Date().toISOString(),
+      },
+    })
+    .eq('id', orderId)
+    .eq('status', 'pending')
+    .eq('payment_initialized_at', claimAt)
+    .select('id')
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) throw new Error('PAYMENT_INITIALIZATION_LEASE_LOST');
+}
