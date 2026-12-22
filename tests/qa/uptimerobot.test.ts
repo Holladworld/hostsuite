@@ -10,6 +10,7 @@ import {
 } from '../../lib/providers/uptimerobot';
 
 const originalKey = process.env.UPTIMEROBOT_API_KEY;
+const originalOperationsEmail = process.env.UPTIMEROBOT_OPERATIONS_EMAIL;
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } });
@@ -18,6 +19,8 @@ function jsonResponse(payload: unknown, status = 200): Response {
 afterEach(() => {
   if (originalKey === undefined) delete process.env.UPTIMEROBOT_API_KEY;
   else process.env.UPTIMEROBOT_API_KEY = originalKey;
+  if (originalOperationsEmail === undefined) delete process.env.UPTIMEROBOT_OPERATIONS_EMAIL;
+  else process.env.UPTIMEROBOT_OPERATIONS_EMAIL = originalOperationsEmail;
   vi.unstubAllGlobals();
 });
 
@@ -26,7 +29,8 @@ describe('UptimeRobot configuration and URL safety', () => {
     delete process.env.UPTIMEROBOT_API_KEY;
     expect(getUptimeRobotConfig()).toBeNull();
     process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
-    expect(getUptimeRobotConfig()).toEqual({ apiKey: 'server-only-key' });
+    process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
+    expect(getUptimeRobotConfig()).toEqual({ apiKey: 'server-only-key', operationsEmail: 'alerts@vobels.com.ng' });
   });
 
   it('accepts public HTTP and HTTPS websites', () => {
@@ -72,8 +76,9 @@ describe('UptimeRobot API client', () => {
 
   it('verifies the account connection before allowing monitoring checkout', async () => {
     process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
+    process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      expect(new URL(String(input)).pathname).toBe('/user/me');
+      expect(new URL(String(input)).pathname).toBe('/monitors');
       return jsonResponse({ data: { id: 123 } });
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -83,6 +88,7 @@ describe('UptimeRobot API client', () => {
 
   it('lists monitors in one bounded account request', async () => {
     process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
+    process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
       expect(url.pathname).toBe('/monitors');
