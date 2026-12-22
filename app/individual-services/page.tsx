@@ -46,6 +46,21 @@ export default function IndividualServicesPage() {
     }
     if (!providers.length) return toast.error('Online payment is temporarily unavailable. Please try again later.');
     let configuration: Record<string, unknown> = {};
+    if (product.productType === 'other') {
+      const websiteInput = window.prompt('Enter the website URL for this service (leave blank if you do not have a live website yet):');
+      if (websiteInput?.trim()) {
+        const websiteUrl = /^https?:\\/\\//i.test(websiteInput.trim()) ? websiteInput.trim() : 'https://' + websiteInput.trim();
+        try { configuration.websiteUrl = new URL(websiteUrl).toString(); }
+        catch { toast.error('Enter a valid website address.'); return; }
+      }
+      if (product.name.toLowerCase().includes('business profile')) {
+        const businessName = window.prompt('Enter your business name:');
+        const businessLocation = window.prompt('Enter your business address or service area:');
+        if (!businessName?.trim() || !businessLocation?.trim()) return;
+        configuration.businessName = businessName.trim();
+        configuration.businessLocation = businessLocation.trim();
+      }
+    }
     if (product.productType === 'managed_service') {
       const domainInput = window.prompt('Enter the domain for this setup (for example, yourbusiness.com):');
       if (!domainInput?.trim()) return;
