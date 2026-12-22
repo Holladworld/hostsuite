@@ -83,7 +83,7 @@ export function AdminKnowledgePanel() {
     if (result.error) {
       toast.error(result.error);
     } else {
-      toast.success(form.id ? 'Knowledge base article updated.' : 'Article created.');
+      toast.success(form.id ? 'Help article updated.' : 'Help article created.');
       setEditing(false);
     }
   }
@@ -107,10 +107,10 @@ export function AdminKnowledgePanel() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 font-display text-xl font-bold text-foreground">
-            <BookOpen className="h-5 w-5 text-primary" /> Knowledge Base Studio
+            <BookOpen className="h-5 w-5 text-primary" /> Help Centre Publishing
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Create and manage documentation guides and developer FAQs.
+            Write, edit, preview and publish customer-facing Help Centre guides.
           </p>
         </div>
         <Button onClick={openNew} className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90">
@@ -231,7 +231,7 @@ export function AdminKnowledgePanel() {
                   className="flex-1"
                 />
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">/knowledge/{form.slug || 'slug'}</p>
+              <p className="mt-1 text-xs text-muted-foreground">/help/{form.slug || 'slug'}</p>
             </div>
             <div>
               <Label htmlFor="kb-category">Category</Label>
