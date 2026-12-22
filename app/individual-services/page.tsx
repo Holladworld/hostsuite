@@ -80,7 +80,13 @@ export default function IndividualServicesPage() {
     setBusy(product.id);
     try {
       const stored = JSON.parse(sessionStorage.getItem(CART_KEY) || '[]') as unknown;
-      const current = Array.isArray(stored) ? stored as CartEntry[] : [];
+      const current = Array.isArray(stored) ? stored.filter((entry): entry is CartEntry =>
+        Boolean(entry && typeof entry === 'object' &&
+          typeof (entry as CartEntry).productId === 'string' &&
+          ['domain', 'hosting', 'email', 'website', 'individual'].includes((entry as CartEntry).service) &&
+          (entry as CartEntry).metadata && typeof (entry as CartEntry).metadata === 'object' &&
+          !Array.isArray((entry as CartEntry).metadata))
+      ) : [];
       if (current.some((entry) => entry.productId === product.id)) {
         toast.info('This service is already in your basket.');
         return;
