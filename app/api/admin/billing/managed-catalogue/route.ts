@@ -62,39 +62,19 @@ export async function PATCH(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Check the plan name, description, features and prices.' }, { status: 400 });
   try {
     const admin = createAdminSupabaseClient();
-    const { data: rows, error: lookupError } = await admin.from('billing_products')
-      .select('id,metadata,interval')
-      .eq('product_type', 'managed_service')
-      .eq('billing_mode', 'subscription')
-      .eq('metadata->>plan_key', parsed.data.planKey);
-    if (lookupError) throw lookupError;
-    if (!rows?.length) return NextResponse.json({ error: 'This managed plan is not configured.' }, { status: 404 });
-
-    const expected = ['launch:yearly', 'standard:monthly', 'standard:quarterly', 'standard:yearly'];
-    const found = new Set(rows.map((row) => `${String(row.metadata?.pricing_stage)}:${String(row.interval)}`));
-    if (expected.some((key) => !found.has(key))) {
-      return NextResponse.json({ error: 'The complete pricing schedule must be configured before editing this plan.' }, { status: 409 });
-    }
-
-    for (const row of rows) {
-      const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata as Record<string, unknown> : {};
-      const stage = String(metadata.pricing_stage);
-      const price = stage === 'launch'
-        ? parsed.data.launchAnnual
-        : parsed.data.standard[row.interval as keyof typeof parsed.data.standard];
-      if (typeof price !== 'number') continue;
-      const { error } = await admin.from('billing_products').update({
-        name: parsed.data.name,
-        price,
-        metadata: {
-          ...metadata,
-          public_name: parsed.data.name,
-          tagline: parsed.data.tagline,
-          features: parsed.data.features,
-        },
-        updated_at: new Date().toISOString(),
-      }).eq('id', row.id);
-      if (error) throw error;
+    const { error } = await admin.rpc('admin_update_managed_plan_catalogue', {
+      p_plan_key: parsed.data.planKey,
+      p_public_name: parsed.data.name,
+      p_tagline: parsed.data.tagline,
+      p_features: parsed.data.features,
+      p_launch_annual: parsed.data.launchAnnual,
+      p_standard_prices: parsed.data.standard,
+    });
+    if (error) {
+      if (error.message.includes('MANAGED_PLAN_CATALOGUE_INCOMPLETE')) {
+        return NextResponse.json({ error: 'The complete pricing schedule must be configured before editing this plan.' }, { status: 409 });
+      }
+      throw error;
     }
     return NextResponse.json({ success: true });
   } catch (error) {
