@@ -268,32 +268,6 @@ export async function listUptimeRobotMonitors(): Promise<UptimeRobotMonitor[]> {
   return monitors;
 }
 
-export async function getUptimeRobotMonitor(monitorId: string): Promise<UptimeRobotMonitor> {
-  if (!/^\d+$/.test(monitorId)) throw new Error('INVALID_MONITOR_ID');
-  const payload = await request<unknown>(`/monitors/${monitorId}`);
-  const data = record(payload);
-  const monitor = record(data.monitor ?? data);
-  if (monitor.id === undefined) throw new Error('UPTIMEROBOT_MONITOR_NOT_FOUND');
-  return {
-    id: String(monitor.id),
-    friendlyName: String(monitor.friendlyName ?? ''),
-    url: String(monitor.url ?? ''),
-    status: normalizeMonitorStatus(monitor.status),
-    ...(numericValue(monitor.uptimeRatio) !== null ? { uptimeRatio: numericValue(monitor.uptimeRatio) } : {}),
-    ...(numericValue(monitor.responseTime) !== null ? { responseTime: numericValue(monitor.responseTime) } : {}),
-  };
-}
-
-export async function listUptimeRobotIncidents(monitorId: string, limit = 20): Promise<unknown[]> {
-  if (!/^\d+$/.test(monitorId)) throw new Error('INVALID_MONITOR_ID');
-  const boundedLimit = Math.max(1, Math.min(100, Math.floor(limit)));
-  const query = new URLSearchParams({ monitor_id: monitorId, limit: String(boundedLimit) });
-  const payload = await request<unknown>(`/incidents?${query.toString()}`);
-  const data = record(payload);
-  const incidents = data.items ?? data.incidents ?? data.results;
-  return Array.isArray(incidents) ? incidents : [];
-}
-
 export async function deleteUptimeRobotMonitor(monitorId: string): Promise<void> {
   if (!/^\d+$/.test(monitorId)) throw new Error('INVALID_MONITOR_ID');
   await request<unknown>(`/monitors/${monitorId}`, { method: 'DELETE' });
