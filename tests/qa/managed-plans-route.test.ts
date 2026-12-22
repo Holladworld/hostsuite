@@ -234,6 +234,46 @@ describe('managed-plan pricing and checkout route', () => {
     expect(provider.initialize).toHaveBeenCalledWith(expect.objectContaining({ amount: 129_000, recurringPlanId: undefined }));
   });
 
+  it('creates a one-time Managed Growth launch order with the correct fee total and initializes a mocked payment', async () => {
+    const admin = createAdmin(true);
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    mocks.getManagedPlan.mockResolvedValue(plan('managed_growth', 'yearly', 'launch'));
+
+    const response = await POST(checkoutRequest(checkoutBody({ planKey: 'managed_growth' })));
+    const result = await response.json();
+    const metadata = admin.state.rpcArgs[0]?.args.p_metadata as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(result.orderId).toBe(admin.state.order.id);
+    expect(metadata.term_amount).toBe(216_000);
+    expect(metadata.checkout_fee_amount).toBe(16_200);
+    expect(metadata.total_amount).toBe(232_200);
+    expect(metadata.auto_renew).toBe(false);
+    expect(provider.initialize).toHaveBeenCalledTimes(1);
+    expect(provider.initialize).toHaveBeenCalledWith(expect.objectContaining({ amount: 232_200, recurringPlanId: undefined }));
+  });
+
+  it.each([
+    ['monthly', 70_000],
+    ['quarterly', 210_000],
+    ['yearly', 840_000],
+  ] as const)('creates a standard Managed Growth %s order with recurring renewal disabled by default', async (interval, amount) => {
+    const admin = createAdmin(true);
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    mocks.getManagedPlan.mockResolvedValue(plan('managed_growth', interval, 'standard'));
+
+    const response = await POST(checkoutRequest(checkoutBody({ planKey: 'managed_growth', interval })));
+    const metadata = admin.state.rpcArgs[0]?.args.p_metadata as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(metadata.term_amount).toBe(amount);
+    expect(metadata.checkout_fee_amount).toBe(amount * 0.075);
+    expect(metadata.total_amount).toBe(amount * 1.075);
+    expect(metadata.auto_renew).toBe(false);
+    expect(metadata.renewal_consent_at).toBeNull();
+    expect(provider.initialize).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['monthly', 30_000],
     ['quarterly', 90_000],
