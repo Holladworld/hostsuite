@@ -48,6 +48,10 @@ describe('UptimeRobot configuration and URL safety', () => {
     'http://192.168.1.2',
     'http://172.16.0.1',
     'http://169.254.10.2',
+    'http://100.64.0.1',
+    'http://198.18.0.1',
+    'http://203.0.113.10',
+    'http://[::1]',
     'https://user:pass@example.com',
   ])('rejects unsafe monitoring URL %s', (url) => {
     expect(() => validatePublicMonitorUrl(url)).toThrow();
