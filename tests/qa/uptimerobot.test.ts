@@ -55,11 +55,13 @@ describe('UptimeRobot configuration and URL safety', () => {
 });
 
 describe('UptimeRobot API client', () => {
-  it('creates an HTTP monitor using a server-side bearer token and account default alert contact', async () => {
+  it('creates an HTTP monitor with customer and operations alert contacts', async () => {
     process.env.UPTIMEROBOT_API_KEY = 'server-only-key';
     process.env.UPTIMEROBOT_OPERATIONS_EMAIL = 'alerts@vobels.com.ng';
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer server-only-key');
+      expect((init?.headers as Record<string, string>)['x-uptimerobot-client']).toBe('HostSuite');
+      expect((init?.headers as Record<string, string>)['x-uptimerobot-command']).toBe('createMonitor');
       const body = JSON.parse(String(init?.body));
       expect(body).toMatchObject({
         type: 'HTTP',
@@ -99,10 +101,24 @@ describe('UptimeRobot API client', () => {
       const url = new URL(String(input));
       expect(url.pathname).toBe('/monitors');
       expect(url.searchParams.get('limit')).toBe('100');
-      return jsonResponse({ data: { items: [{ id: 987, friendlyName: 'HostSuite · example.com', url: 'https://example.com/', status: 'UP' }] } });
+      return jsonResponse({ data: { items: [{
+        id: 987,
+        friendlyName: 'HostSuite · example.com',
+        url: 'https://example.com/',
+        status: 2,
+        currentStateDuration: 3600,
+        lastDayUptimes: { histogram: [{ uptime: 100 }, { uptime: 99.5 }] },
+        lastIncident: { id: 'inc-1', status: 'RESOLVED', reason: 'Connection timeout', startedAt: '2026-12-22T08:00:00Z', duration: 120 },
+      }] } });
     });
     vi.stubGlobal('fetch', fetchMock);
-    await expect(listUptimeRobotMonitors()).resolves.toMatchObject([{ id: '987', status: 'UP' }]);
+    await expect(listUptimeRobotMonitors()).resolves.toMatchObject([{
+      id: '987',
+      status: 'UP',
+      currentStateDuration: 3600,
+      uptimeRatio: 99.75,
+      lastIncident: { id: 'inc-1', status: 'RESOLVED', reason: 'Connection timeout' },
+    }]);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
