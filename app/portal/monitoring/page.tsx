@@ -67,7 +67,7 @@ export default function MonitoringPage() {
           const previous = previousStatuses.current[monitor.serviceInstanceId];
           if (previous && previous !== monitor.status) {
             if (monitor.status.toUpperCase() === 'UP') toast.success(`${monitor.friendlyName} is back online.`);
-            else if (monitor.status.toUpperCase() === 'DOWN') toast.error(`${monitor.friendlyName} is down.`);
+            else if (['DOWN', 'LOOKS_DOWN'].includes(monitor.status.toUpperCase())) toast.error(`${monitor.friendlyName} is down.`);
           }
         }
       }
@@ -116,7 +116,7 @@ export default function MonitoringPage() {
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0"><CardTitle className="truncate">{monitor.friendlyName}</CardTitle><CardDescription className="mt-1"><a href={monitor.websiteUrl} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 break-all underline underline-offset-4">{monitor.websiteUrl}<ExternalLink className="h-3.5 w-3.5 shrink-0" /></a></CardDescription></div>
-              <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold ${monitor.status.toUpperCase()==='UP'?'border-emerald-500/30 bg-emerald-500/10 text-emerald-700':monitor.status.toUpperCase()==='DOWN'?'border-red-500/30 bg-red-500/10 text-red-700':'border-border bg-muted text-muted-foreground'}`}><span className="h-2 w-2 rounded-full bg-current" />{statusLabel(monitor.status)}</span>
+              <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold ${monitor.status.toUpperCase()==='UP'?'border-emerald-500/30 bg-emerald-500/10 text-emerald-700':['DOWN','LOOKS_DOWN'].includes(monitor.status.toUpperCase())?'border-red-500/30 bg-red-500/10 text-red-700':'border-border bg-muted text-muted-foreground'}`}><span className="h-2 w-2 rounded-full bg-current" />{statusLabel(monitor.status)}</span>
             </div>
           </CardHeader>
           <CardContent>
