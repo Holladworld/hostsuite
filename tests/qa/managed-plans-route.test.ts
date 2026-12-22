@@ -85,7 +85,17 @@ function createAdmin(feePassToCustomer = true) {
       if (table === 'billing_orders') {
         let selected = '';
         let updateValues: Record<string, unknown> | null = null;
-        const query: Record<string, any> = {};
+        type OrderQueryResult = { id?: string; status?: string; payment_authorization_url?: string | null } | null;
+        type OrderQuery = {
+          select: (columns: string) => OrderQuery;
+          eq: (...args: unknown[]) => OrderQuery;
+          is: (...args: unknown[]) => OrderQuery;
+          or: (...args: unknown[]) => OrderQuery;
+          single: () => Promise<{ data: typeof state.order; error: null }>;
+          maybeSingle: () => Promise<{ data: OrderQueryResult; error: null }>;
+          update: (values: Record<string, unknown>) => OrderQuery;
+        };
+        const query = {} as OrderQuery;
         query.select = vi.fn((columns: string) => { selected = columns; return query; });
         query.eq = vi.fn(() => query);
         query.is = vi.fn(() => query);
