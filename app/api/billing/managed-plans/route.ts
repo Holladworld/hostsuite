@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { createRecurringPaymentPlan, getPaymentProvider } from '@/lib/payments/providers';
+import { createRecurringPaymentPlan, getPaymentProvider, isAmbiguousPaymentInitializationError } from '@/lib/payments/providers';
 import { getManagedPlan, type ManagedPlanInterval, type ManagedPlanKey } from '@/lib/billing/managed-plans';
 import { calculateCheckoutFee } from '@/lib/billing/checkout-fee';
+import { claimPaymentInitialization, completePaymentInitialization, markPaymentInitializationUncertain, releasePaymentInitialization } from '@/lib/billing/payment-initialization';
 
 const planSchema = z.object({
   planKey: z.enum(['starter_ops', 'managed_growth']),
@@ -15,6 +16,7 @@ const checkoutSchema = planSchema.extend({
   autoRenew: z.boolean(),
   termsAccepted: z.literal(true),
   recurringConsent: z.boolean(),
+  infrastructureChoice: z.literal('standard'),
   idempotencyKey: z.string().uuid(),
 });
 
@@ -40,6 +42,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       id: plan.id,
       name: plan.name,
+      tagline: typeof plan.metadata.tagline === 'string' ? plan.metadata.tagline : '',
+      features: Array.isArray(plan.metadata.features) ? plan.metadata.features.filter((feature): feature is string => typeof feature === 'string') : [],
       interval: plan.interval,
       pricingStage: plan.pricingStage,
       amount: plan.amount,
@@ -83,41 +87,28 @@ export async function POST(request: Request) {
     if (feeError) throw feeError;
     const checkoutFeeAmount = feeRule?.pass_to_customer ? calculateCheckoutFee(plan.amount, { percentageFee:Number(feeRule.percentage_fee), fixedFee:Number(feeRule.fixed_fee), feeCap:feeRule.fee_cap===null?null:Number(feeRule.fee_cap) }) : 0;
     const totalAmount = plan.amount + checkoutFeeAmount;
-    let recurringPlanId: string | null = null;
-    if (parsed.data.autoRenew) {
-      const planVersion = `${plan.currency.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${parsed.data.interval}_${Math.round(totalAmount * 100)}`;
-      const metadataKey = `${provider.name}_plan_${planVersion}`;
-      const existingPlanId = plan.metadata[metadataKey];
-      recurringPlanId = typeof existingPlanId === 'string' || typeof existingPlanId === 'number'
-        ? String(existingPlanId)
-        : null;
-      if (!recurringPlanId) {
-        recurringPlanId = await createRecurringPaymentPlan({
-          provider: provider.name,
-          name: plan.name,
-          amount: totalAmount,
-          currency: plan.currency,
-          interval: parsed.data.interval,
-        });
-        const { error: metadataError } = await admin.from('billing_products')
-          .update({ metadata: { ...plan.metadata, [metadataKey]: recurringPlanId } })
-          .eq('id', plan.id);
-        if (metadataError) throw metadataError;
-      }
-    }
+    const planVersion = `${plan.currency.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${parsed.data.interval}_${Math.round(totalAmount * 100)}`;
+    const metadataKey = `${provider.name}_plan_${planVersion}`;
+    const existingPlanId = plan.metadata[metadataKey];
+    const recurringPlanId = parsed.data.autoRenew && (typeof existingPlanId === 'string' || typeof existingPlanId === 'number')
+      ? String(existingPlanId)
+      : null;
 
     const reference = `HS-${provider.name.toUpperCase()}-${Date.now()}-${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
     const invoiceNumber = `HS-${new Date().getUTCFullYear()}-${crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`;
     const consentAt = parsed.data.autoRenew ? new Date().toISOString() : null;
     const metadata = {
       source: 'managed_plan',
+      infrastructure_environment: parsed.data.infrastructureChoice,
+      customer_confirmed_environment: true,
+      infrastructure_declaration_at: new Date().toISOString(),
       plan_key: parsed.data.planKey,
       interval: parsed.data.interval,
       plan_name: plan.name,
       product_id: plan.id,
       auto_renew: parsed.data.autoRenew,
       service_terms_accepted_at: new Date().toISOString(),
-      service_terms_version: 'hostsuite-managed-care-terms-2026-11',
+      service_terms_version: 'hostsuite-managed-care-terms-2026-12',
       renewal_consent_at: consentAt,
       renewal_terms_version: 'managed-care-recurring-v1',
       provider: provider.name,
@@ -150,16 +141,55 @@ export async function POST(request: Request) {
     const orderId = checkoutOrder.order_id;
     const savedInvoiceNumber = checkoutOrder.invoice_number;
     const { data: order, error: orderLookupError } = await admin.from('billing_orders')
-      .select('id,status,total,provider_reference,payment_authorization_url')
+      .select('id,status,total,provider_reference,payment_authorization_url,metadata')
       .eq('id', orderId).eq('user_id', user.id).single();
     if (orderLookupError) throw orderLookupError;
     if (order.status !== 'pending') return NextResponse.json({ error: 'This checkout is no longer awaiting payment.' }, { status: 409 });
-    if (order.payment_authorization_url) {
-      return NextResponse.json({ authorizationUrl: order.payment_authorization_url, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
+    if (order.metadata?.payment_initialization_uncertain === true) {
+      return NextResponse.json({ error: 'We could not confirm the payment session. Please contact support before trying again.' }, { status: 409 });
+    }
+    const paymentClaim = await claimPaymentInitialization(admin, order.id);
+    if (paymentClaim.status === 'ready') {
+      return NextResponse.json({ authorizationUrl: paymentClaim.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
+    }
+    if (paymentClaim.status === 'busy') {
+      return NextResponse.json({ error: 'Your payment session is being prepared. Please retry in a moment; do not start another payment.' }, { status: 409 });
     }
 
+    let orderMetadata = order.metadata && typeof order.metadata === 'object' && !Array.isArray(order.metadata)
+      ? order.metadata as Record<string, unknown>
+      : {};
+    let effectiveRecurringPlanId = typeof orderMetadata.provider_plan_id === 'string' && orderMetadata.provider_plan_id
+      ? orderMetadata.provider_plan_id
+      : null;
     const callbackUrl = new URL('/checkout/success', process.env.NEXT_PUBLIC_SITE_URL || request.url).toString();
+    let providerInitializationStarted = false;
+    let providerAuthorizationReceived = false;
     try {
+      if (parsed.data.autoRenew && !effectiveRecurringPlanId) {
+        effectiveRecurringPlanId = await createRecurringPaymentPlan({
+          provider: provider.name,
+          name: plan.name,
+          amount: totalAmount,
+          currency: plan.currency,
+          interval: parsed.data.interval,
+        });
+        const { data: savedPlanMetadata, error: planMetadataError } = await admin.from('billing_orders')
+          .update({ metadata: { ...orderMetadata, provider_plan_id: effectiveRecurringPlanId } })
+          .eq('id', order.id)
+          .eq('status', 'pending')
+          .eq('payment_initialized_at', paymentClaim.claimAt)
+          .select('id')
+          .maybeSingle();
+        if (planMetadataError) throw planMetadataError;
+        if (!savedPlanMetadata) throw new Error('RECURRING_PLAN_METADATA_PERSIST_FAILED');
+        orderMetadata = { ...orderMetadata, provider_plan_id: effectiveRecurringPlanId };
+        const { error: productMetadataError } = await admin.from('billing_products')
+          .update({ metadata: { ...plan.metadata, [metadataKey]: effectiveRecurringPlanId } })
+          .eq('id', plan.id);
+        if (productMetadataError) console.error('Managed-plan provider plan cache update failed', productMetadataError);
+      }
+      providerInitializationStarted = true;
       const payment = await provider.initialize({
         email: user.email,
         amount: Number(order.total),
@@ -168,14 +198,26 @@ export async function POST(request: Request) {
         callbackUrl,
         orderId: order.id,
         userId: user.id,
-        recurringPlanId: recurringPlanId ?? undefined,
+        recurringPlanId: effectiveRecurringPlanId ?? undefined,
       });
-      const { error: persistError } = await admin.from('billing_orders')
-        .update({ payment_authorization_url: payment.authorizationUrl, payment_initialized_at: new Date().toISOString() })
-        .eq('id', order.id).eq('status', 'pending');
-      if (persistError) throw persistError;
-      return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
+      providerAuthorizationReceived = true;
+      const authorizationUrl = await completePaymentInitialization(admin, order.id, paymentClaim.claimAt, payment.authorizationUrl);
+      return NextResponse.json({ authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
     } catch (providerError) {
+      if (providerAuthorizationReceived || (providerInitializationStarted && isAmbiguousPaymentInitializationError(providerError))) {
+        try {
+          await markPaymentInitializationUncertain(admin, order.id, paymentClaim.claimAt, orderMetadata);
+        } catch (reconciliationError) {
+          console.error('Unable to hold ambiguous managed-plan payment for reconciliation', reconciliationError);
+        }
+        console.error('Managed-plan payment initialization outcome is uncertain; automatic retry is blocked', providerError);
+        return NextResponse.json({ error: 'We could not confirm whether the payment session was created. Please contact support before trying again.' }, { status: 409 });
+      }
+      try {
+        await releasePaymentInitialization(admin, order.id, paymentClaim.claimAt);
+      } catch (releaseError) {
+        console.error('Managed-plan payment initialization lease release failed', releaseError);
+      }
       console.error('Managed-plan payment initialization failed', providerError);
       if (providerError instanceof Error && providerError.message === 'PAYMENT_PROVIDER_NOT_CONFIGURED') {
         return NextResponse.json({ error: 'Online payment is temporarily unavailable. Please try again later.' }, { status: 503 });

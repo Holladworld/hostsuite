@@ -2,6 +2,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getProviderByName } from '@/lib/providers';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { DomainContact, ProviderResult } from '@/lib/providers/types';
+import { createUptimeRobotMonitor, ensureUptimeRobotEmailAlertContact, getUptimeRobotConfig, validatePublicMonitorUrl } from '@/lib/providers/uptimerobot';
 
 type ServiceInstance = {
   id: string;
@@ -19,7 +20,7 @@ type ServiceInstance = {
 };
 
 type ProvisionOutcome =
-  | { ok: true; status: 'active'; providerResourceId?: string; controlPanelUrl?: string; webmailUrl?: string; expiresAt?: string; renewalDueAt?: string }
+  | { ok: true; status: 'active'; providerResourceId?: string; providerStatus?: string; controlPanelUrl?: string; webmailUrl?: string; expiresAt?: string; renewalDueAt?: string }
   | { ok: false; status: 'provisioning_failed'; code: string; message: string };
 
 function addMonthsUtc(start: Date, months: number): Date {
@@ -145,13 +146,68 @@ async function pointRegisteredDomainToTruehost(
 }
 
 async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome> {
-  const provider = getProviderByName(instance.provider);
   const config = instance.configuration ?? {};
   const admin = createAdminSupabaseClient();
   const { data: product, error: productError } = instance.product_id
     ? await admin.from('billing_products').select('id,metadata').eq('id', instance.product_id).maybeSingle()
     : { data: null, error: null };
   if (productError) throw productError;
+  const productMetadata = product?.metadata && typeof product.metadata === 'object' && !Array.isArray(product.metadata)
+    ? product.metadata as Record<string, unknown> : {};
+
+  if (instance.service_type === 'other' && productMetadata.service_kind === 'availability_monitoring') {
+    const websiteUrl = stringConfig(config, 'websiteUrl');
+    if (!websiteUrl) {
+      return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Website availability monitoring requires a valid website URL.' };
+    }
+    let monitor;
+    let notificationStatus = 'active';
+    try {
+      const publicUrl = validatePublicMonitorUrl(websiteUrl);
+      const hostname = new URL(publicUrl).hostname;
+      const uptimeConfig = getUptimeRobotConfig();
+      if (!uptimeConfig) throw new Error('UPTIMEROBOT_NOT_CONFIGURED');
+      const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(instance.user_id);
+      if (authUserError) throw authUserError;
+      const customerEmail = authUser.user?.email;
+      if (!customerEmail) throw new Error('CUSTOMER_EMAIL_UNAVAILABLE');
+      const [customerContact, operationsContact] = await Promise.all([
+        ensureUptimeRobotEmailAlertContact(customerEmail),
+        ensureUptimeRobotEmailAlertContact(uptimeConfig.operationsEmail),
+      ]);
+      const contacts = [customerContact, operationsContact];
+      if (contacts.some((contact) => contact.status !== 'active')) notificationStatus = 'alert_contact_pending';
+      monitor = await createUptimeRobotMonitor({
+        websiteUrl: publicUrl,
+        friendlyName: `HostSuite · ${hostname}`,
+        alertContactIds: contacts.map((contact) => contact.id),
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'UptimeRobot monitor setup failed.';
+      const code = detail === 'UPTIMEROBOT_NOT_CONFIGURED' ? 'NOT_CONFIGURED'
+        : detail === 'INVALID_MONITOR_URL' || detail === 'PRIVATE_MONITOR_URL_NOT_ALLOWED' ? 'INVALID_CONFIGURATION'
+          : 'PROVIDER_ERROR';
+      return { ok: false, status: 'provisioning_failed', code, message: code === 'NOT_CONFIGURED'
+        ? 'UptimeRobot is not connected. Monitoring setup is paused until the provider API key is configured.'
+        : code === 'INVALID_CONFIGURATION'
+          ? 'Enter a public website URL using HTTP or HTTPS.'
+          : 'UptimeRobot could not create the website monitor. The service is paused for safe retry.' };
+    }
+    const termMonths = Number(productMetadata.term_months ?? 1);
+    const paidAt = instance.paid_at ? new Date(instance.paid_at) : new Date();
+    const expiresAt = Number.isInteger(termMonths) && termMonths > 0 && termMonths <= 120
+      ? addMonthsUtc(paidAt, termMonths).toISOString()
+      : undefined;
+    return {
+      ok: true,
+      status: 'active',
+      providerResourceId: monitor.id,
+      providerStatus: notificationStatus,
+      ...(expiresAt ? { expiresAt, renewalDueAt: expiresAt } : {}),
+    };
+  }
+
+  const provider = getProviderByName(instance.provider);
 
   if (instance.service_type === 'domain') {
     const domain = stringConfig(config, 'domain') || stringConfig(config, 'requestedDomain');
@@ -197,10 +253,15 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     // Control-panel sessions are short-lived. Generate them on demand from the authenticated portal, never persist them in service records.
     const termMonths = Number(productMetadata.term_months ?? 0);
     const paidAt = instance.paid_at ? new Date(instance.paid_at) : new Date();
-    const renewalDueAt = Number.isInteger(termMonths) && termMonths > 0 && termMonths <= 120
+    const expiresAt = Number.isInteger(termMonths) && termMonths > 0 && termMonths <= 120
       ? addMonthsUtc(paidAt, termMonths).toISOString()
       : undefined;
-    return { ok: true, status: 'active', providerResourceId: result.data.externalId, ...(renewalDueAt ? { renewalDueAt } : {}) };
+    return {
+      ok: true,
+      status: 'active',
+      providerResourceId: result.data.externalId,
+      ...(expiresAt ? { expiresAt, renewalDueAt: expiresAt } : {}),
+    };
   }
 
   if (instance.service_type === 'email') {
@@ -214,7 +275,21 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     for (const mailbox of addresses) {
       const localPart = mailbox.includes('@') ? mailbox.slice(0, mailbox.indexOf('@')) : mailbox;
       const result = await provider.createMailbox({ customerId: instance.user_id, domain, mailbox: localPart });
-      if (!result.ok) return failure(result);
+      if (!result.ok) {
+        if (resources.length > 0) {
+          // Some mailboxes already exist. Preserve their provider IDs and pause
+          // automatic retries so a partial order cannot create duplicates.
+          const { error: progressError } = await admin.from('service_instances')
+            .update({
+              provider_resource_id: JSON.stringify(resources),
+              provider_status: 'partial_email_provisioning',
+            })
+            .eq('id', instance.id);
+          if (progressError) throw progressError;
+          throw new Error(`PARTIAL_EMAIL_PROVISIONING_REQUIRES_RECONCILIATION:${resources.length}`);
+        }
+        return failure(result);
+      }
       resources.push(result.data.externalId);
     }
     const webmail = resources[0] ? await provider.getWebmailUrl(resources[0]) : null;
@@ -305,7 +380,7 @@ export async function provisionServiceInstance(serviceInstanceId: string): Promi
         status: 'active',
         provider_resource_id: outcome.providerResourceId ?? null,
         control_panel_url: outcome.controlPanelUrl ?? null,
-        provider_status: 'active',
+        provider_status: outcome.providerStatus ?? 'active',
         last_error: null,
         provisioned_at: now,
         expires_at: outcome.expiresAt ?? null,

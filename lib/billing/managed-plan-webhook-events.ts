@@ -135,10 +135,10 @@ export async function processPaystackManagedPlanEvent(payload: PaystackPayload):
   return false;
 }
 
-async function findFlutterwaveSubscriptionByTransaction(transactionId:string|number,secret:string){
+export async function findFlutterwaveSubscriptionByTransaction(transactionId:string|number,secret:string){
   const url=new URL('https://api.flutterwave.com/v3/subscriptions');
   url.searchParams.set('transaction_id',String(transactionId));
-  const response=await fetch(url,{headers:{Authorization:`Bearer ${secret}`},cache:'no-store'});
+  const response=await fetch(url,{headers:{Authorization:`Bearer ${secret}`},cache:'no-store',signal:AbortSignal.timeout(15000)});
   const result=await response.json();
   if(!response.ok||result?.status!=='success') throw new Error('FLUTTERWAVE_SUBSCRIPTION_LOOKUP_FAILED');
   const matches=Array.isArray(result.data)?result.data:result.data?[result.data]:[];

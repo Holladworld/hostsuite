@@ -25,7 +25,7 @@ const tabs: { id: Tab; label: string; icon: typeof Inbox; description: string }[
   { id: 'tickets', label: 'Client Requests', icon: Ticket, description: 'Support tickets from the client portal' },
   { id: 'content', label: 'Content', icon: Settings2, description: 'Website content, banners, domains, hosting and service pricing' },
   { id: 'blog', label: 'Blog Studio', icon: Newspaper, description: 'Publish articles and case studies' },
-  { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen, description: 'Documentation guides and FAQs' },
+  { id: 'knowledge', label: 'Help Centre', icon: BookOpen, description: 'Customer-facing guides and troubleshooting articles' },
 ];
 
 export default function AdminDashboardPage() {
@@ -59,7 +59,7 @@ export default function AdminDashboardPage() {
     { label: 'New Leads', value: newLeadsCount, icon: Inbox },
     { label: 'Open Tickets', value: openTicketsCount, icon: Ticket },
     { label: 'Blog Posts', value: blogs.length, icon: Newspaper },
-    { label: 'KB Guides', value: articles.length, icon: BookOpen },
+    { label: 'Help Guides', value: articles.length, icon: BookOpen },
   ];
 
   return <div className="min-h-screen bg-muted/30">

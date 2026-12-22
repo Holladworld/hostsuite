@@ -31,6 +31,9 @@ const configSchema = z.object({
   managementMode: z.enum(['self', 'hostsuite', 'help']).optional(),
   mode: z.enum(['existing', 'new']).optional(),
   domain: domainSchema.optional(),
+  websiteUrl: z.string().trim().url().max(500).optional(),
+  businessName: z.string().trim().min(2).max(160).optional(),
+  businessLocation: z.string().trim().min(2).max(200).optional(),
   domainSource: z.enum(['existing', 'new']).optional(),
   searchQuery: z.string().trim().max(253).optional(),
   requestedDomain: domainSchema.optional(),
@@ -40,7 +43,7 @@ const configSchema = z.object({
   emailAddresses: z.array(z.string().trim().email().max(254)).max(25).optional(),
 }).strict();
 
-const provisionableTypes = new Set(['domain', 'hosting', 'email', 'website', 'managed_service']);
+const provisionableTypes = new Set(['domain', 'hosting', 'email', 'website', 'managed_service', 'individual_service']);
 
 type CheckoutValidationDiagnostic = { rule: string; issueCodes?: string[]; issuePaths?: string[] };
 
@@ -66,7 +69,7 @@ export function validateCheckoutItemConfiguration(
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
     return validationFailure('Quantity must be a whole number between 1 and 100.', 'quantity.integer_range');
   }
-  if (['domain', 'hosting', 'email', 'website', 'managed_service'].includes(productType) && quantity !== 1) {
+  if (['domain', 'hosting', 'email', 'website', 'managed_service', 'individual_service'].includes(productType) && quantity !== 1) {
     return validationFailure('Services must be purchased one at a time.', 'quantity.single_unit_service');
   }
 
@@ -82,6 +85,15 @@ export function validateCheckoutItemConfiguration(
   const config = parsed.data;
   if (config.serviceType && config.serviceType !== productType) {
     return validationFailure('The selected service type does not match the product.', 'service_type.matches_product');
+  }
+
+  if (productType === 'individual_service') {
+    return { ok: true, quantity, metadata: {
+      ...(config.domain ? { domain: config.domain } : {}),
+      ...(config.websiteUrl ? { websiteUrl: config.websiteUrl } : {}),
+      ...(config.businessName ? { businessName: config.businessName } : {}),
+      ...(config.businessLocation ? { businessLocation: config.businessLocation } : {}),
+    } };
   }
 
   if (productType === 'managed_service') {
@@ -203,7 +215,7 @@ export function domainMatchesProductExtension(domain: string, rawMetadata: unkno
 }
 
 export async function verifyDomainAvailability(domain: string, _providerName?: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const result = await lookupDomainAvailability(domain);
+  const result = await lookupDomainAvailability(domain, fetch, { cache: false });
   if (result.status === 'indeterminate') return { ok: false, error: result.message };
   if (result.status === 'registered') return { ok: false, error: 'This domain is no longer available. Search for another domain before continuing.' };
   return { ok: true };
@@ -261,6 +273,13 @@ export async function verifyHostingProductPlan(providerName: string, rawMetadata
 
 /** Return a customer-safe reason when the configured supplier cannot fulfil this product. */
 export function getCheckoutProviderBlock(productType: string, providerName = getProductProviderName(productType, null)): string | null {
+  // GO54 is a candidate supplier, not a verified HostSuite integration yet.
+  // Do not expose domain products as purchasable merely because WhoGoHost
+  // credentials happen to be present in the Worker environment.
+  if (productType === 'domain' && providerName === 'go54') {
+    return 'Domain registration is temporarily unavailable while this supplier connection is being verified.';
+  }
+
   const requirements: Record<string, ProviderCapability[]> = {
     domain: ['domain.register'],
     hosting: ['hosting.provision'],

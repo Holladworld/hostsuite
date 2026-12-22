@@ -6,7 +6,7 @@ import { ArrowRight, Check, Loader2, Server, Globe2, Headset, SlidersHorizontal 
 import { Button } from '@/components/ui/button';
 import { SiteShell } from '@/components/site-shell';
 
-type Resources = { diskGb: number; bandwidthGb: number; emailAccounts: number; databases: number; addonDomains: number };
+type Resources = { diskGb: number; bandwidthGb: number; ftpAccounts: number; emailAccounts: number; databases: number; subdomains: number; addonDomains: number };
 type Product = {
   id: string;
   name: string;
@@ -78,8 +78,10 @@ export function PublicHostingStorefront() {
               const specs = r ? [
                 resourceLabel(r.diskGb, 'GB storage'),
                 resourceLabel(r.bandwidthGb, 'GB monthly bandwidth'),
+                resourceLabel(r.ftpAccounts, 'FTP account'),
                 resourceLabel(r.emailAccounts, 'email account'),
                 resourceLabel(r.databases, 'database'),
+                resourceLabel(r.subdomains, 'subdomain'),
                 resourceLabel(r.addonDomains, 'addon domain'),
               ] : [];
               return (
@@ -92,8 +94,14 @@ export function PublicHostingStorefront() {
                     <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-foreground">Package limits</p>
                     <ul className="space-y-3 text-sm text-muted-foreground">
                       {specs.map((spec) => <li key={spec} className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />{spec}</li>)}
-                      <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />Hosting order managed through your HostSuite account</li>
                     </ul>
+                    <div className="mt-5 border-t border-border pt-4">
+                      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-foreground">Included</p>
+                      <ul className="space-y-3 text-sm text-muted-foreground">
+                        <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />cPanel control panel</li>
+                        <li className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />Hosting order managed through your HostSuite account</li>
+                      </ul>
+                    </div>
                   </div>
                   {product.checkoutAvailable === false ? <Button disabled className="mt-7 w-full">Temporarily unavailable</Button> : <Button asChild className="mt-7 w-full"><Link href={`/hosting/checkout?plan=${encodeURIComponent(product.id)}`}>Choose plan <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>}
                 </article>

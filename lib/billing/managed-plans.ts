@@ -14,5 +14,5 @@ export async function getManagedPlan(planKey:ManagedPlanKey,interval:ManagedPlan
  const amount=Number(product.price);
  if(!Number.isFinite(amount)||amount<=0) throw new Error('Managed plan price is invalid.');
  if(pricingStage==='launch'&&interval!=='yearly') throw new Error('Launch offers are annual one-time payments only.');
- return {id:product.id as string,slug:product.slug as string,name:planNames[planKey],interval,amount,currency:product.currency as string,pricingStage,metadata};
+ return {id:product.id as string,slug:product.slug as string,name:(typeof metadata.public_name==='string'&&metadata.public_name.trim()?metadata.public_name:planNames[planKey]),interval,amount,currency:product.currency as string,pricingStage,metadata};
 }

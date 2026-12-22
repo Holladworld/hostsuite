@@ -6,9 +6,10 @@ import Link from 'next/link';
 import {
   Search,
   Mail,
-  KeyRound,
-  Gauge,
-  CreditCard,
+  Server,
+  Globe,
+  MailCheck,
+  LifeBuoy,
   ArrowRight,
   BookOpen,
   TrendingUp,
@@ -24,25 +25,23 @@ import { KB_CATEGORIES, waLink } from '@/lib/constants';
 import type { KBCategory } from '@/lib/types';
 
 const categoryIcons: Record<string, typeof Mail> = {
-  'Email & Deliverability': Mail,
-  'Access & Recovery': KeyRound,
-  'Uptime & Performance': Gauge,
-  'Billing & SLAs': CreditCard,
+  'Getting Started': BookOpen,
+  'Hosting Guides': Server,
+  'Domain Guides': Globe,
+  'Email Guides': MailCheck,
+  'Troubleshooting': LifeBuoy,
 };
 
 const categoryDescriptions: Record<string, string> = {
-  'Email & Deliverability':
-    'Fix spam issues, configure SPF/DKIM/DMARC, and ensure your corporate email reaches the inbox.',
-  'Access & Recovery':
-    'Recover lost cPanel, domain, and registrar access when your developer disappears.',
-  'Uptime & Performance':
-    'Speed up slow sites, handle traffic spikes, and maintain 99.99% uptime.',
-  'Billing & SLAs':
-    'Understand your plan, SLA response times, and billing cycle.',
+  'Getting Started': 'Learn how to use HostSuite, choose a service and understand your customer portal.',
+  'Hosting Guides': 'Set up hosting, manage your website files and understand hosting services.',
+  'Domain Guides': 'Register, configure, transfer and renew your business domain.',
+  'Email Guides': 'Set up business mailboxes and resolve delivery, spam and DNS issues.',
+  'Troubleshooting': 'Work through access, website availability, performance and common technical issues.',
 };
 
 export default function KnowledgePage() {
-  const { articles, loading } = usePublishedKnowledgeBase();
+  const { articles, loading, error } = usePublishedKnowledgeBase();
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<KBCategory | 'All'>('All');
 
@@ -74,7 +73,7 @@ export default function KnowledgePage() {
         <div className="pointer-events-none absolute inset-0 bg-dots opacity-30" aria-hidden />
         <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
           <span className="inline-flex items-center gap-2 rounded-full border border-secondary/30 bg-secondary/10 px-3 py-1.5 text-xs font-semibold text-secondary">
-            <BookOpen className="h-3.5 w-3.5" /> Knowledge Center
+            <BookOpen className="h-3.5 w-3.5" /> Help Centre
           </span>
           <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
             Fix it yourself, or call us.
@@ -102,7 +101,7 @@ export default function KnowledgePage() {
       {/* Category cards */}
       <section className="py-12 lg:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
             {KB_CATEGORIES.map((cat, i) => {
               const Icon = categoryIcons[cat] ?? BookOpen;
               const count = categoryCounts[cat] ?? 0;
@@ -177,7 +176,7 @@ export default function KnowledgePage() {
                   transition={{ duration: 0.4, delay: i * 0.06 }}
                 >
                   <Link
-                    href={`/knowledge/${article.slug}`}
+                    href={`/help/${article.slug}`}
                     className="group block rounded-2xl border border-border bg-card p-5 transition-all hover:-translate-y-1 hover:border-primary/20 hover:shadow-lg"
                   >
                     <Badge className="bg-secondary/10 text-secondary">{article.category}</Badge>
@@ -204,6 +203,23 @@ export default function KnowledgePage() {
           {loading ? (
             <div className="flex justify-center py-20">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-border bg-card py-20 text-center">
+              <BookOpen className="mx-auto h-10 w-10 text-muted-foreground/40" />
+              <p className="mt-4 text-sm text-muted-foreground">
+                Help Centre guides could not be loaded right now. Please try again shortly or contact support.
+              </p>
+              <Button asChild className="mt-6 bg-primary text-primary-foreground hover:bg-primary/90">
+                <a
+                  href={waLink('Hello HostSuite, the Help Centre guides are not loading. Please help me.')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="gap-2"
+                >
+                  <MessageCircle className="h-4 w-4" /> Contact Support
+                </a>
+              </Button>
             </div>
           ) : filtered.length === 0 ? (
             <div className="rounded-2xl border border-border bg-card py-20 text-center">
@@ -273,7 +289,7 @@ export default function KnowledgePage() {
               className="mt-6 bg-primary text-primary-foreground hover:bg-primary/90"
             >
               <a
-                href={waLink('Hello HostSuite, I need help — I could not find a guide in your Knowledge Center.')}
+                href={waLink('Hello HostSuite, I need help — I could not find a guide in the Help Centre.')}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="gap-2"

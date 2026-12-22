@@ -66,13 +66,16 @@ export async function GET(request: Request) {
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
     const supplierTld = supplierQuote.data;
-    const supplierCost = supplierTld?.prices.register;
-    if (typeof supplierCost !== 'number' || !Number.isFinite(supplierCost) || supplierCost <= 0) {
+    const supplierPrices = supplierTld?.prices;
+    if (!supplierPrices || !(['register', 'renew', 'transfer'] as const).every((operation) =>
+      typeof supplierPrices[operation] === 'number' && Number.isFinite(supplierPrices[operation]) && supplierPrices[operation]! > 0
+    )) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
-          message: customerMessages.domainPriceUnavailable,
+        message: customerMessages.domainPriceUnavailable,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
+    const supplierCost = supplierPrices.register!;
 
     if (!product) {
       return NextResponse.json({
@@ -92,16 +95,20 @@ export async function GET(request: Request) {
 
     const { data: savedRows, error: savedError } = await admin.from('billing_domain_operation_prices')
       .select('operation,markup_pct,supplier_cost,retail_price,quote_status,verified_at')
-      .eq('product_id', product.id).eq('operation', 'register').eq('term_years', 1).eq('active', true).maybeSingle();
+      .eq('product_id', product.id).eq('term_years', 1).eq('active', true);
     if (savedError) throw savedError;
-    if (!savedRows || !isLiveVerifiedDomainRegistrationPrice(savedRows)) {
+    const savedByOperation = new Map((savedRows ?? []).map((row) => [row.operation, row]));
+    const allOperationsVerified = (['register', 'renew', 'transfer'] as const)
+      .every((operation) => isLiveVerifiedDomainRegistrationPrice(savedByOperation.get(operation)));
+    const registrationPrice = savedByOperation.get('register');
+    if (!allOperationsVerified || !registrationPrice) {
       return NextResponse.json({
         domain, tld, available: true, purchaseReady: false,
         message: 'We could not confirm the current registration price. Please try again shortly.',
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
-    const markupPct = Number(savedRows.markup_pct);
+    const markupPct = Number(registrationPrice.markup_pct);
     const retailPrice = calculateDomainRetailPrice(supplierCost, markupPct);
     return NextResponse.json({
       domain, tld, available: true, purchaseReady: true,

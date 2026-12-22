@@ -4,7 +4,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { provisionServiceInstance } from '@/lib/services/provisioning';
 import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-binding';
 import { activateManagedPlanSubscription } from '@/lib/billing/managed-plan-settlement';
-import { processFlutterwaveManagedPlanEvent } from '@/lib/billing/managed-plan-webhook-events';
+import { findFlutterwaveSubscriptionByTransaction, processFlutterwaveManagedPlanEvent } from '@/lib/billing/managed-plan-webhook-events';
 
 type ProviderEventData = Record<string, unknown> & {
   transaction?: Record<string, unknown>;
@@ -15,11 +15,27 @@ type ProviderEventData = Record<string, unknown> & {
 
 export const runtime = 'nodejs';
 
+function safeEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function validWebhookSignature(rawBody: string, request: Request, secretHash: string): boolean {
+  const verifHash = request.headers.get('verif-hash');
+  if (verifHash) return safeEqual(verifHash, secretHash);
+
+  const signature = request.headers.get('flutterwave-signature');
+  if (!signature) return false;
+  const expected = crypto.createHmac('sha256', secretHash).update(rawBody).digest('base64');
+  return safeEqual(signature, expected);
+}
+
 export async function POST(request: Request) {
   const secretHash = process.env.FLW_SECRET_HASH;
   if (!secretHash) return NextResponse.json({ error: 'Payment provider is not configured.' }, { status: 503 });
-  const signature = request.headers.get('flutterwave-signature') ?? request.headers.get('verif-hash');
-  if (!signature || signature !== secretHash) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
+  const rawBody = await request.text();
+  if (!validWebhookSignature(rawBody, request, secretHash)) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
   const secret = process.env.FLW_SECRET_KEY;
   if (!secret) return NextResponse.json({ error: 'Payment provider is not configured.' }, { status: 503 });
 
@@ -27,7 +43,7 @@ export async function POST(request: Request) {
   let claimedOrderId: string | null = null;
   let fulfillmentClaimed = false;
   try {
-    const payload = await request.json() as { id?: string; type?: string; event?: string; data?: ProviderEventData };
+    const payload = JSON.parse(rawBody) as { id?: string; type?: string; event?: string; data?: ProviderEventData };
     const reference = payload.data?.tx_ref;
     eventId = String(payload.id ?? payload.data?.id ?? reference ?? crypto.randomUUID());
     const admin = createAdminSupabaseClient();
@@ -53,7 +69,7 @@ export async function POST(request: Request) {
     if (!order) throw new Error('BILLING_ORDER_NOT_FOUND');
 
     if (!verify.ok || result?.status !== 'success' || transaction?.tx_ref !== reference) throw new Error('PAYMENT_VERIFICATION_PENDING_OR_FAILED');
-    if (transaction?.status !== 'successful') {
+    if (transaction?.status === 'failed') {
       const { error: failedOrderError } = await admin.from('billing_orders').update({ status: 'failed' }).eq('id', order.id);
       if (failedOrderError) throw failedOrderError;
       const { error: failedInvoiceError } = await admin.from('billing_invoices').update({ status: 'void' }).eq('order_id', order.id);
@@ -61,6 +77,9 @@ export async function POST(request: Request) {
       const { error: finishError } = await admin.rpc('finish_billing_webhook_event', { p_provider: 'flutterwave', p_event_id: eventId, p_success: true, p_error: null });
       if (finishError) throw finishError;
       return NextResponse.json({ received: true, payment: 'failed' });
+    }
+    if (transaction?.status !== 'successful') {
+      throw new Error('PAYMENT_VERIFICATION_PENDING_OR_FAILED');
     }
     if (Number(transaction?.amount) !== Number(order.total) || transaction?.currency !== order.currency) {
       const { error: reconciliationError } = await admin.from('billing_orders').update({ metadata: { ...(order.metadata ?? {}), needs_manual_reconciliation: true, reconciliation_reason: 'Verified Flutterwave transaction amount or currency does not match the HostSuite order.', reconciliation_marked_at: new Date().toISOString() } }).eq('id', order.id);
@@ -110,7 +129,15 @@ export async function POST(request: Request) {
     if (paidSetupTicketError) throw paidSetupTicketError;
 
     if (order.metadata?.source === 'managed_plan') {
+      const transactionId = payload.data?.id;
+      const providerSubscriptionId = order.metadata?.auto_renew === true && (typeof transactionId === 'string' || typeof transactionId === 'number')
+        ? await findFlutterwaveSubscriptionByTransaction(transactionId, secret)
+        : null;
+      if (order.metadata?.auto_renew === true && !providerSubscriptionId) {
+        throw new Error('FLUTTERWAVE_SUBSCRIPTION_NOT_FOUND');
+      }
       const managedPlan = await activateManagedPlanSubscription({ ...order, paid_at: now, provider: 'flutterwave' }, {
+        id: providerSubscriptionId,
         customerEmail: typeof payload.data?.customer?.email === 'string' ? payload.data.customer.email.toLowerCase() : (typeof order.metadata?.customer_email === 'string' ? order.metadata.customer_email : null),
         planId: typeof order.metadata?.provider_plan_id === 'string' ? order.metadata.provider_plan_id : null,
         nextBillingAt: typeof payload.data?.next_due_date === 'string' ? payload.data.next_due_date : null,
@@ -143,16 +170,47 @@ export async function POST(request: Request) {
     fulfillmentClaimed = true;
 
     if (fulfillmentClaim) {
+      const { data: orderItems, error: orderItemsError } = await admin.from('billing_order_items')
+        .select('product_id,provider')
+        .eq('order_id', order.id);
+      if (orderItemsError) throw orderItemsError;
+      const orderProductIds = (orderItems ?? []).map((item) => item.product_id).filter(Boolean);
+      const manualProductIds = new Set<string>(
+        (orderItems ?? [])
+          .filter((item) => item.provider === 'manual' && item.product_id)
+          .map((item) => item.product_id as string),
+      );
+      if (orderProductIds.length) {
+        const { data: manualProducts, error: manualProductsError } = await admin.from('billing_products')
+          .select('id')
+          .in('id', orderProductIds)
+          .eq('metadata->>catalogue_group', 'individual')
+          .eq('metadata->>fulfilment', 'manual');
+        if (manualProductsError) throw manualProductsError;
+        for (const product of manualProducts ?? []) manualProductIds.add(product.id);
+      }
+      const manualProductList = Array.from(manualProductIds);
+      if (manualProductList.length) {
+        const { error: manualServicesError } = await admin.from('service_instances')
+          .update({ status: 'processing', provider_status: 'manual_fulfilment' })
+          .eq('order_id', order.id)
+          .in('product_id', manualProductList)
+          .eq('status', 'paid');
+        if (manualServicesError) throw manualServicesError;
+      }
       const { data: instances, error: instancesError } = await admin
         .from('service_instances')
-        .select('id,status,service_type')
+        .select('id,status,service_type,product_id')
         .eq('order_id', order.id);
       if (instancesError) throw instancesError;
 
-      // Attempt every independent line item before releasing the parent job.
-      // Domain items are attempted first, followed by hosting, then other services.
+      // Manual catalogue items have a paid setup ticket and are processed by the
+      // Vobels team; only provider-provisioned services enter the adapter loop.
+      const manualProductSet = manualProductIds;
       const priority = (serviceType: string) => serviceType === 'domain' ? 0 : serviceType === 'hosting' ? 1 : 2;
-      const orderedInstances = [...(instances ?? [])].sort((a, b) => priority(a.service_type) - priority(b.service_type));
+      const orderedInstances = [...(instances ?? [])]
+        .filter((instance) => !manualProductSet.has(instance.product_id ?? ''))
+        .sort((a, b) => priority(a.service_type) - priority(b.service_type));
       const fulfillmentFailures: string[] = [];
       for (const instance of orderedInstances) {
         if (instance.status === 'provisioning') {

@@ -169,16 +169,47 @@ export async function POST(request: Request) {
     // not make Paystack retry the payment event forever; each service records its own
     // provisioning failure and can be retried by the authenticated customer.
     if (fulfillmentClaim) {
+      const { data: orderItems, error: orderItemsError } = await admin.from('billing_order_items')
+        .select('product_id,provider')
+        .eq('order_id', order.id);
+      if (orderItemsError) throw orderItemsError;
+      const orderProductIds = (orderItems ?? []).map((item) => item.product_id).filter(Boolean);
+      const manualProductIds = new Set<string>(
+        (orderItems ?? [])
+          .filter((item) => item.provider === 'manual' && item.product_id)
+          .map((item) => item.product_id as string),
+      );
+      if (orderProductIds.length) {
+        const { data: manualProducts, error: manualProductsError } = await admin.from('billing_products')
+          .select('id')
+          .in('id', orderProductIds)
+          .eq('metadata->>catalogue_group', 'individual')
+          .eq('metadata->>fulfilment', 'manual');
+        if (manualProductsError) throw manualProductsError;
+        for (const product of manualProducts ?? []) manualProductIds.add(product.id);
+      }
+      const manualProductList = Array.from(manualProductIds);
+      if (manualProductList.length) {
+        const { error: manualServicesError } = await admin.from('service_instances')
+          .update({ status: 'processing', provider_status: 'manual_fulfilment' })
+          .eq('order_id', order.id)
+          .in('product_id', manualProductList)
+          .eq('status', 'paid');
+        if (manualServicesError) throw manualServicesError;
+      }
       const { data: instances, error: instancesError } = await admin
         .from('service_instances')
-        .select('id,status,service_type')
+        .select('id,status,service_type,product_id')
         .eq('order_id', order.id);
       if (instancesError) throw instancesError;
 
-      // Attempt every independent line item before releasing the parent job.
-      // Domain items are attempted first, followed by hosting, then other services.
+      // Manual catalogue items have a paid setup ticket and are processed by the
+      // Vobels team; only provider-provisioned services enter the adapter loop.
+      const manualProductSet = manualProductIds;
       const priority = (serviceType: string) => serviceType === 'domain' ? 0 : serviceType === 'hosting' ? 1 : 2;
-      const orderedInstances = [...(instances ?? [])].sort((a, b) => priority(a.service_type) - priority(b.service_type));
+      const orderedInstances = [...(instances ?? [])]
+        .filter((instance) => !manualProductSet.has(instance.product_id ?? ''))
+        .sort((a, b) => priority(a.service_type) - priority(b.service_type));
       const fulfillmentFailures: string[] = [];
       for (const instance of orderedInstances) {
         if (instance.status === 'provisioning') {

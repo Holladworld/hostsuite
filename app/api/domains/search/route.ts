@@ -134,10 +134,12 @@ export async function GET(request: Request) {
 
       const savedOperations = product ? operationPricesByProduct.get(product.id) : null;
       const registrationPrice = savedOperations?.get('register');
-      const registrationVerified = isLiveVerifiedDomainRegistrationPrice(registrationPrice);
-      // Search uses only the already-verified catalogue snapshot. The checkout
-      // endpoint performs a fresh price confirmation before any payment step.
-      const priceVerified = Boolean(product && registrationVerified);
+      const operationsVerified = (['register', 'renew', 'transfer'] as const)
+        .every((operation) => isLiveVerifiedDomainRegistrationPrice(savedOperations?.get(operation)));
+      // Search only exposes purchase-ready domains when all three one-year
+      // supplier operations have verified catalogue prices. Checkout repeats
+      // the supplier check before any payment step.
+      const priceVerified = Boolean(product && operationsVerified);
       const displayedPrice = lookup.status === 'available' && priceVerified ? Number(registrationPrice!.retail_price) : null;
       const verificationMessage = lookup.status === 'available' && !priceVerified
         ? !product
@@ -160,8 +162,8 @@ export async function GET(request: Request) {
           ? 'Registry availability must be confirmed before checkout is enabled.'
           : !product
             ? 'This extension is not configured for HostSuite checkout.'
-            : !registrationVerified
-              ? 'The registration price must be verified before checkout is enabled.'
+            : !operationsVerified
+              ? 'All domain operation prices must be verified before checkout is enabled.'
               : null,
         pricingSource: product ? 'verified_catalogue' : 'unconfigured',
         message: null,
@@ -171,7 +173,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       query,
-      results: results.filter((result): result is NonNullable<typeof result> => result !== null),
+      results: results.filter((result): result is NonNullable<typeof result> =>
+        result !== null && (result.isExactMatch || result.status === 'available'),
+      ),
       nextOffset: offset + candidates.length < allCandidates.length ? offset + candidates.length : null,
       totalResults: allCandidates.length,
     }, { headers: { 'Cache-Control': 'no-store' } });

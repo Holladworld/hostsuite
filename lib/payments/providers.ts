@@ -43,6 +43,7 @@ class PaystackProvider implements PaymentProvider {
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       cache: 'no-store',
+      signal: AbortSignal.timeout(20_000),
     });
     const rawResponse = await response.text();
     const result = parseProviderResponse(rawResponse);
@@ -78,6 +79,7 @@ class FlutterwaveProvider implements PaymentProvider {
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       cache: 'no-store',
+      signal: AbortSignal.timeout(30_000),
     });
     const rawResponse = await response.text();
     const result = parseProviderResponse(rawResponse);
@@ -126,6 +128,7 @@ export async function createRecurringPaymentPlan(input: {
         send_sms: false,
       }),
       cache: 'no-store',
+      signal: AbortSignal.timeout(20_000),
     });
     const result = await response.json();
     if (!response.ok || !result.status || typeof result.data?.plan_code !== 'string') {
@@ -146,6 +149,7 @@ export async function createRecurringPaymentPlan(input: {
       interval: input.interval,
     }),
     cache: 'no-store',
+    signal: AbortSignal.timeout(20_000),
   });
   const result = await response.json();
   if (!response.ok || result.status !== 'success' || result.data?.id == null) {
@@ -161,4 +165,12 @@ export function getAvailablePaymentProviders(): PaymentProviderName[] {
 export function getPaymentProviderStatus() {
   const provider = getPaymentProvider();
   return { provider: provider.name, configured: provider.isConfigured() };
+}
+
+/** Provider failures that may have occurred after a transaction was created. */
+export function isAmbiguousPaymentInitializationError(error: unknown): boolean {
+  if (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) return true;
+  if (error instanceof TypeError) return true;
+  if (!(error instanceof Error)) return false;
+  return /\(HTTP 5\d\d;/.test(error.message) || /duplicate.{0,40}reference/i.test(error.message);
 }

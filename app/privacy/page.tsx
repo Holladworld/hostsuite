@@ -5,89 +5,80 @@ export default function PrivacyPage() {
   return (
     <LegalLayout
       title="Privacy Policy"
-      lastUpdated="August 2026"
+      lastUpdated="December 2026"
       sections={[
         {
           heading: 'Overview',
           body: [
-            `HostSuite, a specialized managed web operations brand under ${BRAND.parent}, respects your privacy. This policy explains what data we collect, why we collect it, how we use it, and the controls you have over your information.`,
+            `HostSuite, operated by ${BRAND.parent}, respects your privacy. This policy explains what information we collect, why we use it, how it may be shared and the choices available to you.`,
           ],
         },
         {
           heading: 'Information We Collect',
           body: [
-            'Lead intake data: When you submit the "Tell Us Your Pain" diagnostic form or a pricing enquiry, we collect your company name, domain, description of the issue, corporate email, and WhatsApp number.',
-            'Client account data: When you create a client portal account, we store your email address and an encrypted password hash. We do not store plaintext passwords.',
-            'Infrastructure data: For hosted clients, we store domain records, backup timestamps, uptime metrics, and support ticket history necessary to deliver and report on our services.',
-            'Technical data: We collect standard server logs, including IP addresses, request timestamps, and user agent strings, for security monitoring and abuse prevention.',
+            'Enquiry and order information: We may collect your name, business name, email address, telephone or WhatsApp number, website address, selected services, order details and information you provide when requesting an assessment or quotation.',
+            'Account and billing information: We process account identifiers, authentication information, payment references, invoices, subscription selections and renewal consent records. Payment card or bank credentials are handled by the selected payment provider and are not stored by HostSuite as raw payment credentials.',
+            'Website and infrastructure information: When needed to deliver a service, we may record website URLs, platform and hosting details, domain records, service configuration, monitoring events, backup status and support history.',
+            'Technical information: We may collect security and diagnostic logs such as IP addresses, request timestamps, browser or device information and related event data to operate and protect the service.'
           ],
         },
         {
-          heading: 'How We Use Your Information',
+          heading: 'How We Use Information',
           body: [
-            'To deliver and manage the infrastructure services you have engaged us for.',
-            'To respond to service requests and support tickets, including via WhatsApp and email.',
-            'To send you operational notifications about your hosted domains, such as backup completions, SSL renewals, and incident alerts.',
-            'To improve our services, diagnose technical issues, and prevent abuse of our platform.',
-            'We do not sell your data to third parties. We do not use your data for advertising.',
+            'To provide the services you purchase or request, assess eligibility, prepare quotations and communicate about your orders.',
+            'To operate customer accounts, process payments, manage subscriptions and record explicit renewal choices.',
+            'To monitor, maintain, troubleshoot and protect websites and services where you have authorized us to do so.',
+            'To respond to support requests, meet legal obligations, prevent fraud and improve service reliability.',
+            'We do not sell your personal information.'
           ],
         },
         {
-          heading: 'Data Storage & Security',
+          heading: 'Access Credentials and Security',
           body: [
-            'Client data is stored in encrypted databases hosted on Supabase infrastructure with row-level security policies that restrict each client to their own records.',
-            'Backups of client infrastructure are AES-encrypted and stored offsite. Access to backup vaults is restricted to authorized engineers.',
-            'Access credentials you share with us for migration or recovery work are stored in an encrypted vault and revoked or deleted once the engagement is complete.',
-            'We enforce role-based access control internally: only engineers assigned to your account can access your infrastructure data.',
+            'Where technical work requires access to your website, hosting or platform account, we request only the access reasonably necessary for that work. We apply access controls and limit access to authorized personnel and service providers involved in delivery.',
+            'Do not send passwords or secret keys through public forms or ordinary support messages unless we have provided an approved secure method. You should revoke temporary access when it is no longer required.',
+            'We use reasonable technical and organizational safeguards, but no online service or transmission method can be guaranteed completely secure.'
           ],
         },
         {
-          heading: 'Data Sharing & Sub-Processors',
+          heading: 'Data Sharing and Service Providers',
           body: [
-            'We share data only with the sub-processors necessary to deliver our services, including cloud hosting providers (AWS, DigitalOcean), our database and authentication provider (Supabase), and our CDN and security provider (Cloudflare).',
-            'Each sub-processor is bound by contractual obligations to protect your data consistent with this policy.',
-            'We may disclose data where required by law, court order, or legitimate law-enforcement request, and only to the extent necessary to comply.',
+            'We may share the minimum information necessary with payment processors, hosting and domain providers, cloud and database infrastructure providers, monitoring or backup services, communication providers and specialist contractors who help deliver the services you request.',
+            'For website monitoring, we share the monitored website URL and the account email address needed to create an alert contact with UptimeRobot. UptimeRobot processes monitor status and incident data and sends verification, outage and recovery emails to the alert contacts assigned to the monitor. Monitoring status and incident metadata are also returned to HostSuite for display in your customer portal.',
+            'These providers may process information in Nigeria or other countries under their own privacy and security terms. We do not authorize service providers to use your information for unrelated purposes.'
           ],
         },
         {
           heading: 'Data Retention',
           body: [
-            'We retain lead intake data for 24 months from submission, after which it is automatically purged unless you become a client.',
-            'Client account and infrastructure data is retained for the duration of your engagement and for 90 days thereafter, to facilitate export or migration.',
-            'Server logs are retained for 90 days for security purposes, then automatically deleted.',
+            'We retain enquiry, order, billing and service records for as long as reasonably necessary for service delivery, accounting, dispute resolution, security and legal compliance.',
+            'When information is no longer required, we take reasonable steps to delete it or remove identifying details, subject to legal retention requirements and backup cycles.'
           ],
         },
         {
-          heading: 'Your Rights',
+          heading: 'Your Choices and Rights',
           body: [
-            'You may request access to, correction of, or deletion of your personal data at any time by contacting us.',
-            'You may export your infrastructure and ticket data from the client portal at any time.',
-            'You may close your account at any time; closure triggers the retention schedule described above.',
+            'You may request access to or correction of personal information we hold about you, and may request deletion where applicable law permits.',
+            'You may contact us to ask questions about how your information is used or to raise a privacy concern. Some information must be retained to complete transactions, meet legal obligations or protect legitimate interests.'
           ],
         },
         {
-          heading: 'Cookies & Tracking',
+          heading: 'Cookies and Analytics',
           body: [
-            'Our website uses essential cookies for authentication and session management in the client portal. We do not use third-party advertising or tracking cookies.',
-            'Analytics, where used, are aggregated and anonymized to understand site performance — not to profile individual visitors.',
+            'HostSuite may use essential cookies or similar technologies for authentication, session management, security and core website functions. Where analytics tools are enabled, they are used to understand service usage and improve the website.'
           ],
         },
         {
           heading: 'International Transfers',
           body: [
-            'Your data may be processed by our sub-processors in jurisdictions outside Nigeria, including the European Union and the United States. We rely on the standard contractual clauses and equivalent safeguards to ensure your data is protected to Nigerian standards during such transfers.',
+            'Some service providers may process information outside Nigeria. Where this occurs, we take reasonable steps to use providers and safeguards appropriate to the nature of the information and applicable data-protection requirements.'
           ],
         },
         {
-          heading: 'Changes to This Policy',
+          heading: 'Changes and Contact',
           body: [
-            'We may update this policy from time to time. We will notify active clients of material changes via email at least 30 days before they take effect. The "last updated" date above reflects the most recent revision.',
-          ],
-        },
-        {
-          heading: 'Contact',
-          body: [
-            `For privacy questions or data requests, contact us at ${BRAND.supportEmail} or via WhatsApp at ${BRAND.whatsappDisplay}.`,
+            'We may update this policy when our services or legal obligations change. The last-updated date above indicates the latest revision.',
+            `For privacy questions or data requests, contact ${BRAND.supportEmail}.`
           ],
         },
       ]}

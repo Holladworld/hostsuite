@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { ManagedPlanPricingStagePanel } from '@/components/admin/managed-plan-pricing-stage-panel';
+import { ManagedPlanCataloguePanel } from '@/components/admin/managed-plan-catalogue-panel';
 import { DomainPricingPanel } from '@/components/admin/domain-pricing-panel';
 import { HostingPricingPanel } from '@/components/admin/hosting-pricing-panel';
 import { TruehostHostingSettings } from '@/components/admin/truehost-hosting-settings';
@@ -137,7 +138,7 @@ export function AdminContentPanel() {
           </div>
         )}
 
-        {activeSection === 'managed-care' && <ManagedPlanPricingStagePanel />}
+        {activeSection === 'managed-care' && <div className="space-y-6"><ManagedPlanCataloguePanel /><ManagedPlanPricingStagePanel /></div>}
       </section>
     </div>
   );

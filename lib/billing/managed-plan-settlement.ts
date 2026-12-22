@@ -90,6 +90,18 @@ export async function activateManagedPlanSubscription(
     last_payment_at: startsAt.toISOString(),
     failed_payment_count: 0,
     last_payment_error: null,
+    // Keep the original service amount and checkout-fee split for later
+    // recurring invoices and reconciliation.
+    metadata: {
+      source_order_id: order.id,
+      plan_key: typeof metadata.plan_key === 'string' ? metadata.plan_key : null,
+      pricing_stage: typeof metadata.pricing_stage === 'string' ? metadata.pricing_stage : null,
+      base_amount: Number(metadata.term_amount ?? metadata.total_amount),
+      checkout_fee_amount: Number(metadata.checkout_fee_amount ?? 0),
+      checkout_fee_pct: Number(metadata.checkout_fee_pct ?? 0),
+      total_amount: Number(metadata.total_amount ?? metadata.term_amount),
+      currency: typeof metadata.currency === 'string' ? metadata.currency : 'NGN',
+    },
   }, { onConflict: 'source_order_id' }).select('id').single();
   if (error) throw error;
 
