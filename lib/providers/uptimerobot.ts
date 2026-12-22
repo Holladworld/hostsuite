@@ -164,7 +164,7 @@ export async function ensureUptimeRobotWebhookIntegration(): Promise<boolean> {
     enableNotificationsFor: 'UpAndDown',
     customHeaders: { Authorization: `Bearer ${webhook.secret}` }
   };
-  if (existing && (existing.id !== undefined || existing.id !== null)) {
+  if (existing && existing.id !== undefined && existing.id !== null) {
     await request<unknown>(`/integrations/${String(existing.id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ type: 'Webhook', data: { customHeaders: data.customHeaders, enableNotificationsFor: data.enableNotificationsFor } })
