@@ -14,7 +14,7 @@ const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
   paymentProvider: z.enum(['paystack', 'flutterwave']).optional(),
   quantities: z.record(z.string(), z.number().int().min(1).max(100)).optional(),
-  metadata: z.record(z.string(), z.record(z.unknown())).optional(),
+  metadata: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
 });
 
 export async function POST(request: Request) {
