@@ -322,6 +322,19 @@ describe('managed-plan pricing and checkout route', () => {
     expect(provider.initialize).toHaveBeenCalledTimes(1);
   });
 
+  it('blocks another payment attempt when the prior provider initialization is uncertain', async () => {
+    const admin = createAdmin(true);
+    admin.state.order.metadata = { payment_initialization_uncertain: true };
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    mocks.getManagedPlan.mockResolvedValue(plan('starter_ops', 'yearly', 'launch'));
+
+    const response = await POST(checkoutRequest(checkoutBody()));
+
+    expect(response.status).toBe(409);
+    expect(provider.initialize).not.toHaveBeenCalled();
+    expect(mocks.createRecurringPaymentPlan).not.toHaveBeenCalled();
+  });
+
   it('creates a recurring plan only after explicit consent and passes its ID to payment initialization', async () => {
     const admin = createAdmin(true);
     mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
