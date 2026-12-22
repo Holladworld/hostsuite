@@ -32,4 +32,6 @@ SET percentage_fee = 7.5,
       || jsonb_build_object('source', 'admin_approved_checkout_policy', 'fee_label', 'Checkout fee')
 WHERE provider IN ('paystack', 'flutterwave')
   AND currency = 'NGN'
-  AND active = true;
+  AND active = true
+  AND starts_at <= now()
+  AND (ends_at IS NULL OR ends_at > now());
