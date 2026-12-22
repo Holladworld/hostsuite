@@ -33,6 +33,24 @@ function record(value: unknown): JsonRecord {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonRecord : {};
 }
 
+function numericValue(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+function normalizeMonitorStatus(value: unknown): string {
+  if (typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))) {
+    const code = Number(value);
+    if (code === 0) return 'PAUSED';
+    if (code === 1) return 'STARTED';
+    if (code === 2) return 'UP';
+    if (code === 8) return 'LOOKS_DOWN';
+    if (code === 9) return 'DOWN';
+  }
+  return String(value ?? 'UNKNOWN').toUpperCase();
+}
+
 function responseData(value: unknown): unknown {
   const root = record(value);
   return root.data ?? root.result ?? value;
@@ -193,9 +211,9 @@ export async function createUptimeRobotMonitor(input: {
     id: String(id),
     friendlyName: String(data.friendlyName ?? input.friendlyName),
     url: String(data.url ?? url),
-    status: String(data.status ?? 'UNKNOWN'),
-    ...(typeof data.uptimeRatio === 'number' ? { uptimeRatio: data.uptimeRatio } : {}),
-    ...(typeof data.responseTime === 'number' ? { responseTime: data.responseTime } : {}),
+    status: normalizeMonitorStatus(data.status),
+    ...(numericValue(data.uptimeRatio) !== null ? { uptimeRatio: numericValue(data.uptimeRatio) } : {}),
+    ...(numericValue(data.responseTime) !== null ? { responseTime: numericValue(data.responseTime) } : {}),
   };
 }
 
@@ -215,9 +233,9 @@ export async function listUptimeRobotMonitors(): Promise<UptimeRobotMonitor[]> {
       id: String(monitor.id),
       friendlyName: String(monitor.friendlyName ?? ''),
       url: String(monitor.url ?? ''),
-      status: String(monitor.status ?? 'UNKNOWN'),
-      ...(typeof monitor.uptimeRatio === 'number' ? { uptimeRatio: monitor.uptimeRatio } : {}),
-      ...(typeof monitor.responseTime === 'number' ? { responseTime: monitor.responseTime } : {}),
+      status: normalizeMonitorStatus(monitor.status),
+      ...(numericValue(monitor.uptimeRatio) !== null ? { uptimeRatio: numericValue(monitor.uptimeRatio) } : {}),
+      ...(numericValue(monitor.responseTime) !== null ? { responseTime: numericValue(monitor.responseTime) } : {}),
     }];
   });
   monitorInventoryCache = { expiresAt: Date.now() + 60_000, monitors };
@@ -234,9 +252,9 @@ export async function getUptimeRobotMonitor(monitorId: string): Promise<UptimeRo
     id: String(monitor.id),
     friendlyName: String(monitor.friendlyName ?? ''),
     url: String(monitor.url ?? ''),
-    status: String(monitor.status ?? 'UNKNOWN'),
-    ...(typeof monitor.uptimeRatio === 'number' ? { uptimeRatio: monitor.uptimeRatio } : {}),
-    ...(typeof monitor.responseTime === 'number' ? { responseTime: monitor.responseTime } : {}),
+    status: normalizeMonitorStatus(monitor.status),
+    ...(numericValue(monitor.uptimeRatio) !== null ? { uptimeRatio: numericValue(monitor.uptimeRatio) } : {}),
+    ...(numericValue(monitor.responseTime) !== null ? { responseTime: numericValue(monitor.responseTime) } : {}),
   };
 }
 
