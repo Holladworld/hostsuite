@@ -17,3 +17,19 @@ WHERE product_type = 'managed_service'
   AND metadata->>'plan_key' IN ('starter_ops', 'managed_growth')
   AND metadata->>'pricing_stage' IN ('launch', 'standard')
   AND NOT (COALESCE(metadata->'features', '[]'::jsonb) ? 'Initial onboarding and agreed setup targeted for completion within 14 calendar days after all required access, content and onboarding information are received.');
+
+
+-- Reconcile existing active provider fee rules with the approved customer-facing
+-- 7.5% checkout fee. The earlier insert-only migration left pre-existing active
+-- rules unchanged when pass_to_customer was false.
+UPDATE public.billing_payment_fee_rules
+SET percentage_fee = 7.5,
+    fixed_fee = 0,
+    fee_cap = NULL,
+    pass_to_customer = true,
+    notes = 'HostSuite customer checkout fee (7.5%)',
+    metadata = COALESCE(metadata, '{}'::jsonb)
+      || jsonb_build_object('source', 'admin_approved_checkout_policy', 'fee_label', 'Checkout fee')
+WHERE provider IN ('paystack', 'flutterwave')
+  AND currency = 'NGN'
+  AND active = true;
