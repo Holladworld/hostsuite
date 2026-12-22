@@ -236,6 +236,14 @@ BEGIN
     RAISE EXCEPTION 'Help Centre contains an unmapped legacy category';
   END IF;
 
+  IF (
+    SELECT count(*) FROM public.billing_products
+    WHERE slug IN ('website-backup-monthly','website-backup-weekly')
+      AND metadata->>'term_months'='1'
+  ) <> 2 THEN
+    RAISE EXCEPTION 'One-month backup products must carry a one-month service term';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema='public' AND table_name='billing_invoices' AND column_name='payment_fee_total'
