@@ -128,6 +128,7 @@ export async function createRecurringPaymentPlan(input: {
         send_sms: false,
       }),
       cache: 'no-store',
+      signal: AbortSignal.timeout(20_000),
     });
     const result = await response.json();
     if (!response.ok || !result.status || typeof result.data?.plan_code !== 'string') {
@@ -148,6 +149,7 @@ export async function createRecurringPaymentPlan(input: {
       interval: input.interval,
     }),
     cache: 'no-store',
+    signal: AbortSignal.timeout(20_000),
   });
   const result = await response.json();
   if (!response.ok || result.status !== 'success' || result.data?.id == null) {
