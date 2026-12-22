@@ -172,5 +172,5 @@ export function isAmbiguousPaymentInitializationError(error: unknown): boolean {
   if (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) return true;
   if (error instanceof TypeError) return true;
   if (!(error instanceof Error)) return false;
-  return /\\(HTTP 5\\d\\d;/.test(error.message) || /duplicate.{0,40}reference/i.test(error.message);
+  return /\(HTTP 5\d\d;/.test(error.message) || /duplicate.{0,40}reference/i.test(error.message);
 }
