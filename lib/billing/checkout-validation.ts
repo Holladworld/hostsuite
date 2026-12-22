@@ -31,6 +31,9 @@ const configSchema = z.object({
   managementMode: z.enum(['self', 'hostsuite', 'help']).optional(),
   mode: z.enum(['existing', 'new']).optional(),
   domain: domainSchema.optional(),
+  websiteUrl: z.string().trim().url().max(500).optional(),
+  businessName: z.string().trim().min(2).max(160).optional(),
+  businessLocation: z.string().trim().min(2).max(200).optional(),
   domainSource: z.enum(['existing', 'new']).optional(),
   searchQuery: z.string().trim().max(253).optional(),
   requestedDomain: domainSchema.optional(),
@@ -40,7 +43,7 @@ const configSchema = z.object({
   emailAddresses: z.array(z.string().trim().email().max(254)).max(25).optional(),
 }).strict();
 
-const provisionableTypes = new Set(['domain', 'hosting', 'email', 'website', 'managed_service']);
+const provisionableTypes = new Set(['domain', 'hosting', 'email', 'website', 'managed_service', 'individual_service']);
 
 type CheckoutValidationDiagnostic = { rule: string; issueCodes?: string[]; issuePaths?: string[] };
 
@@ -82,6 +85,15 @@ export function validateCheckoutItemConfiguration(
   const config = parsed.data;
   if (config.serviceType && config.serviceType !== productType) {
     return validationFailure('The selected service type does not match the product.', 'service_type.matches_product');
+  }
+
+  if (productType === 'individual_service') {
+    return { ok: true, quantity, metadata: {
+      ...(config.domain ? { domain: config.domain } : {}),
+      ...(config.websiteUrl ? { websiteUrl: config.websiteUrl } : {}),
+      ...(config.businessName ? { businessName: config.businessName } : {}),
+      ...(config.businessLocation ? { businessLocation: config.businessLocation } : {}),
+    } };
   }
 
   if (productType === 'managed_service') {
