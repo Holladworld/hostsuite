@@ -5,19 +5,10 @@ import { getAvailablePaymentProviders } from '@/lib/payments/providers';
 
 export const dynamic = 'force-dynamic';
 
-function includedInPlan(product: { metadata: Record<string, unknown> | null }, planKeys: Set<string>) {
+function includedInPlan(product: { metadata: Record<string, unknown> | null }, includedKinds: Set<string>) {
   const kind = String(product.metadata?.service_kind ?? '');
   const setupKind = String(product.metadata?.setupKind ?? '');
-  if (planKeys.has('starter_ops') || planKeys.has('managed_growth')) {
-    if (setupKind === 'email_setup') return true;
-  }
-  if (planKeys.has('managed_growth') && [
-    'website_business_audit',
-    'ga4_setup',
-    'search_console_setup',
-    'availability_monitoring',
-  ].includes(kind)) return true;
-  return false;
+  return includedKinds.has(kind) || includedKinds.has(setupKind);
 }
 
 export async function GET() {
@@ -25,7 +16,7 @@ export async function GET() {
     const admin = createAdminSupabaseClient();
     const sessionClient = await createServerSupabaseClient();
     const { data: { user } } = await sessionClient.auth.getUser();
-    let planKeys = new Set<string>();
+    let includedKinds = new Set<string>();
     if (user) {
       const { data: subscriptions, error: subscriptionError } = await admin.from('billing_subscriptions')
         .select('product_id')
@@ -38,7 +29,11 @@ export async function GET() {
           .select('metadata')
           .in('id', productIds);
         if (planProductsError) throw planProductsError;
-        planKeys = new Set((planProducts ?? []).map((product) => String(product.metadata?.plan_key ?? '')).filter(Boolean));
+        includedKinds = new Set((planProducts ?? []).flatMap((product) =>
+          Array.isArray(product.metadata?.included_service_kinds)
+            ? product.metadata.included_service_kinds.filter((kind): kind is string => typeof kind === 'string')
+            : [],
+        ));
       }
     }
     const { data, error } = await admin.from('billing_products')
@@ -62,7 +57,7 @@ export async function GET() {
         accountLimit: typeof product.metadata?.accountLimit === 'number' ? product.metadata.accountLimit : null,
         group: String(product.metadata?.service_group ?? 'other'),
         servicePeriod: typeof product.metadata?.service_period === 'string' ? product.metadata.service_period : null,
-        includedInPlan: includedInPlan(product, planKeys),
+        includedInPlan: includedInPlan(product, includedKinds),
       })),
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
