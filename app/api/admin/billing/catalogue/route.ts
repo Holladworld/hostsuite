@@ -25,10 +25,12 @@ export async function PATCH(request: Request) {
   if (!(await verifyAdmin())) return NextResponse.json({ error: 'Admin only.' }, { status: 403 });
   const parsed = z.object({
     id: z.string().uuid(),
+    name: z.string().trim().min(2).max(120),
+    description: z.string().trim().max(1200),
     price: z.number().finite().min(1).max(100000000),
     active: z.boolean(),
   }).strict().safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Enter a valid service price and availability.' }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: 'Enter a valid service name, description, price and availability.' }, { status: 400 });
 
   try {
     const admin = createAdminSupabaseClient();
@@ -45,9 +47,15 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Verify the provider fulfilment process before making this service purchasable.' }, { status: 409 });
     }
     const { data, error } = await admin.from('billing_products')
-      .update({ price: parsed.data.price, active: parsed.data.active, updated_at: new Date().toISOString() })
+      .update({
+        name: parsed.data.name,
+        description: parsed.data.description || null,
+        price: parsed.data.price,
+        active: parsed.data.active,
+        updated_at: new Date().toISOString(),
+      })
       .eq('id', parsed.data.id)
-      .select('id,name,price,active')
+      .select('id,name,description,price,currency,active,metadata')
       .single();
     if (error) throw error;
     return NextResponse.json({ success: true, product: data });
