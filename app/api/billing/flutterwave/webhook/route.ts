@@ -144,11 +144,15 @@ export async function POST(request: Request) {
 
     if (fulfillmentClaim) {
       const { data: orderItems, error: orderItemsError } = await admin.from('billing_order_items')
-        .select('product_id')
+        .select('product_id,provider')
         .eq('order_id', order.id);
       if (orderItemsError) throw orderItemsError;
       const orderProductIds = (orderItems ?? []).map((item) => item.product_id).filter(Boolean);
-      let manualCatalogueProductIds: string[] = [];
+      const manualProductIds = new Set<string>(
+        (orderItems ?? [])
+          .filter((item) => item.provider === 'manual' && item.product_id)
+          .map((item) => item.product_id as string),
+      );
       if (orderProductIds.length) {
         const { data: manualProducts, error: manualProductsError } = await admin.from('billing_products')
           .select('id')
@@ -156,14 +160,14 @@ export async function POST(request: Request) {
           .eq('metadata->>catalogue_group', 'individual')
           .eq('metadata->>fulfilment', 'manual');
         if (manualProductsError) throw manualProductsError;
-        manualCatalogueProductIds = (manualProducts ?? []).map((product) => product.id);
+        for (const product of manualProducts ?? []) manualProductIds.add(product.id);
       }
-      if (manualCatalogueProductIds.length) {
+      const manualProductList = Array.from(manualProductIds);
+      if (manualProductList.length) {
         const { error: manualServicesError } = await admin.from('service_instances')
           .update({ status: 'processing', provider_status: 'manual_fulfilment' })
           .eq('order_id', order.id)
-          .in('product_id', manualCatalogueProductIds)
-          .in('service_type', ['other', 'managed_service'])
+          .in('product_id', manualProductList)
           .eq('status', 'paid');
         if (manualServicesError) throw manualServicesError;
       }
@@ -175,7 +179,7 @@ export async function POST(request: Request) {
 
       // Manual catalogue items have a paid setup ticket and are processed by the
       // Vobels team; only provider-provisioned services enter the adapter loop.
-      const manualProductSet = new Set(manualCatalogueProductIds);
+      const manualProductSet = manualProductIds;
       const priority = (serviceType: string) => serviceType === 'domain' ? 0 : serviceType === 'hosting' ? 1 : 2;
       const orderedInstances = [...(instances ?? [])]
         .filter((instance) => !manualProductSet.has(instance.product_id ?? ''))
