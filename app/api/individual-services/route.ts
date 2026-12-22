@@ -22,7 +22,8 @@ export async function GET() {
       const { data: subscriptions, error: subscriptionError } = await admin.from('billing_subscriptions')
         .select('product_id')
         .eq('user_id', user.id)
-        .eq('status', 'active');
+        .eq('status', 'active')
+        .gt('current_period_end', new Date().toISOString());
       if (subscriptionError) throw subscriptionError;
       const productIds = (subscriptions ?? []).map((subscription) => subscription.product_id).filter(Boolean);
       if (productIds.length) {
