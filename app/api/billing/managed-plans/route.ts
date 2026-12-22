@@ -2,10 +2,10 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getVerifiedUser } from '@/lib/supabase-auth';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
-import { createRecurringPaymentPlan, getPaymentProvider } from '@/lib/payments/providers';
+import { createRecurringPaymentPlan, getPaymentProvider, isAmbiguousPaymentInitializationError } from '@/lib/payments/providers';
 import { getManagedPlan, type ManagedPlanInterval, type ManagedPlanKey } from '@/lib/billing/managed-plans';
 import { calculateCheckoutFee } from '@/lib/billing/checkout-fee';
-import { claimPaymentInitialization, completePaymentInitialization, releasePaymentInitialization } from '@/lib/billing/payment-initialization';
+import { claimPaymentInitialization, completePaymentInitialization, markPaymentInitializationUncertain, releasePaymentInitialization } from '@/lib/billing/payment-initialization';
 
 const planSchema = z.object({
   planKey: z.enum(['starter_ops', 'managed_growth']),
@@ -145,6 +145,9 @@ export async function POST(request: Request) {
       .eq('id', orderId).eq('user_id', user.id).single();
     if (orderLookupError) throw orderLookupError;
     if (order.status !== 'pending') return NextResponse.json({ error: 'This checkout is no longer awaiting payment.' }, { status: 409 });
+    if (order.metadata?.payment_initialization_uncertain === true) {
+      return NextResponse.json({ error: 'We could not confirm the payment session. Please contact support before trying again.' }, { status: 409 });
+    }
     const paymentClaim = await claimPaymentInitialization(admin, order.id);
     if (paymentClaim.status === 'ready') {
       return NextResponse.json({ authorizationUrl: paymentClaim.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
@@ -160,6 +163,8 @@ export async function POST(request: Request) {
       ? orderMetadata.provider_plan_id
       : null;
     const callbackUrl = new URL('/checkout/success', process.env.NEXT_PUBLIC_SITE_URL || request.url).toString();
+    let providerInitializationStarted = false;
+    let providerAuthorizationReceived = false;
     try {
       if (parsed.data.autoRenew && !effectiveRecurringPlanId) {
         effectiveRecurringPlanId = await createRecurringPaymentPlan({
@@ -183,6 +188,7 @@ export async function POST(request: Request) {
           .eq('id', plan.id);
         if (productMetadataError) console.error('Managed-plan provider plan cache update failed', productMetadataError);
       }
+      providerInitializationStarted = true;
       const payment = await provider.initialize({
         email: user.email,
         amount: Number(order.total),
@@ -193,9 +199,19 @@ export async function POST(request: Request) {
         userId: user.id,
         recurringPlanId: effectiveRecurringPlanId ?? undefined,
       });
+      providerAuthorizationReceived = true;
       const authorizationUrl = await completePaymentInitialization(admin, order.id, paymentClaim.claimAt, payment.authorizationUrl);
       return NextResponse.json({ authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: savedInvoiceNumber });
     } catch (providerError) {
+      if (providerAuthorizationReceived || (providerInitializationStarted && isAmbiguousPaymentInitializationError(providerError))) {
+        try {
+          await markPaymentInitializationUncertain(admin, order.id, paymentClaim.claimAt, order.metadata);
+        } catch (reconciliationError) {
+          console.error('Unable to hold ambiguous managed-plan payment for reconciliation', reconciliationError);
+        }
+        console.error('Managed-plan payment initialization outcome is uncertain; automatic retry is blocked', providerError);
+        return NextResponse.json({ error: 'We could not confirm whether the payment session was created. Please contact support before trying again.' }, { status: 409 });
+      }
       try {
         await releasePaymentInitialization(admin, order.id, paymentClaim.claimAt);
       } catch (releaseError) {
