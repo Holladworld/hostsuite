@@ -38,7 +38,7 @@ export default function ServicePolicyPage() {
           'We will explain any material platform limitation or additional third-party cost before proceeding.'
         ]},
         { heading: 'Support and response', body: [
-          'Starter Ops support is provided through email and the HostSuite ticket system. Managed Growth includes priority WhatsApp support. A response or acknowledgement target is not a guarantee that an issue will be resolved within that time. Support hours and any applicable service-level commitments will be stated in the customer service schedule or written agreement.'
+          'Starter Ops support is provided through email and the HostSuite ticket system. Managed Growth includes priority WhatsApp support with a target first response within two hours during published support hours. A response or acknowledgement target is not a guarantee that an issue will be resolved within that time. Any applicable service-level commitments will be stated in the customer service schedule or written agreement.'
         ]},
         { heading: 'Environment mismatch, cancellation and refunds', body: [
           'If onboarding confirms that a standard subscription requires server-level administration or otherwise falls materially outside the declared scope, we will pause the affected work and explain the available options.',
