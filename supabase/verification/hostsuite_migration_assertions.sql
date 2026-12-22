@@ -187,6 +187,13 @@ BEGIN
     RAISE EXCEPTION 'More than one active price version exists for a domain operation and term';
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM public.knowledge_base
+    WHERE category NOT IN ('Getting Started', 'Hosting Guides', 'Domain Guides', 'Email Guides', 'Troubleshooting')
+  ) THEN
+    RAISE EXCEPTION 'Help Centre contains an unmapped legacy category';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema='public' AND table_name='billing_invoices' AND column_name='payment_fee_total'
@@ -214,8 +221,8 @@ BEGIN
   SELECT count(*) INTO migration_count
   FROM supabase_migrations.schema_migrations;
 
-  IF migration_count <> 40 THEN
-    RAISE EXCEPTION 'Expected 40 migrations after full replay; found %', migration_count;
+  IF migration_count <> 41 THEN
+    RAISE EXCEPTION 'Expected 41 migrations after full replay; found %', migration_count;
   END IF;
 
   RAISE NOTICE 'HostSuite migration assertions passed: % migrations, required billing/customer-care schema, RLS and RPC permissions verified', migration_count;
