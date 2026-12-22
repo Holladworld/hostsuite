@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRecurringPaymentPlan, getPaymentProvider } from '../../lib/payments/providers';
+import { createRecurringPaymentPlan, getPaymentProvider, isAmbiguousPaymentInitializationError } from '../../lib/payments/providers';
 
 function jsonResponse(payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
@@ -128,5 +128,15 @@ describe('recurring payment plan request safeguards', () => {
 
     expect(timeout).toHaveBeenCalledWith(20_000);
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe('ambiguous payment initialization classification', () => {
+  it('holds the order for reconciliation after timeouts, network failures, provider 5xx and duplicate references', () => {
+    expect(isAmbiguousPaymentInitializationError(new DOMException('Request timed out', 'TimeoutError'))).toBe(true);
+    expect(isAmbiguousPaymentInitializationError(new TypeError('fetch failed'))).toBe(true);
+    expect(isAmbiguousPaymentInitializationError(new Error('FLUTTERWAVE initialization failed (HTTP 503; provider status: error): timeout'))).toBe(true);
+    expect(isAmbiguousPaymentInitializationError(new Error('PAYSTACK initialization failed (HTTP 400; provider status: false): Duplicate Transaction Reference'))).toBe(true);
+    expect(isAmbiguousPaymentInitializationError(new Error('PAYSTACK initialization failed (HTTP 400; provider status: false): Invalid email'))).toBe(false);
   });
 });
