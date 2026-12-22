@@ -52,7 +52,7 @@ const updateSchema = z.object({
   name: z.string().trim().min(2).max(100),
   tagline: z.string().trim().max(300),
   features: z.array(z.string().trim().min(1).max(180)).min(1).max(20),
-  includedServiceKinds: z.array(z.enum(['email_setup','website_business_audit','ga4_setup','search_console_setup','availability_monitoring'])).max(5),
+  includedServiceKinds: z.array(z.enum(['email_setup','website_business_audit','ga4_setup','search_console_setup','availability_monitoring','backup_weekly','backup_daily'])).max(7),
   launchAnnual: z.number().finite().int().min(1).max(100000000),
   standard: z.object({
     monthly: z.number().finite().int().min(1).max(100000000),
