@@ -9,12 +9,14 @@ import { formatNaira } from '@/lib/format';
 import { supabase } from '@/lib/supabase-client';
 
 type BillingProduct = { id: string; name: string; slug: string; price: number; interval: 'monthly' | 'quarterly' | 'yearly'; metadata: Record<string, unknown> };
+type IndividualProduct = { name: string; price: number; setupKind: string | null; serviceKind: string | null; accountLimit: number | null };
 
 const intervalLabels = { monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' } as const;
 
 export function Pricing() {
   const reduceMotion = useReducedMotion();
   const [products, setProducts] = useState<BillingProduct[]>([]);
+  const [individualProducts, setIndividualProducts] = useState<IndividualProduct[]>([]);
   const [interval, setInterval] = useState<'monthly' | 'quarterly' | 'yearly'>('yearly');
   const [loading, setLoading] = useState(true);
 
@@ -25,6 +27,15 @@ export function Pricing() {
         .eq('active', true).eq('product_type', 'managed_service')
         .eq('billing_mode', 'subscription').order('price');
       if (!error) setProducts((data ?? []) as BillingProduct[]);
+      try {
+        const response = await fetch('/api/individual-services', { cache: 'no-store' });
+        if (response.ok) {
+          const result = await response.json() as { products?: IndividualProduct[] };
+          setIndividualProducts(result.products ?? []);
+        }
+      } catch {
+        setIndividualProducts([]);
+      }
       setLoading(false);
     })();
   }, []);
@@ -65,13 +76,23 @@ export function Pricing() {
             const features = catalogueFeatures.length ? catalogueFeatures : plan.features;
             const tagline = typeof product?.metadata.tagline === 'string' ? product.metadata.tagline : plan.tagline;
             const publicName = typeof product?.metadata.public_name === 'string' ? product.metadata.public_name : plan.name;
-            // Compare only services with a published standalone equivalent. Annualised
-            // recurring items are shown as 12 monthly purchases; unpriced management,
-            // daily backups and security work are deliberately excluded.
-            const standaloneValue = plan.id === 'starter_ops' ? 130000 : 160000;
-            const launchPrice = plan.id === 'starter_ops' ? 70000 : 110000;
+            // Use live individual-catalogue prices so admin price edits automatically
+            // update the comparison. Annualised recurring services use 12 monthly terms.
+            const findEmailTier = (minimumAccounts: number) => individualProducts
+              .filter((item) => item.setupKind === 'email_setup' && (item.accountLimit ?? 0) >= minimumAccounts)
+              .sort((a, b) => (a.accountLimit ?? 0) - (b.accountLimit ?? 0))[0];
+            const findService = (kind: string) => individualProducts.find((item) => item.serviceKind === kind);
+            const emailTier = findEmailTier(plan.id === 'starter_ops' ? 5 : 15);
+            const standaloneItems = plan.id === 'starter_ops'
+              ? [emailTier, findService('backup_weekly')]
+              : [emailTier, findService('website_business_audit'), findService('ga4_setup'), findService('search_console_setup'), findService('availability_monitoring')];
+            const comparisonReady = standaloneItems.every((item) => item && Number.isFinite(item.price) && item.price > 0);
+            const standaloneValue = comparisonReady
+              ? standaloneItems.reduce((total, item, index) => total + Number(item!.price) * (plan.id === 'starter_ops' && index === 1 || plan.id === 'managed_growth' && index === 4 ? 12 : 1), 0)
+              : 0;
+            const launchPrice = Number(products.find((item) => item.metadata.plan_key === plan.id && item.metadata.pricing_stage === 'launch' && item.interval === 'yearly')?.price ?? 0);
             const launchSaving = standaloneValue - launchPrice;
-            const launchSavingPercent = Math.round((launchSaving / standaloneValue) * 100);
+            const launchSavingPercent = standaloneValue > 0 ? Math.round((launchSaving / standaloneValue) * 100) : 0;
             return (
               <motion.article key={plan.id} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.5, delay: reduce ? 0 : index * 0.05 }} className="grid gap-6 border-b border-[#E8E1D8] py-8 lg:grid-cols-[0.85fr_0.7fr_1.5fr_auto] lg:items-start lg:gap-8">
                 <div>
@@ -90,15 +111,15 @@ export function Pricing() {
                   <ul className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
                     {features.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-[#71657B]"><span className="mt-[0.55rem] h-1 w-1 shrink-0 rounded-full bg-[#5D2A86]" />{feature}</li>)}
                   </ul>
-                  {stage === 'launch' && product && (
+                  {stage === 'launch' && product && comparisonReady && launchSaving > 0 && (
                     <div className="border-l-2 border-[#5D2A86] bg-[#F7F3FA] px-4 py-3">
                       <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5D2A86]">Launch bundle value</p>
                       <p className="mt-1 text-sm text-[#51445D]">Comparable individual services cost about <strong>{formatNaira(standaloneValue)}</strong> over 12 months.</p>
                       <p className="mt-1 text-sm text-[#51445D]">Your annual subscription is <strong>{formatNaira(launchPrice)}</strong> — saving <strong>{formatNaira(launchSaving)} ({launchSavingPercent}%)</strong> on those listed services alone.</p>
                       <p className="mt-2 text-[11px] leading-5 text-[#71657B]">{plan.id === 'starter_ops'
-                        ? 'Includes email setup for up to 5 accounts (₦10,000) and weekly backup service for 12 months (₦10,000/month).'
-                        : 'Includes email setup for up to 15 accounts, priced against the 25-account standalone tier (₦25,000), an initial audit (₦25,000), GA4 setup (₦25,000), Search Console setup (₦25,000) and 12 months of website monitoring (₦5,000/month).'}
-                        {' '}This comparison excludes ongoing website management, support and other plan benefits that do not have a like-for-like standalone catalogue price.</p>
+                        ? `Includes email setup for up to 5 accounts (${formatNaira(emailTier!.price)}) and weekly backup service for 12 months (${formatNaira(findService('backup_weekly')!.price)} per month).`
+                        : `Includes email setup for up to 15 accounts (using the ${emailTier!.accountLimit}-account standalone tier at ${formatNaira(emailTier!.price)}), an initial audit (${formatNaira(findService('website_business_audit')!.price)}), GA4 setup (${formatNaira(findService('ga4_setup')!.price)}), Search Console setup (${formatNaira(findService('search_console_setup')!.price)}) and 12 months of website monitoring (${formatNaira(findService('availability_monitoring')!.price)} per month).`}
+                        {' '}This comparison uses current catalogue prices and excludes ongoing website management, support and other plan benefits without a like-for-like standalone price.</p>
                     </div>
                   )}
                   {stage === 'standard' && product && (
