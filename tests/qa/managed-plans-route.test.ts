@@ -83,7 +83,7 @@ function createAdmin(feePassToCustomer = true) {
           update: vi.fn((values: Record<string, unknown>) => ({
             eq: vi.fn(() => ({
               eq: vi.fn(async () => {
-                state.order = { ...state.order, ...values };
+                Object.assign(state.order, values);
                 return { error: null };
               }),
             })),
