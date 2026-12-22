@@ -144,32 +144,35 @@ export async function ensureUptimeRobotWebhookIntegration(): Promise<boolean> {
       && String(data.urlToNotify ?? item.urlToNotify ?? '') === webhook.url;
   });
 
-  if (!existing) {
+  const data = {
+    friendlyName: 'HostSuite monitoring events',
+    urlToNotify: webhook.url,
+    sendAsJSON: true,
+    postValue: JSON.stringify({
+      monitorID: '*monitorID*',
+      monitorURL: '*monitorURL*',
+      monitorFriendlyName: '*monitorFriendlyName*',
+      alertType: '*alertType*',
+      alertDetails: '*alertDetails*',
+      alertDuration: '*alertDuration*',
+      alertDateTime: '*alertDateTime*',
+      dashboardUrl: '*dashboardUrl*',
+      httpStatusCode: '*httpStatusCode*'
+    }),
+    sendAsQueryString: false,
+    sendAsPostParameters: false,
+    enableNotificationsFor: 'UpAndDown',
+    customHeaders: { Authorization: `Bearer ${webhook.secret}` }
+  };
+  if (existing && (existing.id !== undefined || existing.id !== null)) {
+    await request<unknown>(`/integrations/${String(existing.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ type: 'Webhook', data: { customHeaders: data.customHeaders, enableNotificationsFor: data.enableNotificationsFor } })
+    });
+  } else {
     await request<unknown>('/integrations', {
       method: 'POST',
-      body: JSON.stringify({
-        type: 'Webhook',
-        data: {
-          friendlyName: 'HostSuite monitoring events',
-          urlToNotify: webhook.url,
-          sendAsJSON: true,
-          postValue: JSON.stringify({
-            monitorID: '*monitorID*',
-            monitorURL: '*monitorURL*',
-            monitorFriendlyName: '*monitorFriendlyName*',
-            alertType: '*alertType*',
-            alertDetails: '*alertDetails*',
-            alertDuration: '*alertDuration*',
-            alertDateTime: '*alertDateTime*',
-            dashboardUrl: '*dashboardUrl*',
-            httpStatusCode: '*httpStatusCode*'
-          }),
-          sendAsQueryString: false,
-          sendAsPostParameters: false,
-          enableNotificationsFor: 'UpAndDown',
-          customHeaders: { Authorization: `Bearer ${webhook.secret}` }
-        }
-      })
+      body: JSON.stringify({ type: 'Webhook', data })
     });
   }
   return true;
