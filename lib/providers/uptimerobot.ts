@@ -133,7 +133,7 @@ export async function createUptimeRobotMonitor(input: {
 }
 
 export async function listUptimeRobotMonitors(): Promise<UptimeRobotMonitor[]> {
-  const payload = await request<unknown>('/monitors');
+  const payload = await request<unknown>('/monitors?limit=100');
   const root = record(payload);
   const candidates = Array.isArray(payload) ? payload
     : Array.isArray(root.items) ? root.items
