@@ -64,11 +64,12 @@ export function Pricing() {
               : [];
             const features = catalogueFeatures.length ? catalogueFeatures : plan.features;
             const tagline = typeof product?.metadata.tagline === 'string' ? product.metadata.tagline : plan.tagline;
+            const publicName = typeof product?.metadata.public_name === 'string' ? product.metadata.public_name : plan.name;
             return (
               <motion.article key={plan.id} initial={false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.5, delay: reduce ? 0 : index * 0.05 }} className="grid gap-6 border-b border-[#E8E1D8] py-8 lg:grid-cols-[0.85fr_0.7fr_1.5fr_auto] lg:items-start lg:gap-8">
                 <div>
                   {plan.popular && <p className="mb-2 font-mono-data text-[9px] font-semibold uppercase tracking-[0.16em] text-[#5D2A86]">Recommended</p>}
-                  <h3 className="font-display text-2xl leading-tight tracking-[-0.04em] text-[#281936]">{plan.name}</h3>
+                  <h3 className="font-display text-2xl leading-tight tracking-[-0.04em] text-[#281936]">{publicName}</h3>
                   <p className="mt-2 max-w-xs text-sm leading-6 text-[#71657B]">{tagline}</p>
                 </div>
                 <div>
