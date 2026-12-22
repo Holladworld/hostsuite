@@ -339,7 +339,7 @@ describe('managed-plan pricing and checkout route', () => {
     expect(mocks.createRecurringPaymentPlan).toHaveBeenCalledTimes(1);
     expect(metadata.auto_renew).toBe(true);
     expect(metadata.renewal_consent_at).toEqual(expect.any(String));
-    expect(metadata.provider_plan_id).toBe('RCP_test_plan');
+    expect(admin.state.order.metadata.provider_plan_id).toBe('RCP_test_plan');
     expect(provider.initialize).toHaveBeenCalledWith(expect.objectContaining({ recurringPlanId: 'RCP_test_plan' }));
   });
 
