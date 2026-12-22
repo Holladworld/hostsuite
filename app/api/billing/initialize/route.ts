@@ -177,11 +177,14 @@ export async function POST(request: Request) {
               return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
             }
             const supplierTld = supplierQuote.data;
-            const supplierRegistrationCost = supplierTld?.prices.register;
-            if (typeof supplierRegistrationCost !== 'number' || !Number.isFinite(supplierRegistrationCost) || supplierRegistrationCost <= 0) {
-              console.error('Domain registration price missing from supplier catalogue:', { domain: requestedDomain, tld: requestedTld });
+            const supplierPrices = supplierTld?.prices;
+            if (!supplierPrices || !(['register', 'renew', 'transfer'] as const).every((operation) =>
+              typeof supplierPrices[operation] === 'number' && Number.isFinite(supplierPrices[operation]) && supplierPrices[operation]! > 0
+            )) {
+              console.error('Complete domain operation pricing is missing from supplier catalogue:', { domain: requestedDomain, tld: requestedTld });
               return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
             }
+            const supplierRegistrationCost = supplierPrices.register!;
             const expectedPriceRaw = request.headers.get('x-domain-quoted-price');
             const expectedPriceFromMetadata = parsed.data.metadata?.[productId]?.expectedDomainPrice;
             const expectedPrice = expectedPriceRaw !== null
@@ -190,11 +193,15 @@ export async function POST(request: Request) {
             if (!Number.isFinite(expectedPrice) || expectedPrice <= 0) {
               return NextResponse.json({ error: 'Refresh the live domain quote and review the current price before payment.' }, { status: 409 });
             }
-            const { data: registrationPrice, error: savedPriceError } = await admin.from('billing_domain_operation_prices')
-              .select('markup_pct,supplier_cost,retail_price,quote_status,verified_at')
-              .eq('product_id', productId).eq('operation', 'register').eq('term_years',1).eq('active',true).maybeSingle();
+            const { data: savedOperationPrices, error: savedPriceError } = await admin.from('billing_domain_operation_prices')
+              .select('operation,markup_pct,supplier_cost,retail_price,quote_status,verified_at')
+              .eq('product_id', productId).eq('term_years',1).eq('active',true);
             if (savedPriceError) throw savedPriceError;
-            if (!registrationPrice || !isLiveVerifiedDomainRegistrationPrice(registrationPrice)) {
+            const savedByOperation = new Map((savedOperationPrices ?? []).map((row) => [row.operation, row]));
+            const allOperationsVerified = (['register', 'renew', 'transfer'] as const)
+              .every((operation) => isLiveVerifiedDomainRegistrationPrice(savedByOperation.get(operation)));
+            const registrationPrice = savedByOperation.get('register');
+            if (!allOperationsVerified || !registrationPrice) {
               return NextResponse.json({ error: customerMessages.domainPriceUnavailable }, { status: 409 });
             }
             const markupPct = Number(registrationPrice.markup_pct);
