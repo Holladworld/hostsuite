@@ -2,6 +2,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { getProviderByName } from '@/lib/providers';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { DomainContact, ProviderResult } from '@/lib/providers/types';
+import { createUptimeRobotMonitor } from '@/lib/providers/uptimerobot';
 
 type ServiceInstance = {
   id: string;
@@ -145,13 +146,52 @@ async function pointRegisteredDomainToTruehost(
 }
 
 async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome> {
-  const provider = getProviderByName(instance.provider);
   const config = instance.configuration ?? {};
   const admin = createAdminSupabaseClient();
   const { data: product, error: productError } = instance.product_id
     ? await admin.from('billing_products').select('id,metadata').eq('id', instance.product_id).maybeSingle()
     : { data: null, error: null };
   if (productError) throw productError;
+  const productMetadata = product?.metadata && typeof product.metadata === 'object' && !Array.isArray(product.metadata)
+    ? product.metadata as Record<string, unknown> : {};
+
+  if (instance.service_type === 'other' && productMetadata.service_kind === 'availability_monitoring') {
+    const websiteUrl = stringConfig(config, 'websiteUrl');
+    if (!websiteUrl) {
+      return { ok: false, status: 'provisioning_failed', code: 'INVALID_CONFIGURATION', message: 'Website availability monitoring requires a valid website URL.' };
+    }
+    let monitor;
+    try {
+      const hostname = new URL(websiteUrl).hostname;
+      monitor = await createUptimeRobotMonitor({
+        websiteUrl,
+        friendlyName: `HostSuite · ${hostname}`,
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'UptimeRobot monitor setup failed.';
+      const code = detail === 'UPTIMEROBOT_NOT_CONFIGURED' ? 'NOT_CONFIGURED'
+        : detail === 'INVALID_MONITOR_URL' || detail === 'PRIVATE_MONITOR_URL_NOT_ALLOWED' ? 'INVALID_CONFIGURATION'
+          : 'PROVIDER_ERROR';
+      return { ok: false, status: 'provisioning_failed', code, message: code === 'NOT_CONFIGURED'
+        ? 'UptimeRobot is not connected. Monitoring setup is paused until the provider API key is configured.'
+        : code === 'INVALID_CONFIGURATION'
+          ? 'Enter a public website URL using HTTP or HTTPS.'
+          : 'UptimeRobot could not create the website monitor. The service is paused for safe retry.' };
+    }
+    const termMonths = Number(productMetadata.term_months ?? 1);
+    const paidAt = instance.paid_at ? new Date(instance.paid_at) : new Date();
+    const expiresAt = Number.isInteger(termMonths) && termMonths > 0 && termMonths <= 120
+      ? addMonthsUtc(paidAt, termMonths).toISOString()
+      : undefined;
+    return {
+      ok: true,
+      status: 'active',
+      providerResourceId: monitor.id,
+      ...(expiresAt ? { expiresAt, renewalDueAt: expiresAt } : {}),
+    };
+  }
+
+  const provider = getProviderByName(instance.provider);
 
   if (instance.service_type === 'domain') {
     const domain = stringConfig(config, 'domain') || stringConfig(config, 'requestedDomain');
