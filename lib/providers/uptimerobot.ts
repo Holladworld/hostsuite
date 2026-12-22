@@ -1,0 +1,154 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+
+const API_BASE = 'https://api.uptimerobot.com/v3';
+
+type JsonRecord = Record<string, unknown>;
+
+export type UptimeRobotMonitor = {
+  id: string;
+  friendlyName: string;
+  url: string;
+  status: string;
+  uptimeRatio?: number | null;
+  responseTime?: number | null;
+};
+
+function runtimeEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  try {
+    const runtime = getCloudflareContext().env as unknown as Record<string, string | undefined>;
+    for (const [key, value] of Object.entries(runtime)) if (typeof value === 'string') env[key] = value;
+  } catch { /* Local Node execution falls back to process.env. */ }
+  return env;
+}
+
+export function getUptimeRobotConfig(env: NodeJS.ProcessEnv = runtimeEnvironment()) {
+  const apiKey = env.UPTIMEROBOT_API_KEY?.trim();
+  if (!apiKey) return null;
+  const alertContactId = env.UPTIMEROBOT_ALERT_CONTACT_ID?.trim();
+  return {
+    apiKey,
+    alertContactId: alertContactId && /^\d+$/.test(alertContactId) ? Number(alertContactId) : null,
+  };
+}
+
+function record(value: unknown): JsonRecord {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonRecord : {};
+}
+
+function responseData(value: unknown): unknown {
+  const root = record(value);
+  return root.data ?? root.result ?? value;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, fetcher: typeof fetch = fetch): Promise<T> {
+  const config = getUptimeRobotConfig();
+  if (!config) throw new Error('UPTIMEROBOT_NOT_CONFIGURED');
+  const response = await fetcher(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.apiKey}`,
+      ...(init.headers ?? {}),
+    },
+  });
+  const text = await response.text();
+  let payload: unknown = null;
+  try { payload = text ? JSON.parse(text) : null; } catch { /* Preserve a safe status-only error below. */ }
+  if (!response.ok) {
+    const error = record(payload);
+    const message = typeof error.message === 'string' ? error.message : `UptimeRobot returned HTTP ${response.status}.`;
+    throw new Error(`UPTIMEROBOT_API_ERROR:${response.status}:${message.slice(0, 300)}`);
+  }
+  return responseData(payload) as T;
+}
+
+export function validatePublicMonitorUrl(value: string): string {
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error('INVALID_MONITOR_URL'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('INVALID_MONITOR_URL');
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host.includes('.') && host !== 'localhost') throw new Error('INVALID_MONITOR_URL');
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new Error('PRIVATE_MONITOR_URL_NOT_ALLOWED');
+  }
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a,b] = ipv4.slice(1).map(Number);
+    if (ipv4.slice(1).some((part) => Number(part) > 255)
+      || a === 0 || a === 10 || a === 127 || a >= 224
+      || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168)) throw new Error('PRIVATE_MONITOR_URL_NOT_ALLOWED');
+  }
+  if (host === '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) {
+    throw new Error('PRIVATE_MONITOR_URL_NOT_ALLOWED');
+  }
+  url.hash = '';
+  return url.toString();
+}
+
+export async function createUptimeRobotMonitor(input: {
+  websiteUrl: string;
+  friendlyName: string;
+}): Promise<UptimeRobotMonitor> {
+  const config = getUptimeRobotConfig();
+  if (!config) throw new Error('UPTIMEROBOT_NOT_CONFIGURED');
+  const url = validatePublicMonitorUrl(input.websiteUrl);
+  const payload = await request<unknown>('/monitors', {
+    method: 'POST',
+    body: JSON.stringify({
+      friendlyName: input.friendlyName.slice(0, 100),
+      type: 'HTTP',
+      url,
+      interval: 300,
+      timeout: 30,
+      ...(config.alertContactId ? {
+        assignedAlertContacts: [{ alertContactId: config.alertContactId, threshold: 0, recurrence: 0 }],
+      } : {}),
+    }),
+  });
+  const data = record(payload);
+  const id = data.id ?? record(data.monitor).id;
+  if (id === undefined || id === null) throw new Error('UPTIMEROBOT_INVALID_CREATE_RESPONSE');
+  return {
+    id: String(id),
+    friendlyName: String(data.friendlyName ?? input.friendlyName),
+    url: String(data.url ?? url),
+    status: String(data.status ?? 'UNKNOWN'),
+    ...(typeof data.uptimeRatio === 'number' ? { uptimeRatio: data.uptimeRatio } : {}),
+    ...(typeof data.responseTime === 'number' ? { responseTime: data.responseTime } : {}),
+  };
+}
+
+export async function getUptimeRobotMonitor(monitorId: string): Promise<UptimeRobotMonitor> {
+  if (!/^\d+$/.test(monitorId)) throw new Error('INVALID_MONITOR_ID');
+  const payload = await request<unknown>(`/monitors/${monitorId}`);
+  const data = record(payload);
+  const monitor = record(data.monitor ?? data);
+  if (monitor.id === undefined) throw new Error('UPTIMEROBOT_MONITOR_NOT_FOUND');
+  return {
+    id: String(monitor.id),
+    friendlyName: String(monitor.friendlyName ?? ''),
+    url: String(monitor.url ?? ''),
+    status: String(monitor.status ?? 'UNKNOWN'),
+    ...(typeof monitor.uptimeRatio === 'number' ? { uptimeRatio: monitor.uptimeRatio } : {}),
+    ...(typeof monitor.responseTime === 'number' ? { responseTime: monitor.responseTime } : {}),
+  };
+}
+
+export async function listUptimeRobotIncidents(monitorId: string, limit = 20): Promise<unknown[]> {
+  if (!/^\d+$/.test(monitorId)) throw new Error('INVALID_MONITOR_ID');
+  const boundedLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const query = new URLSearchParams({ monitor_id: monitorId, limit: String(boundedLimit) });
+  const payload = await request<unknown>(`/incidents?${query.toString()}`);
+  const data = record(payload);
+  const incidents = data.items ?? data.incidents ?? data.results;
+  return Array.isArray(incidents) ? incidents : [];
+}
+
+export async function deleteUptimeRobotMonitor(monitorId: string): Promise<void> {
+  if (!/^\d+$/.test(monitorId)) throw new Error('INVALID_MONITOR_ID');
+  await request<unknown>(`/monitors/${monitorId}`, { method: 'DELETE' });
+}
