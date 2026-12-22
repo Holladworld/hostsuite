@@ -7,6 +7,7 @@ import { domainMatchesProductExtension, getCheckoutProviderBlock, getProductProv
 import { getWhoGoHostTldPricingForExtension } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { customerMessages } from '@/lib/customer-messages';
+import { verifyUptimeRobotConnection } from '@/lib/providers/uptimerobot';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
@@ -78,6 +79,9 @@ export async function POST(request: Request) {
       }
       if (!['domain', 'hosting', 'email', 'website', 'managed_service', 'other'].includes(product.product_type)) {
         return NextResponse.json({ error: 'This service is not available for online purchase yet.' }, { status: 409 });
+      }
+      if (product.metadata?.service_kind === 'availability_monitoring' && !(await verifyUptimeRobotConnection())) {
+        return NextResponse.json({ error: 'Website monitoring checkout is temporarily unavailable because the UptimeRobot connection has not passed verification.' }, { status: 409 });
       }
       if (product.billing_mode !== 'one_time') {
         return NextResponse.json({ error: 'This service is not available for online purchase yet.' }, { status: 409 });
