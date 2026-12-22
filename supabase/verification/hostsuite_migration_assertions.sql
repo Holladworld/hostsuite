@@ -352,7 +352,7 @@ BEGIN
     test_user_id, launch_product.id, 'paystack',
     'HS-CI-DUPLICATE-' || gen_random_uuid()::text,
     'HS-CI-DUPLICATE-' || gen_random_uuid()::text,
-    idempotency_key, order_metadata
+    test_idempotency_key, order_metadata
   ) AS created;
 
   IF duplicate_order_id IS DISTINCT FROM created_order_id
@@ -362,7 +362,7 @@ BEGIN
   END IF;
 
   BEGIN
-    PERFORM public.create_managed_plan_checkout_order(
+    PERFORM created.order_id FROM public.create_managed_plan_checkout_order(
       test_user_id, launch_product.id, 'paystack',
       'HS-CI-LAUNCH-RENEW-' || gen_random_uuid()::text,
       'HS-CI-LAUNCH-RENEW-' || gen_random_uuid()::text,
@@ -420,7 +420,7 @@ BEGIN
   SELECT total, payment_fee_total INTO order_total, order_fee
   FROM public.billing_orders WHERE id=duplicate_order_id;
   SELECT total, payment_fee_total INTO invoice_total, invoice_fee
-  FROM public.billing_invoices WHERE order_id=duplicate_order_id;
+  FROM public.billing_invoices AS invoice WHERE invoice.order_id=duplicate_order_id;
 
   IF order_total <> total_amount OR order_fee <> fee_amount
     OR invoice_total <> total_amount OR invoice_fee <> fee_amount THEN
