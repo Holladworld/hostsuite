@@ -74,7 +74,10 @@ export function CommerceCart() {
           if (!response.ok) throw new Error(result.error || 'The catalogue could not be checked.');
           return { products: [...(result.products ?? []), ...(result.hostingOptions ?? []), ...(result.setupOptions ?? [])], checkoutFee: result.checkoutFee ?? null, paymentProviders: result.paymentProviders ?? [] };
         }));
-        const available = Object.fromEntries(results.flatMap((result) => result.products).map((product) => [product.id, product]));
+        const available = results.reduce<Record<string, Product>>((catalogue, result) => {
+          for (const product of result.products as Product[]) catalogue[product.id] = product;
+          return catalogue;
+        }, {});
         setProducts(available);
         setCheckoutFeeRule(results.find((result) => result.checkoutFee)?.checkoutFee ?? null);
         const availablePaymentProviders = Array.from(new Set(results.flatMap((result) => result.paymentProviders)));
