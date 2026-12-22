@@ -156,7 +156,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Your payment session is being prepared. Please retry in a moment; do not start another payment.' }, { status: 409 });
     }
 
-    const orderMetadata = order.metadata && typeof order.metadata === 'object' && !Array.isArray(order.metadata)
+    let orderMetadata = order.metadata && typeof order.metadata === 'object' && !Array.isArray(order.metadata)
       ? order.metadata as Record<string, unknown>
       : {};
     let effectiveRecurringPlanId = typeof orderMetadata.provider_plan_id === 'string' && orderMetadata.provider_plan_id
@@ -183,6 +183,7 @@ export async function POST(request: Request) {
           .maybeSingle();
         if (planMetadataError) throw planMetadataError;
         if (!savedPlanMetadata) throw new Error('RECURRING_PLAN_METADATA_PERSIST_FAILED');
+        orderMetadata = { ...orderMetadata, provider_plan_id: effectiveRecurringPlanId };
         const { error: productMetadataError } = await admin.from('billing_products')
           .update({ metadata: { ...plan.metadata, [metadataKey]: effectiveRecurringPlanId } })
           .eq('id', plan.id);
@@ -205,7 +206,7 @@ export async function POST(request: Request) {
     } catch (providerError) {
       if (providerAuthorizationReceived || (providerInitializationStarted && isAmbiguousPaymentInitializationError(providerError))) {
         try {
-          await markPaymentInitializationUncertain(admin, order.id, paymentClaim.claimAt, order.metadata);
+          await markPaymentInitializationUncertain(admin, order.id, paymentClaim.claimAt, orderMetadata);
         } catch (reconciliationError) {
           console.error('Unable to hold ambiguous managed-plan payment for reconciliation', reconciliationError);
         }
