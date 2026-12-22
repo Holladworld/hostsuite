@@ -15,6 +15,7 @@ type Plan = {
   includedServiceKinds: string[];
   launchAnnual: number | null;
   standard: { monthly: number | null; quarterly: number | null; yearly: number | null };
+  pricingStage: 'launch' | 'standard' | 'mixed';
 };
 type Draft = Omit<Plan, 'launchAnnual' | 'standard'> & {
   launchAnnual: string;
@@ -26,6 +27,8 @@ export function ManagedPlanCataloguePanel() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
+  const [pricingStage, setPricingStage] = useState<'launch' | 'standard' | 'mixed'>('mixed');
+  const [savingStage, setSavingStage] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -35,6 +38,8 @@ export function ManagedPlanCataloguePanel() {
       if (!response.ok) throw new Error(result.error || 'Unable to load managed plans.');
       const items = result.plans ?? [];
       setPlans(items);
+      const stages = new Set(items.map((item) => item.pricingStage));
+      setPricingStage(stages.size === 1 ? items[0]?.pricingStage ?? 'mixed' : 'mixed');
       setDrafts(Object.fromEntries(items.map((plan) => [plan.planKey, {
         planKey: plan.planKey,
         name: plan.name,
@@ -56,6 +61,25 @@ export function ManagedPlanCataloguePanel() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  async function changePricingStage(nextStage: 'launch' | 'standard') {
+    setSavingStage(true);
+    try {
+      const response = await fetch('/api/admin/billing/managed-catalogue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pricingStage: nextStage }),
+      });
+      const result = await response.json() as { success?: boolean; error?: string };
+      if (!response.ok || !result.success) throw new Error(result.error || 'Unable to change public pricing stage.');
+      toast.success(nextStage === 'launch' ? 'Launch offer is now public.' : 'Standard subscription pricing is now public.');
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Unable to change public pricing stage.');
+    } finally {
+      setSavingStage(false);
+    }
+  }
 
   async function save(planKey: string) {
     const draft = drafts[planKey];
@@ -104,6 +128,27 @@ export function ManagedPlanCataloguePanel() {
         <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={saving !== null}>
           <RefreshCw className="mr-2 h-4 w-4" />Refresh
         </Button>
+      </div>
+      <div className="rounded-xl border bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="font-semibold">Public pricing stage</h4>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+              Choose which price schedule customers can purchase. This switches both managed plans together; it does not change their prices.
+            </p>
+            <p className="mt-2 text-xs font-medium">
+              Current: {pricingStage === 'launch' ? 'Launch offer' : pricingStage === 'standard' ? 'Standard pricing' : 'Mixed or unavailable configuration'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant={pricingStage === 'launch' ? 'default' : 'outline'} disabled={savingStage || pricingStage === 'launch'} onClick={() => void changePricingStage('launch')}>
+              {savingStage ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Make launch offer public
+            </Button>
+            <Button type="button" size="sm" variant={pricingStage === 'standard' ? 'default' : 'outline'} disabled={savingStage || pricingStage === 'standard'} onClick={() => void changePricingStage('standard')}>
+              {savingStage ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Switch to standard pricing
+            </Button>
+          </div>
+        </div>
       </div>
       {plans.map((plan) => {
         const draft = drafts[plan.planKey];
