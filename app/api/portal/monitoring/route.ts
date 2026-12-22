@@ -85,10 +85,45 @@ export async function GET(request: Request) {
       };
     });
 
+    const serviceInstanceIds = entitledInstances.map((instance) => instance.id);
+    const [{ data: incidents, error: incidentError }, { data: preferences, error: preferenceError }] = serviceInstanceIds.length
+      ? await Promise.all([
+        admin.from('monitoring_incidents')
+          .select('id,service_instance_id,event_type,event_status,message,occurred_at,duration_seconds')
+          .in('service_instance_id', serviceInstanceIds)
+          .order('occurred_at', { ascending: false })
+          .limit(100),
+        admin.from('monitoring_notification_preferences')
+          .select('service_instance_id,email_enabled,dashboard_enabled')
+          .in('service_instance_id', serviceInstanceIds),
+      ])
+      : [{ data: [], error: null }, { data: [], error: null }];
+    if (incidentError) throw incidentError;
+    if (preferenceError) throw preferenceError;
+
+    const incidentsByService = new Map<string, typeof incidents>();
+    for (const incident of incidents ?? []) {
+      const current = incidentsByService.get(incident.service_instance_id) ?? [];
+      current.push(incident);
+      incidentsByService.set(incident.service_instance_id, current);
+    }
+    const preferencesByService = new Map((preferences ?? []).map((item) => [item.service_instance_id, item]));
+    const monitorsWithHistory = monitors.map((monitor) => {
+      const prefs = preferencesByService.get(monitor.serviceInstanceId);
+      return {
+        ...monitor,
+        incidents: incidentsByService.get(monitor.serviceInstanceId) ?? [],
+        notificationPreferences: {
+          emailEnabled: prefs?.email_enabled ?? true,
+          dashboardEnabled: prefs?.dashboard_enabled ?? true,
+        },
+      };
+    });
+
     return NextResponse.json({
       entitled: monitors.length > 0 || includedInPlan,
       includedInPlan,
-      monitors,
+      monitors: monitorsWithHistory,
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('Customer monitoring dashboard could not load:', error);
