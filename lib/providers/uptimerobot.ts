@@ -25,11 +25,7 @@ function runtimeEnvironment(): NodeJS.ProcessEnv {
 export function getUptimeRobotConfig(env: NodeJS.ProcessEnv = runtimeEnvironment()) {
   const apiKey = env.UPTIMEROBOT_API_KEY?.trim();
   if (!apiKey) return null;
-  const alertContactId = env.UPTIMEROBOT_ALERT_CONTACT_ID?.trim();
-  return {
-    apiKey,
-    alertContactId: alertContactId && /^\d+$/.test(alertContactId) ? Number(alertContactId) : null,
-  };
+  return { apiKey };
 }
 
 function record(value: unknown): JsonRecord {
@@ -114,9 +110,6 @@ export async function createUptimeRobotMonitor(input: {
       url,
       interval: 300,
       timeout: 30,
-      ...(config.alertContactId ? {
-        assignedAlertContacts: [{ alertContactId: config.alertContactId, threshold: 0, recurrence: 0 }],
-      } : {}),
     }),
   });
   const data = record(payload);
@@ -132,13 +125,16 @@ export async function createUptimeRobotMonitor(input: {
   };
 }
 
+let monitorInventoryCache: { expiresAt: number; monitors: UptimeRobotMonitor[] } | null = null;
+
 export async function listUptimeRobotMonitors(): Promise<UptimeRobotMonitor[]> {
+  if (monitorInventoryCache && monitorInventoryCache.expiresAt > Date.now()) return monitorInventoryCache.monitors;
   const payload = await request<unknown>('/monitors?limit=100');
   const root = record(payload);
   const candidates = Array.isArray(payload) ? payload
     : Array.isArray(root.items) ? root.items
       : Array.isArray(root.monitors) ? root.monitors : [];
-  return candidates.flatMap((value) => {
+  const monitors = candidates.flatMap((value) => {
     const monitor = record(value);
     if (monitor.id === undefined || monitor.id === null) return [];
     return [{
@@ -150,6 +146,8 @@ export async function listUptimeRobotMonitors(): Promise<UptimeRobotMonitor[]> {
       ...(typeof monitor.responseTime === 'number' ? { responseTime: monitor.responseTime } : {}),
     }];
   });
+  monitorInventoryCache = { expiresAt: Date.now() + 60_000, monitors };
+  return monitors;
 }
 
 export async function getUptimeRobotMonitor(monitorId: string): Promise<UptimeRobotMonitor> {
