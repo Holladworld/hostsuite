@@ -24,8 +24,9 @@ function runtimeEnvironment(): NodeJS.ProcessEnv {
 
 export function getUptimeRobotConfig(env: NodeJS.ProcessEnv = runtimeEnvironment()) {
   const apiKey = env.UPTIMEROBOT_API_KEY?.trim();
-  if (!apiKey) return null;
-  return { apiKey };
+  const operationsEmail = env.UPTIMEROBOT_OPERATIONS_EMAIL?.trim().toLowerCase();
+  if (!apiKey || !operationsEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(operationsEmail)) return null;
+  return { apiKey, operationsEmail };
 }
 
 function record(value: unknown): JsonRecord {
@@ -95,9 +96,71 @@ export async function verifyUptimeRobotConnection(): Promise<boolean> {
   }
 }
 
+export type UptimeRobotAlertContact = {
+  id: number;
+  type: string;
+  value: string | null;
+  status: string;
+};
+
+function alertContactStatus(value: unknown): string {
+  if (typeof value === 'number') return value === 2 ? 'active' : value === 1 ? 'paused' : value === 0 ? 'pending' : 'unknown';
+  const normalized = String(value ?? '').toLowerCase();
+  if (normalized.includes('active')) return 'active';
+  if (normalized.includes('pause')) return 'paused';
+  if (normalized.includes('pending') || normalized.includes('not_activated')) return 'pending';
+  return 'unknown';
+}
+
+export async function ensureUptimeRobotEmailAlertContact(email: string): Promise<UptimeRobotAlertContact> {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error('INVALID_ALERT_EMAIL');
+  const payload = await request<unknown>('/alert-contacts?limit=200');
+  const root = record(payload);
+  const contacts = Array.isArray(payload) ? payload : Array.isArray(root.data) ? root.data : [];
+  const existing = contacts.map(record).find((contact) =>
+    String(contact.type ?? '').toLowerCase() === 'email'
+    && String(contact.value ?? '').trim().toLowerCase() === normalizedEmail
+  );
+  if (existing) {
+    const id = Number(existing.id);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('UPTIMEROBOT_INVALID_ALERT_CONTACT');
+    return {
+      id,
+      type: 'Email',
+      value: normalizedEmail,
+      status: alertContactStatus(existing.status),
+    };
+  }
+
+  const created = await request<unknown>('/alert-contacts', {
+    method: 'POST',
+    headers: {
+      'x-uptimerobot-client': 'HostSuite',
+      'x-uptimerobot-command': 'createAlertContact',
+    },
+    body: JSON.stringify({
+      type: 'Email',
+      friendlyName: 'HostSuite website monitoring',
+      enableNotificationsFor: 3,
+      value: normalizedEmail,
+    }),
+  });
+  const contact = record(created);
+  const id = Number(contact.id);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('UPTIMEROBOT_INVALID_ALERT_CONTACT_RESPONSE');
+  return {
+    id,
+    type: 'Email',
+    value: normalizedEmail,
+    status: alertContactStatus(contact.status),
+  };
+}
+
 export async function createUptimeRobotMonitor(input: {
   websiteUrl: string;
   friendlyName: string;
+  alertContactIds?: number[];
 }): Promise<UptimeRobotMonitor> {
   const config = getUptimeRobotConfig();
   if (!config) throw new Error('UPTIMEROBOT_NOT_CONFIGURED');
@@ -110,7 +173,18 @@ export async function createUptimeRobotMonitor(input: {
       url,
       interval: 300,
       timeout: 30,
+      ...(input.alertContactIds?.length ? {
+        assignedAlertContacts: Array.from(new Set(input.alertContactIds)).map((alertContactId) => ({
+          alertContactId,
+          threshold: 0,
+          recurrence: 0,
+        })),
+      } : {}),
     }),
+    headers: {
+      'x-uptimerobot-client': 'HostSuite',
+      'x-uptimerobot-command': 'createMonitor',
+    },
   });
   const data = record(payload);
   const id = data.id ?? record(data.monitor).id;
