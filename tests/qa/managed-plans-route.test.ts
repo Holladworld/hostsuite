@@ -56,6 +56,7 @@ function createAdmin(feePassToCustomer = true) {
       total: 0,
       provider_reference: 'HS-PAYSTACK-TEST',
       payment_authorization_url: null as string | null,
+      payment_initialized_at: null as string | null,
     },
     rpcArgs: [] as Array<{ name: string; args: Record<string, unknown> }>,
   };
@@ -82,23 +83,31 @@ function createAdmin(feePassToCustomer = true) {
         };
       }
       if (table === 'billing_orders') {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: vi.fn(async () => ({ data: { ...state.order }, error: null })),
-              })),
-            })),
-          })),
-          update: vi.fn((values: Record<string, unknown>) => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(async () => {
-                Object.assign(state.order, values);
-                return { error: null };
-              }),
-            })),
-          })),
-        };
+        let selected = '';
+        let updateValues: Record<string, unknown> | null = null;
+        const query: Record<string, any> = {};
+        query.select = vi.fn((columns: string) => { selected = columns; return query; });
+        query.eq = vi.fn(() => query);
+        query.is = vi.fn(() => query);
+        query.or = vi.fn(() => query);
+        query.single = vi.fn(async () => ({ data: { ...state.order }, error: null }));
+        query.maybeSingle = vi.fn(async () => {
+          if (selected === 'status,payment_authorization_url') {
+            return { data: { status: state.order.status, payment_authorization_url: state.order.payment_authorization_url }, error: null };
+          }
+          if (updateValues?.payment_authorization_url) {
+            Object.assign(state.order, updateValues);
+            return { data: { id: state.order.id }, error: null };
+          }
+          if (updateValues?.payment_initialized_at) {
+            if (state.order.payment_initialized_at) return { data: null, error: null };
+            Object.assign(state.order, updateValues);
+            return { data: { id: state.order.id }, error: null };
+          }
+          return { data: null, error: null };
+        });
+        query.update = vi.fn((values: Record<string, unknown>) => { updateValues = values; return query; });
+        return query;
       }
       throw new Error(`Unexpected table: ${table}`);
     }),
