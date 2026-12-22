@@ -197,10 +197,15 @@ async function provisionOne(instance: ServiceInstance): Promise<ProvisionOutcome
     // Control-panel sessions are short-lived. Generate them on demand from the authenticated portal, never persist them in service records.
     const termMonths = Number(productMetadata.term_months ?? 0);
     const paidAt = instance.paid_at ? new Date(instance.paid_at) : new Date();
-    const renewalDueAt = Number.isInteger(termMonths) && termMonths > 0 && termMonths <= 120
+    const expiresAt = Number.isInteger(termMonths) && termMonths > 0 && termMonths <= 120
       ? addMonthsUtc(paidAt, termMonths).toISOString()
       : undefined;
-    return { ok: true, status: 'active', providerResourceId: result.data.externalId, ...(renewalDueAt ? { renewalDueAt } : {}) };
+    return {
+      ok: true,
+      status: 'active',
+      providerResourceId: result.data.externalId,
+      ...(expiresAt ? { expiresAt, renewalDueAt: expiresAt } : {}),
+    };
   }
 
   if (instance.service_type === 'email') {
