@@ -38,9 +38,7 @@ export async function GET() {
     }
     const { data, error } = await admin.from('billing_products')
       .select('id,name,description,price,currency,product_type,metadata')
-      .eq('active', true)
       .eq('metadata->>catalogue_group', 'individual')
-      .eq('metadata->>fulfilment', 'manual')
       .order('price', { ascending: true });
     if (error) throw error;
 
@@ -48,6 +46,8 @@ export async function GET() {
       paymentProviders: getAvailablePaymentProviders(),
       products: (data ?? []).map((product) => ({
         id: product.id,
+        active: product.active,
+        availableForPurchase: product.active && product.metadata?.fulfilment === 'manual',
         name: product.name,
         description: product.description,
         price: Number(product.price),
