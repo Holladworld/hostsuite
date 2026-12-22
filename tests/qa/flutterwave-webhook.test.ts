@@ -4,18 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   createAdminSupabaseClient: vi.fn(),
   processFlutterwaveManagedPlanEvent: vi.fn(),
+  findFlutterwaveSubscriptionByTransaction: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase-admin', () => ({ createAdminSupabaseClient: mocks.createAdminSupabaseClient }));
 vi.mock('@/lib/billing/managed-plan-webhook-events', () => ({
   processFlutterwaveManagedPlanEvent: mocks.processFlutterwaveManagedPlanEvent,
+  findFlutterwaveSubscriptionByTransaction: mocks.findFlutterwaveSubscriptionByTransaction,
 }));
 vi.mock('@/lib/services/provisioning', () => ({ provisionServiceInstance: vi.fn() }));
 vi.mock('@/lib/billing/managed-plan-settlement', () => ({ activateManagedPlanSubscription: vi.fn() }));
 
 import { POST } from '@/app/api/billing/flutterwave/webhook/route';
 
-function makeAdmin(orderStatus = 'pending') {
+function makeAdmin(orderStatus = 'pending', orderMetadata: Record<string, unknown> = {}) {
   const state = {
     orderUpdates: [] as Array<Record<string, unknown>>,
     invoiceUpdates: [] as Array<Record<string, unknown>>,
@@ -30,7 +32,7 @@ function makeAdmin(orderStatus = 'pending') {
         user_id: 'user-123',
         total: 129000,
         currency: 'NGN',
-        metadata: {},
+        metadata: orderMetadata,
         status: orderStatus,
         paid_at: null,
         provider: 'flutterwave',
@@ -117,6 +119,7 @@ describe('Flutterwave webhook payment-state handling', () => {
     process.env.FLW_SECRET_HASH = 'test-secret-hash';
     process.env.FLW_SECRET_KEY = 'flutterwave-test-secret';
     mocks.processFlutterwaveManagedPlanEvent.mockResolvedValue(false);
+    mocks.findFlutterwaveSubscriptionByTransaction.mockResolvedValue('flw-subscription-789');
   });
 
   afterEach(() => {
@@ -176,6 +179,28 @@ describe('Flutterwave webhook payment-state handling', () => {
     expect(admin.state.rpcCalls).not.toContainEqual(expect.objectContaining({
       name: 'settle_verified_billing_order',
     }));
+  });
+
+  it('stores the provider subscription ID for an auto-renewing Flutterwave plan', async () => {
+    const admin = makeAdmin('pending', {
+      source: 'managed_plan',
+      auto_renew: true,
+      provider_plan_id: 'flw-plan-123',
+      customer_email: 'client@example.com',
+    });
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    const activate = await import('@/lib/billing/managed-plan-settlement');
+    vi.mocked(activate.activateManagedPlanSubscription).mockResolvedValue(true);
+    vi.stubGlobal('fetch', vi.fn(async () => verifiedResponse('successful')));
+
+    const response = await POST(webhookRequest('successful'));
+
+    expect(response.status).toBe(200);
+    expect(mocks.findFlutterwaveSubscriptionByTransaction).toHaveBeenCalledWith(456, 'flutterwave-test-secret');
+    expect(activate.activateManagedPlanSubscription).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'order-123', provider: 'flutterwave' }),
+      expect.objectContaining({ id: 'flw-subscription-789', planId: 'flw-plan-123' }),
+    );
   });
 
   it('accepts the HMAC-SHA256 flutterwave-signature format', async () => {
