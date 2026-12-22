@@ -32,6 +32,7 @@ export async function GET() {
         name: typeof metadata.public_name === 'string' ? metadata.public_name : (planKey === 'starter_ops' ? 'Starter Ops' : 'Managed Growth'),
         tagline: typeof metadata.tagline === 'string' ? metadata.tagline : '',
         features: Array.isArray(metadata.features) ? metadata.features.filter((item: unknown): item is string => typeof item === 'string') : [],
+        includedServiceKinds: Array.isArray(metadata.included_service_kinds) ? metadata.included_service_kinds.filter((item: unknown): item is string => typeof item === 'string') : [],
         launchAnnual: launch ? Number(launch.price) : null,
         standard,
       };
@@ -48,6 +49,7 @@ const updateSchema = z.object({
   name: z.string().trim().min(2).max(100),
   tagline: z.string().trim().max(300),
   features: z.array(z.string().trim().min(1).max(180)).min(1).max(20),
+  includedServiceKinds: z.array(z.enum(['email_setup','website_business_audit','ga4_setup','search_console_setup','availability_monitoring'])).max(5),
   launchAnnual: z.number().finite().int().min(1).max(100000000),
   standard: z.object({
     monthly: z.number().finite().int().min(1).max(100000000),
@@ -69,6 +71,7 @@ export async function PATCH(request: Request) {
       p_features: parsed.data.features,
       p_launch_annual: parsed.data.launchAnnual,
       p_standard_prices: parsed.data.standard,
+      p_included_service_kinds: parsed.data.includedServiceKinds,
     });
     if (error) {
       if (error.message.includes('MANAGED_PLAN_CATALOGUE_INCOMPLETE')) {
