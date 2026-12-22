@@ -60,7 +60,7 @@ export async function GET(request: Request) {
         excerpt: item.excerpt ?? '',
         category: item.category,
         source: 'Help Centre' as const,
-        href: `/help/${encodeURIComponent(item.slug)}`,
+        href: `/knowledge/${encodeURIComponent(item.slug)}`,
       })),
       ...(hostSuiteArticles.data ?? []).map((item) => ({
         id: `hostsuite-article-${item.id}`,
