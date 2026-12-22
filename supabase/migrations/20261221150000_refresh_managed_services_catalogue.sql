@@ -258,6 +258,13 @@ SET metadata = metadata || jsonb_build_object(
       'Google Analytics 4 and Search Console setup',
       'Priority WhatsApp support'
     )
+  END,
+  'included_service_kinds', CASE metadata->>'plan_key'
+    WHEN 'starter_ops' THEN jsonb_build_array('email_setup')
+    WHEN 'managed_growth' THEN jsonb_build_array(
+      'email_setup','website_business_audit','ga4_setup',
+      'search_console_setup','availability_monitoring'
+    )
   END
 ), updated_at=now()
 WHERE product_type='managed_service'
@@ -714,7 +721,8 @@ CREATE OR REPLACE FUNCTION public.admin_update_managed_plan_catalogue(
   p_tagline text,
   p_features jsonb,
   p_launch_annual numeric,
-  p_standard_prices jsonb
+  p_standard_prices jsonb,
+  p_included_service_kinds jsonb
 )
 RETURNS boolean
 LANGUAGE plpgsql
@@ -733,7 +741,9 @@ BEGIN
     OR jsonb_typeof(p_features) IS DISTINCT FROM 'array'
     OR jsonb_array_length(p_features) < 1 OR jsonb_array_length(p_features) > 20
     OR p_launch_annual <= 0
-    OR jsonb_typeof(p_standard_prices) IS DISTINCT FROM 'object' THEN
+    OR jsonb_typeof(p_standard_prices) IS DISTINCT FROM 'object'
+    OR jsonb_typeof(p_included_service_kinds) IS DISTINCT FROM 'array'
+    OR jsonb_array_length(p_included_service_kinds) > 5 THEN
     RAISE EXCEPTION 'INVALID_MANAGED_PLAN_CATALOGUE';
   END IF;
 
@@ -744,6 +754,16 @@ BEGIN
       OR length(trim(value #>> '{}')) > 180
   ) THEN
     RAISE EXCEPTION 'INVALID_MANAGED_PLAN_FEATURES';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_included_service_kinds) AS included(value)
+    WHERE jsonb_typeof(value) IS DISTINCT FROM 'string'
+      OR value #>> '{}' NOT IN ('email_setup','website_business_audit','ga4_setup','search_console_setup','availability_monitoring')
+  ) OR (
+    SELECT count(DISTINCT value #>> '{}') FROM jsonb_array_elements(p_included_service_kinds) AS included(value)
+  ) <> jsonb_array_length(p_included_service_kinds) THEN
+    RAISE EXCEPTION 'INVALID_MANAGED_PLAN_ENTITLEMENTS';
   END IF;
 
   FOREACH required_interval IN ARRAY ARRAY['monthly','quarterly','yearly'] LOOP
@@ -773,7 +793,8 @@ BEGIN
       metadata=metadata || jsonb_build_object(
         'public_name',trim(p_public_name),
         'tagline',trim(p_tagline),
-        'features',p_features
+        'features',p_features,
+        'included_service_kinds',p_included_service_kinds
       ),
       updated_at=now()
   WHERE product_type='managed_service'
@@ -790,5 +811,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.admin_update_managed_plan_catalogue(text,text,text,jsonb,numeric,jsonb) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.admin_update_managed_plan_catalogue(text,text,text,jsonb,numeric,jsonb,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_update_managed_plan_catalogue(text,text,text,jsonb,numeric,jsonb) TO service_role;
