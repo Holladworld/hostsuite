@@ -75,8 +75,8 @@ VALUES
    '{"catalogue_group":"individual","service_group":"protection","fulfilment":"manual","service_kind":"backup_weekly","service_period":"one_month"}'::jsonb),
   ('Website Availability Monitoring','website-availability-monitoring',
    'One month of website availability monitoring and issue notifications. Monitoring setup and notification coverage are confirmed during onboarding.',
-   'other','one_time','NGN',5000,NULL,true,
-   '{"catalogue_group":"individual","service_group":"protection","fulfilment":"uptimerobot","service_kind":"availability_monitoring","service_period":"one_month","term_months":1}'::jsonb),
+   'other','one_time','NGN',5000,NULL,false,
+   '{"catalogue_group":"individual","service_group":"protection","fulfilment":"uptimerobot","service_kind":"availability_monitoring","service_period":"one_month","term_months":1,"admin_note":"Keep inactive until the monthly customer price is approved and UptimeRobot credentials are configured."}'::jsonb),
   ('Domain ID Protection','domain-id-protection',
    'Annual domain registrant privacy protection, subject to registrar and domain-extension support.',
    'other','one_time','NGN',15000,NULL,false,
@@ -94,7 +94,7 @@ ON CONFLICT (slug) DO UPDATE SET
     WHEN EXCLUDED.slug IN (
       'website-business-audit','google-analytics-4-setup','google-search-console-setup',
       'google-business-profile-setup','website-backup-monthly','website-backup-weekly',
-      'domain-id-protection'
+      'website-availability-monitoring','domain-id-protection'
     ) THEN false
     ELSE true
   END,
