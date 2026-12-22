@@ -24,6 +24,23 @@ function runtimeEnvironment(): NodeJS.ProcessEnv {
   return env;
 }
 
+export function getUptimeRobotWebhookConfig(env: NodeJS.ProcessEnv = runtimeEnvironment()) {
+  const secret = env.UPTIMEROBOT_WEBHOOK_SECRET?.trim();
+  const url = env.UPTIMEROBOT_WEBHOOK_URL?.trim();
+  if (!secret || secret.length < 32 || !url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+    return { secret, url: parsed.toString() };
+  } catch {
+    return null;
+  }
+}
+
+export function getUptimeRobotWebhookSecret(): string | null {
+  return getUptimeRobotWebhookConfig()?.secret ?? null;
+}
+
 export function getUptimeRobotConfig(env: NodeJS.ProcessEnv = runtimeEnvironment()) {
   const apiKey = env.UPTIMEROBOT_API_KEY?.trim();
   const operationsEmail = env.UPTIMEROBOT_OPERATIONS_EMAIL?.trim().toLowerCase();
@@ -110,6 +127,52 @@ export function validatePublicMonitorUrl(value: string): string {
   }
   url.hash = '';
   return url.toString();
+}
+
+export async function ensureUptimeRobotWebhookIntegration(): Promise<boolean> {
+  const webhook = getUptimeRobotWebhookConfig();
+  if (!webhook) throw new Error('UPTIMEROBOT_WEBHOOK_NOT_CONFIGURED');
+
+  const payload = await request<unknown>('/integrations?limit=100');
+  const root = record(payload);
+  const integrations = Array.isArray(payload) ? payload
+    : Array.isArray(root.items) ? root.items
+      : Array.isArray(root.integrations) ? root.integrations : [];
+  const existing = integrations.map(record).find((item) => {
+    const data = record(item.data);
+    return String(item.type ?? '').toLowerCase() === 'webhook'
+      && String(data.urlToNotify ?? item.urlToNotify ?? '') === webhook.url;
+  });
+
+  if (!existing) {
+    await request<unknown>('/integrations', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'Webhook',
+        data: {
+          friendlyName: 'HostSuite monitoring events',
+          urlToNotify: webhook.url,
+          sendAsJSON: true,
+          postValue: JSON.stringify({
+            monitorID: '*monitorID*',
+            monitorURL: '*monitorURL*',
+            monitorFriendlyName: '*monitorFriendlyName*',
+            alertType: '*alertType*',
+            alertDetails: '*alertDetails*',
+            alertDuration: '*alertDuration*',
+            alertDateTime: '*alertDateTime*',
+            dashboardUrl: '*dashboardUrl*',
+            httpStatusCode: '*httpStatusCode*'
+          }),
+          sendAsQueryString: false,
+          sendAsPostParameters: false,
+          enableNotificationsFor: 'UpAndDown',
+          customHeaders: { Authorization: `Bearer ${webhook.secret}` }
+        }
+      })
+    });
+  }
+  return true;
 }
 
 export async function verifyUptimeRobotConnection(): Promise<boolean> {
