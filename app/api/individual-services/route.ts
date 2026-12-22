@@ -22,7 +22,7 @@ export async function GET() {
     // resolve it before calculating subscription entitlements.
     const cookieStore = await cookies();
     const hasAuthSessionCookie = cookieStore.getAll().some(({ name }) =>
-      /^sb-.+-auth-token(?:\\.\\d+)?$/.test(name),
+      /^sb-.+-auth-token(?:\.\d+)?$/.test(name),
     );
     let userId: string | null = null;
     if (hasAuthSessionCookie) {
