@@ -79,6 +79,48 @@ BEGIN
     RAISE EXCEPTION 'Quarterly billing constraints are missing';
   END IF;
 
+  IF (SELECT count(*) FROM public.billing_products
+      WHERE product_type='managed_service'
+        AND billing_mode='subscription'
+        AND metadata->>'plan_key' IN ('starter_ops','managed_growth')
+        AND metadata->>'pricing_stage' IN ('launch','standard')) <> 8
+    OR EXISTS (
+      SELECT 1 FROM public.billing_products
+      WHERE product_type='managed_service'
+        AND billing_mode='subscription'
+        AND metadata->>'plan_key' IN ('starter_ops','managed_growth')
+        AND (
+          (metadata->>'pricing_stage'='launch'
+            AND (interval <> 'yearly'
+              OR price <> CASE metadata->>'plan_key' WHEN 'starter_ops' THEN 120000 ELSE 216000 END
+              OR active IS DISTINCT FROM true))
+          OR
+          (metadata->>'pricing_stage'='standard'
+            AND (price <> CASE
+              WHEN metadata->>'plan_key'='starter_ops' AND interval='monthly' THEN 30000
+              WHEN metadata->>'plan_key'='starter_ops' AND interval='quarterly' THEN 90000
+              WHEN metadata->>'plan_key'='starter_ops' AND interval='yearly' THEN 360000
+              WHEN metadata->>'plan_key'='managed_growth' AND interval='monthly' THEN 70000
+              WHEN metadata->>'plan_key'='managed_growth' AND interval='quarterly' THEN 210000
+              WHEN metadata->>'plan_key'='managed_growth' AND interval='yearly' THEN 840000
+              ELSE -1 END
+              OR active IS DISTINCT FROM false))
+        )
+    ) THEN
+    RAISE EXCEPTION 'Managed-plan prices or launch/standard availability do not match the approved schedule';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.billing_products
+    WHERE slug IN (
+      'website-business-audit','google-analytics-4-setup','google-search-console-setup',
+      'google-business-profile-setup','website-backup-monthly','website-backup-weekly',
+      'website-availability-monitoring','domain-id-protection'
+    ) AND active=true
+  ) THEN
+    RAISE EXCEPTION 'Unapproved standalone service prices must remain unavailable until reviewed';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_class
     WHERE oid = 'public.customer_profiles'::regclass AND relrowsecurity
