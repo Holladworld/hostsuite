@@ -46,23 +46,23 @@ export async function POST(request: Request) {
       .eq('status', 'active');
     if (activeSubscriptionsError) throw activeSubscriptionsError;
     const activeSubscriptionProductIds = (activeSubscriptions ?? []).map((subscription) => subscription.product_id).filter(Boolean);
-    let activePlanKeys = new Set<string>();
+    let activeIncludedKinds = new Set<string>();
     if (activeSubscriptionProductIds.length) {
       const { data: activePlanProducts, error: activePlanProductsError } = await admin.from('billing_products')
         .select('metadata')
         .in('id', activeSubscriptionProductIds);
       if (activePlanProductsError) throw activePlanProductsError;
-      activePlanKeys = new Set((activePlanProducts ?? []).map((product) => String(product.metadata?.plan_key ?? '')).filter(Boolean));
+      activeIncludedKinds = new Set((activePlanProducts ?? []).flatMap((product) =>
+        Array.isArray(product.metadata?.included_service_kinds)
+          ? product.metadata.included_service_kinds.filter((kind): kind is string => typeof kind === 'string')
+          : [],
+      ));
     }
     for (const product of selectedProducts ?? []) {
       if (product.metadata?.catalogue_group !== 'individual') continue;
       const serviceKind = String(product.metadata?.service_kind ?? '');
       const setupKind = String(product.metadata?.setupKind ?? '');
-      const includedForAnyPlan = (activePlanKeys.has('starter_ops') || activePlanKeys.has('managed_growth'))
-        && setupKind === 'email_setup';
-      const includedForGrowth = activePlanKeys.has('managed_growth')
-        && ['website_business_audit','ga4_setup','search_console_setup','availability_monitoring'].includes(serviceKind);
-      if (includedForAnyPlan || includedForGrowth) {
+      if (activeIncludedKinds.has(serviceKind) || activeIncludedKinds.has(setupKind)) {
         return NextResponse.json({ error: 'This service is already included in your active HostSuite plan. Contact support if you need work beyond the included allowance.' }, { status: 409 });
       }
     }
