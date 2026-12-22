@@ -44,6 +44,7 @@ export default function PrivacyPage() {
           heading: 'Data Sharing and Service Providers',
           body: [
             'We may share the minimum information necessary with payment processors, hosting and domain providers, cloud and database infrastructure providers, monitoring or backup services, communication providers and specialist contractors who help deliver the services you request.',
+            'For website monitoring, we share the monitored website URL and the account email address needed to create an alert contact with UptimeRobot. UptimeRobot processes monitor status and incident data and sends verification, outage and recovery emails to the alert contacts assigned to the monitor. Monitoring status and incident metadata are also returned to HostSuite for display in your customer portal.',
             'These providers may process information in Nigeria or other countries under their own privacy and security terms. We do not authorize service providers to use your information for unrelated purposes.'
           ],
         },
