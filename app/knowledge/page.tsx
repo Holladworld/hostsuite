@@ -204,6 +204,23 @@ export default function KnowledgePage() {
             <div className="flex justify-center py-20">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-border bg-card py-20 text-center">
+              <BookOpen className="mx-auto h-10 w-10 text-muted-foreground/40" />
+              <p className="mt-4 text-sm text-muted-foreground">
+                Help Centre guides could not be loaded right now. Please try again shortly or contact support.
+              </p>
+              <Button asChild className="mt-6 bg-primary text-primary-foreground hover:bg-primary/90">
+                <a
+                  href={waLink('Hello HostSuite, the Help Centre guides are not loading. Please help me.')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="gap-2"
+                >
+                  <MessageCircle className="h-4 w-4" /> Contact Support
+                </a>
+              </Button>
+            </div>
           ) : filtered.length === 0 ? (
             <div className="rounded-2xl border border-border bg-card py-20 text-center">
               <BookOpen className="mx-auto h-10 w-10 text-muted-foreground/40" />
