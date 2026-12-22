@@ -11,6 +11,8 @@ export type UptimeRobotMonitor = {
   status: string;
   uptimeRatio?: number | null;
   responseTime?: number | null;
+  currentStateDuration?: number | null;
+  lastIncident?: { id: string; status: string; reason: string | null; startedAt: string | null; duration: number | null } | null;
 };
 
 function runtimeEnvironment(): NodeJS.ProcessEnv {
@@ -229,13 +231,29 @@ export async function listUptimeRobotMonitors(): Promise<UptimeRobotMonitor[]> {
   const monitors = candidates.flatMap((value) => {
     const monitor = record(value);
     if (monitor.id === undefined || monitor.id === null) return [];
+    const uptimeData = record(monitor.lastDayUptimes);
+    const histogram = Array.isArray(uptimeData.histogram) ? uptimeData.histogram.map(record) : [];
+    const uptimeValues = histogram.map((bucket) => numericValue(bucket.uptime)).filter((value): value is number => value !== null);
+    const uptimeRatio = numericValue(monitor.uptimeRatio) ?? (uptimeValues.length
+      ? uptimeValues.reduce((sum, value) => sum + value, 0) / uptimeValues.length
+      : null);
+    const incident = record(monitor.lastIncident);
+    const hasIncident = incident.id !== undefined && incident.id !== null;
     return [{
       id: String(monitor.id),
       friendlyName: String(monitor.friendlyName ?? ''),
       url: String(monitor.url ?? ''),
       status: normalizeMonitorStatus(monitor.status),
-      ...(numericValue(monitor.uptimeRatio) !== null ? { uptimeRatio: numericValue(monitor.uptimeRatio) } : {}),
+      ...(uptimeRatio !== null ? { uptimeRatio } : {}),
       ...(numericValue(monitor.responseTime) !== null ? { responseTime: numericValue(monitor.responseTime) } : {}),
+      ...(numericValue(monitor.currentStateDuration) !== null ? { currentStateDuration: numericValue(monitor.currentStateDuration) } : {}),
+      ...(hasIncident ? { lastIncident: {
+        id: String(incident.id),
+        status: normalizeMonitorStatus(incident.status),
+        reason: typeof incident.reason === 'string' ? incident.reason : null,
+        startedAt: typeof incident.startedAt === 'string' ? incident.startedAt : null,
+        duration: numericValue(incident.duration),
+      } } : {}),
     }];
   });
   monitorInventoryCache = { expiresAt: Date.now() + 60_000, monitors };
