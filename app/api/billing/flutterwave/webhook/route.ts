@@ -4,7 +4,7 @@ import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { provisionServiceInstance } from '@/lib/services/provisioning';
 import { hasExactVerifiedOrderMetadata } from '@/lib/billing/verified-payment-binding';
 import { activateManagedPlanSubscription } from '@/lib/billing/managed-plan-settlement';
-import { processFlutterwaveManagedPlanEvent } from '@/lib/billing/managed-plan-webhook-events';
+import { findFlutterwaveSubscriptionByTransaction, processFlutterwaveManagedPlanEvent } from '@/lib/billing/managed-plan-webhook-events';
 
 type ProviderEventData = Record<string, unknown> & {
   transaction?: Record<string, unknown>;
@@ -129,7 +129,14 @@ export async function POST(request: Request) {
     if (paidSetupTicketError) throw paidSetupTicketError;
 
     if (order.metadata?.source === 'managed_plan') {
+      const providerSubscriptionId = order.metadata?.auto_renew === true && payload.data?.id != null
+        ? await findFlutterwaveSubscriptionByTransaction(payload.data.id, secret)
+        : null;
+      if (order.metadata?.auto_renew === true && !providerSubscriptionId) {
+        throw new Error('FLUTTERWAVE_SUBSCRIPTION_NOT_FOUND');
+      }
       const managedPlan = await activateManagedPlanSubscription({ ...order, paid_at: now, provider: 'flutterwave' }, {
+        id: providerSubscriptionId,
         customerEmail: typeof payload.data?.customer?.email === 'string' ? payload.data.customer.email.toLowerCase() : (typeof order.metadata?.customer_email === 'string' ? order.metadata.customer_email : null),
         planId: typeof order.metadata?.provider_plan_id === 'string' ? order.metadata.provider_plan_id : null,
         nextBillingAt: typeof payload.data?.next_due_date === 'string' ? payload.data.next_due_date : null,
