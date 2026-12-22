@@ -25,7 +25,7 @@ const tabs: { id: Tab; label: string; icon: typeof Inbox; description: string }[
   { id: 'tickets', label: 'Client Requests', icon: Ticket, description: 'Support tickets from the client portal' },
   { id: 'content', label: 'Content', icon: Settings2, description: 'Website content, banners, domains, hosting and service pricing' },
   { id: 'blog', label: 'Blog Studio', icon: Newspaper, description: 'Publish articles and case studies' },
-  { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen, description: 'Documentation guides and FAQs' },
+  { id: 'knowledge', label: 'Help Centre', icon: BookOpen, description: 'Customer-facing guides and troubleshooting articles' },
 ];
 
 export default function AdminDashboardPage() {
