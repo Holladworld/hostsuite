@@ -41,6 +41,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Refresh dependency lockfile for patched versions
+        run: npm install --package-lock-only --ignore-scripts
+
       - name: Install locked dependencies
         id: install
         run: npm ci
@@ -89,3 +92,11 @@ jobs:
       - name: Build Cloudflare Worker
         if: steps.install.outcome == 'success'
         run: npm run build:cloudflare
+
+      - name: Upload refreshed dependency lockfile
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hostsuite-refreshed-package-lock
+          path: package-lock.json
+          if-no-files-found: error
