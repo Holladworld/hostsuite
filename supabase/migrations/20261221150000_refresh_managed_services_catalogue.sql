@@ -429,7 +429,7 @@ BEGIN
     END IF;
     IF EXISTS (
       SELECT 1 FROM jsonb_object_keys(item_metadata) AS keys(key)
-      WHERE key NOT IN ('domain','requestedDomain','domainContact','emailAddresses','serviceType','managementMode','mode','domainSource','searchQuery','domainPriceSnapshot')
+      WHERE key NOT IN ('domain','websiteUrl','businessName','businessLocation','requestedDomain','domainContact','emailAddresses','serviceType','managementMode','mode','domainSource','searchQuery','domainPriceSnapshot')
     ) THEN
       RAISE EXCEPTION 'INVALID_PRODUCT_CONFIGURATION';
     END IF;
