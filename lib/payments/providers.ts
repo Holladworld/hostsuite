@@ -43,6 +43,7 @@ class PaystackProvider implements PaymentProvider {
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       cache: 'no-store',
+      signal: AbortSignal.timeout(20_000),
     });
     const rawResponse = await response.text();
     const result = parseProviderResponse(rawResponse);
