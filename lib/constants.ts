@@ -23,7 +23,7 @@ export const NAV_LINKS = [
   { label: 'Services', href: '/services' },
   { label: 'Domains', href: '/domains' },
   { label: 'Hosting', href: '/hosting' },
-  { label: 'Knowledge', href: '/knowledge' },
+  { label: 'Help Centre', href: '/help' },
   { label: 'Pricing', href: '/#pricing' },
 ] as const;
 
@@ -39,7 +39,7 @@ export const FOOTER_LINKS = {
   ],
   Company: [
     { label: 'About Us', href: '/about' },
-    { label: 'Knowledge Center', href: '/knowledge' },
+    { label: 'Help Centre', href: '/help' },
     { label: 'Blog & Guides', href: '/blog' },
     { label: 'Pricing', href: '/#pricing' },
     { label: 'Individual Services', href: '/individual-services' },
