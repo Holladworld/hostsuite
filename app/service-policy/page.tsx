@@ -9,7 +9,7 @@ export default function ServicePolicyPage() {
       sections={[
         { heading: 'What the subscriptions cover', body: [
           'Starter Ops and Managed Growth cover one managed website on a supported website platform or standard managed hosting environment. The service is operational website care, not an unlimited development retainer.',
-          'Starter Ops includes up to five corporate email accounts, weekly backup service, migration assessment for compatible environments, SSL certificate management where supported, basic website health checks, and email and ticket support.',
+          'Starter Ops includes up to five corporate email accounts, weekly backup service, one standard migration from a compatible hosting environment at no additional migration service fee, SSL certificate management where supported, basic website health checks, and email and ticket support.',
           'Managed Growth includes up to fifteen corporate email accounts where the selected hosting or email arrangement supports that capacity, daily backup service, migration support subject to the stated credit arrangement, SSL certificate management where supported, website availability monitoring, monthly security and health reviews, scoped performance optimization, an initial Website & Business Audit, Google Analytics 4 setup, Google Search Console setup, and priority WhatsApp support.',
           'An email allowance does not override mailbox or storage limits imposed by a hosting or email provider. If a different email arrangement or hosting upgrade is needed, we will explain any additional cost before proceeding.'
         ]},
@@ -47,7 +47,7 @@ export default function ServicePolicyPage() {
           'Refunds for individual services are assessed against the work already completed, any third-party costs incurred and the terms shown before purchase.'
         ]},
         { heading: 'Migration and service credits', body: [
-          'Migration is subject to platform compatibility, access, data integrity and a reasonable assessment of the source environment. Managed Growth migration credits are calculated and confirmed in writing before migration; they do not automatically cover domain, hosting or third-party subscription charges.'
+          'Starter Ops includes one standard migration from a compatible hosting environment at no additional migration service fee, subject to access, platform compatibility and a source-environment assessment. Managed Growth migration credits are calculated and confirmed in writing before migration; they do not automatically cover domain, hosting or third-party subscription charges.'
         ]},
         { heading: 'Individual services', body: [
           'One-time setup services and defined-period services are listed separately in the HostSuite Individual Services Catalogue. A defined-period purchase, such as one month of backup or monitoring, does not automatically renew unless a separate recurring-payment consent is expressly obtained.',
