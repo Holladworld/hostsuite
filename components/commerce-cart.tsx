@@ -55,12 +55,17 @@ export function CommerceCart() {
         const categories = Array.from(new Set(initial.map((item) => item.service)));
         const results = await Promise.all(categories.map(async (service) => {
           if (service === 'individual') {
-            const response = await fetch('/api/individual-services', { cache: 'no-store' });
-            const result = await response.json() as { products?: Array<{ id: string; name: string; description: string | null; price: number; currency: string; productType: string }>; paymentProviders?: Array<'paystack' | 'flutterwave'>; error?: string };
-            if (!response.ok) throw new Error(result.error || 'The individual services catalogue could not be checked.');
+            const [individualResponse, feeResponse] = await Promise.all([
+              fetch('/api/individual-services', { cache: 'no-store' }),
+              fetch('/api/billing/catalog?service=website', { cache: 'no-store' }),
+            ]);
+            const result = await individualResponse.json() as { products?: Array<{ id: string; name: string; description: string | null; price: number; currency: string; productType: string }>; paymentProviders?: Array<'paystack' | 'flutterwave'>; error?: string };
+            const feeResult = await feeResponse.json() as { checkoutFee?: CheckoutFeeRule; error?: string };
+            if (!individualResponse.ok) throw new Error(result.error || 'The individual services catalogue could not be checked.');
+            if (!feeResponse.ok) throw new Error(feeResult.error || 'The checkout fee could not be checked.');
             return {
               products: (result.products ?? []).map((product) => ({ ...product, product_type: product.productType, billing_mode: 'one_time' })),
-              checkoutFee: null,
+              checkoutFee: feeResult.checkoutFee ?? null,
               paymentProviders: result.paymentProviders ?? [],
             };
           }
