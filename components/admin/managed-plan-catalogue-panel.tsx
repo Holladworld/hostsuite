@@ -17,7 +17,7 @@ type Plan = {
   standard: { monthly: number | null; quarterly: number | null; yearly: number | null };
   pricingStage: 'launch' | 'standard' | 'mixed';
 };
-type Draft = Omit<Plan, 'launchAnnual' | 'standard'> & {
+type Draft = Omit<Plan, 'launchAnnual' | 'standard' | 'pricingStage'> & {
   launchAnnual: string;
   standard: { monthly: string; quarterly: string; yearly: string };
 };
