@@ -75,8 +75,8 @@ VALUES
    '{"catalogue_group":"individual","service_group":"protection","fulfilment":"manual","service_kind":"backup_weekly","service_period":"one_month"}'::jsonb),
   ('Website Availability Monitoring','website-availability-monitoring',
    'One month of website availability monitoring and issue notifications. Monitoring setup and notification coverage are confirmed during onboarding.',
-   'other','one_time','NGN',5000,NULL,false,
-   '{"catalogue_group":"individual","service_group":"protection","fulfilment":"manual","service_kind":"availability_monitoring","service_period":"one_month"}'::jsonb),
+   'other','one_time','NGN',5000,NULL,true,
+   '{"catalogue_group":"individual","service_group":"protection","fulfilment":"uptimerobot","service_kind":"availability_monitoring","service_period":"one_month","term_months":1}'::jsonb),
   ('Domain ID Protection','domain-id-protection',
    'Annual domain registrant privacy protection, subject to registrar and domain-extension support.',
    'other','one_time','NGN',15000,NULL,false,
@@ -94,7 +94,7 @@ ON CONFLICT (slug) DO UPDATE SET
     WHEN EXCLUDED.slug IN (
       'website-business-audit','google-analytics-4-setup','google-search-console-setup',
       'google-business-profile-setup','website-backup-monthly','website-backup-weekly',
-      'website-availability-monitoring','domain-id-protection'
+      'domain-id-protection'
     ) THEN false
     ELSE true
   END,
@@ -273,7 +273,6 @@ SET metadata = metadata || jsonb_build_object(
       'Daily website backup service, subject to hosting access and storage limits',
       'Migration support with eligible credit offset',
       'SSL certificate management where supported',
-      'Website availability monitoring',
       'Monthly security and website health reviews',
       'Performance optimization within the agreed scope',
       'Initial Website & Business Audit',
@@ -282,10 +281,10 @@ SET metadata = metadata || jsonb_build_object(
     )
   END,
   'included_service_kinds', CASE metadata->>'plan_key'
-    WHEN 'starter_ops' THEN jsonb_build_array('email_setup')
+    WHEN 'starter_ops' THEN jsonb_build_array('email_setup','backup_weekly')
     WHEN 'managed_growth' THEN jsonb_build_array(
-      'email_setup','website_business_audit','ga4_setup',
-      'search_console_setup','availability_monitoring'
+      'email_setup','backup_daily','website_business_audit','ga4_setup',
+      'search_console_setup'
     )
   END
 ), updated_at=now()
@@ -720,6 +719,11 @@ BEGIN
         product.metadata->>'catalogue_group' = 'individual'
         AND product.metadata->>'fulfilment' = 'manual'
       )
+      OR (
+        product.metadata->>'catalogue_group' = 'individual'
+        AND product.metadata->>'service_kind' = 'availability_monitoring'
+        AND product.metadata->>'fulfilment' = 'uptimerobot'
+      )
     )
     AND item.quantity = 1
     AND item.total = item.unit_price
@@ -781,7 +785,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM jsonb_array_elements(p_included_service_kinds) AS included(value)
     WHERE jsonb_typeof(value) IS DISTINCT FROM 'string'
-      OR value #>> '{}' NOT IN ('email_setup','website_business_audit','ga4_setup','search_console_setup','availability_monitoring')
+      OR value #>> '{}' NOT IN ('email_setup','website_business_audit','ga4_setup','search_console_setup','availability_monitoring','backup_weekly','backup_daily')
   ) OR (
     SELECT count(DISTINCT value #>> '{}') FROM jsonb_array_elements(p_included_service_kinds) AS included(value)
   ) <> jsonb_array_length(p_included_service_kinds) THEN
