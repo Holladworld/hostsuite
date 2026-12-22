@@ -171,7 +171,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       query,
-      results: results.filter((result): result is NonNullable<typeof result> => result !== null),
+      results: results.filter((result): result is NonNullable<typeof result> =>
+        result !== null && (result.isExactMatch || result.status === 'available'),
+      ),
       nextOffset: offset + candidates.length < allCandidates.length ? offset + candidates.length : null,
       totalResults: allCandidates.length,
     }, { headers: { 'Cache-Control': 'no-store' } });
