@@ -8,6 +8,7 @@ import { getWhoGoHostTldPricingForExtension } from '@/lib/providers/whogohost';
 import { calculateDomainRetailPrice, isLiveVerifiedDomainRegistrationPrice } from '@/lib/domains/pricing';
 import { customerMessages } from '@/lib/customer-messages';
 import { validatePublicMonitorUrl, verifyUptimeRobotConnection } from '@/lib/providers/uptimerobot';
+import { claimPaymentInitialization, completePaymentInitialization, releasePaymentInitialization } from '@/lib/billing/payment-initialization';
 
 const bodySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length),
@@ -276,7 +277,13 @@ export async function POST(request: Request) {
     if (orderError) throw orderError;
     if (invoiceError) throw invoiceError;
     if (order.status !== 'pending') return NextResponse.json({ error: 'This order is no longer awaiting payment. Refresh your billing page.' }, { status: 409 });
-    if (order.payment_authorization_url) return NextResponse.json({ authorizationUrl: order.payment_authorization_url, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
+    const paymentClaim = await claimPaymentInitialization(admin, order.id);
+    if (paymentClaim.status === 'ready') {
+      return NextResponse.json({ authorizationUrl: paymentClaim.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
+    }
+    if (paymentClaim.status === 'busy') {
+      return NextResponse.json({ error: 'Your payment session is being prepared. Please retry in a moment; do not start another payment.' }, { status: 409 });
+    }
 
     const callbackUrl = new URL('/checkout/success', process.env.NEXT_PUBLIC_SITE_URL || request.url).toString();
     try {
@@ -289,12 +296,16 @@ export async function POST(request: Request) {
         orderId: order.id,
         userId: user.id,
       });
-      const { error: persistError } = await admin.from('billing_orders').update({ payment_authorization_url: payment.authorizationUrl, payment_initialized_at: new Date().toISOString() }).eq('id', order.id).eq('status', 'pending');
-      if (persistError) throw persistError;
-      return NextResponse.json({ authorizationUrl: payment.authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
+      const authorizationUrl = await completePaymentInitialization(admin, order.id, paymentClaim.claimAt, payment.authorizationUrl);
+      return NextResponse.json({ authorizationUrl, reference: order.provider_reference, orderId: order.id, invoiceNumber: invoice.invoice_number });
     } catch (providerError) {
+      try {
+        await releasePaymentInitialization(admin, order.id, paymentClaim.claimAt);
+      } catch (releaseError) {
+        console.error('Payment initialization lease release failed', releaseError);
+      }
       console.error('Payment provider initialization failed', providerError);
-        return NextResponse.json({ error: customerMessages.paymentUnavailable }, { status: 502 });
+      return NextResponse.json({ error: customerMessages.paymentUnavailable }, { status: 502 });
     }
   } catch (error) {
     console.error('Billing initialization failed', error);
