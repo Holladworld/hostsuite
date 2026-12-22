@@ -93,14 +93,14 @@ function webhookRequest(status: string) {
   });
 }
 
-function verifiedResponse(status: string) {
+function verifiedResponse(status: string, amount = 129000) {
   return new Response(JSON.stringify({
     status: 'success',
     data: {
       id: 456,
       tx_ref: 'HS-FLUTTERWAVE-order-123',
       status,
-      amount: 129000,
+      amount,
       currency: 'NGN',
       meta: { order_id: 'order-123', user_id: 'user-123' },
     },
@@ -150,6 +150,26 @@ describe('Flutterwave webhook payment-state handling', () => {
     expect(admin.state.rpcCalls).toContainEqual(expect.objectContaining({
       name: 'finish_billing_webhook_event',
       args: expect.objectContaining({ p_success: true }),
+    }));
+  });
+
+  it('requires an exact verified amount before settling a payment', async () => {
+    const admin = makeAdmin();
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    vi.stubGlobal('fetch', vi.fn(async () => verifiedResponse('successful', 128999)));
+
+    const response = await POST(webhookRequest('successful'));
+    const result = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(result.reconciliation).toBe('required');
+    expect(admin.state.orderUpdates).toContainEqual(expect.objectContaining({
+      metadata: expect.objectContaining({
+        needs_manual_reconciliation: true,
+      }),
+    }));
+    expect(admin.state.rpcCalls).not.toContainEqual(expect.objectContaining({
+      name: 'settle_verified_billing_order',
     }));
   });
 
