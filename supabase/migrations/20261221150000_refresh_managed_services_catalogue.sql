@@ -134,6 +134,7 @@ BEGIN
     product.name || E'\n' || COALESCE(
       product.metadata->>'service_kind',
       product.metadata->>'setupKind',
+      item.metadata->>'serviceType',
       'setup'
     ) ||
     CASE WHEN item.metadata ? 'emailAddresses'
@@ -160,6 +161,7 @@ BEGIN
         AND product.metadata->>'setupKind' IN ('email_setup','wordpress_install','wordpress_config'))
       OR (product.metadata->>'catalogue_group' = 'individual'
         AND product.metadata->>'fulfilment' = 'manual')
+      OR item.provider = 'manual'
     );
 
   IF setup_details IS NULL AND NOT EXISTS (
