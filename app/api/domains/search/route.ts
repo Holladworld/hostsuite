@@ -162,8 +162,8 @@ export async function GET(request: Request) {
           ? 'Registry availability must be confirmed before checkout is enabled.'
           : !product
             ? 'This extension is not configured for HostSuite checkout.'
-            : !registrationVerified
-              ? 'The registration price must be verified before checkout is enabled.'
+            : !operationsVerified
+              ? 'All domain operation prices must be verified before checkout is enabled.'
               : null,
         pricingSource: product ? 'verified_catalogue' : 'unconfigured',
         message: null,
