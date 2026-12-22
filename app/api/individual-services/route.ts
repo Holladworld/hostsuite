@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { getAvailablePaymentProviders } from '@/lib/payments/providers';
-import { verifyUptimeRobotConnection } from '@/lib/providers/uptimerobot';
+import { getUptimeRobotConfig } from '@/lib/providers/uptimerobot';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +37,7 @@ export async function GET() {
         ));
       }
     }
-    const uptimeRobotReady = await verifyUptimeRobotConnection();
+    const uptimeRobotReady = Boolean(getUptimeRobotConfig());
     const { data, error } = await admin.from('billing_products')
       .select('id,name,description,price,currency,product_type,metadata,active')
       .eq('metadata->>catalogue_group', 'individual')
