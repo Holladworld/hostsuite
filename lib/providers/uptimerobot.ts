@@ -89,7 +89,7 @@ export function validatePublicMonitorUrl(value: string): string {
 export async function verifyUptimeRobotConnection(): Promise<boolean> {
   if (!getUptimeRobotConfig()) return false;
   try {
-    await request<unknown>('/user/me');
+    await request<unknown>('/monitors?limit=1');
     return true;
   } catch {
     return false;
