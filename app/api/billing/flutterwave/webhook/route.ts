@@ -15,11 +15,27 @@ type ProviderEventData = Record<string, unknown> & {
 
 export const runtime = 'nodejs';
 
+function safeEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function validWebhookSignature(rawBody: string, request: Request, secretHash: string): boolean {
+  const verifHash = request.headers.get('verif-hash');
+  if (verifHash) return safeEqual(verifHash, secretHash);
+
+  const signature = request.headers.get('flutterwave-signature');
+  if (!signature) return false;
+  const expected = crypto.createHmac('sha256', secretHash).update(rawBody).digest('base64');
+  return safeEqual(signature, expected);
+}
+
 export async function POST(request: Request) {
   const secretHash = process.env.FLW_SECRET_HASH;
   if (!secretHash) return NextResponse.json({ error: 'Payment provider is not configured.' }, { status: 503 });
-  const signature = request.headers.get('flutterwave-signature') ?? request.headers.get('verif-hash');
-  if (!signature || signature !== secretHash) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
+  const rawBody = await request.text();
+  if (!validWebhookSignature(rawBody, request, secretHash)) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
   const secret = process.env.FLW_SECRET_KEY;
   if (!secret) return NextResponse.json({ error: 'Payment provider is not configured.' }, { status: 503 });
 
@@ -27,7 +43,7 @@ export async function POST(request: Request) {
   let claimedOrderId: string | null = null;
   let fulfillmentClaimed = false;
   try {
-    const payload = await request.json() as { id?: string; type?: string; event?: string; data?: ProviderEventData };
+    const payload = JSON.parse(rawBody) as { id?: string; type?: string; event?: string; data?: ProviderEventData };
     const reference = payload.data?.tx_ref;
     eventId = String(payload.id ?? payload.data?.id ?? reference ?? crypto.randomUUID());
     const admin = createAdminSupabaseClient();
