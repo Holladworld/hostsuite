@@ -74,6 +74,7 @@ export async function GET(request: Request) {
         websiteUrl,
         friendlyName: monitor?.friendlyName || instance.service_name,
         status: monitor?.status ?? 'UNKNOWN',
+        notificationStatus: instance.provider_status ?? 'active',
         uptimeRatio: monitor?.uptimeRatio ?? null,
         responseTime: monitor?.responseTime ?? null,
         expiresAt: instance.expires_at,
