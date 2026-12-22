@@ -83,6 +83,15 @@ describe('managed-plan subscription activation after verified payment', () => {
       auto_renew: false,
       provider: null,
       cancel_at_period_end: true,
+      metadata: {
+        source_order_id: 'order-launch',
+        plan_key: 'starter_ops',
+        base_amount: 120_000,
+        checkout_fee_amount: 9_000,
+        checkout_fee_pct: 7.5,
+        total_amount: 129_000,
+        currency: 'NGN',
+      },
     });
     expect(admin.state.subscription?.current_period_start).toBe('2026-12-01T00:00:00.000Z');
     expect(admin.state.subscription?.current_period_end).toBe('2027-12-01T00:00:00.000Z');
@@ -137,6 +146,15 @@ describe('managed-plan subscription activation after verified payment', () => {
       renewal_consent_at: '2026-12-10T00:00:00.000Z',
       renewal_terms_version: 'managed-care-recurring-v1',
       cancel_at_period_end: false,
+      metadata: {
+        source_order_id: 'order-recurring',
+        plan_key: 'managed_growth',
+        base_amount: 70_000,
+        checkout_fee_amount: 5_250,
+        checkout_fee_pct: 7.5,
+        total_amount: 75_250,
+        currency: 'NGN',
+      },
     });
     expect(admin.state.subscription?.current_period_end).toBe('2027-01-10T00:00:00.000Z');
     expect(admin.state.credentials).toMatchObject({
