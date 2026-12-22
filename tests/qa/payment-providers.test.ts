@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getPaymentProvider } from '../../lib/payments/providers';
+import { createRecurringPaymentPlan, getPaymentProvider } from '../../lib/payments/providers';
 
 function jsonResponse(payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
@@ -69,6 +69,62 @@ describe('payment provider initialization safeguards', () => {
       orderId: 'order-456',
       userId: 'user-456',
     })).resolves.toEqual({ authorizationUrl: 'https://flutterwave.test/authorize' });
+
+    expect(timeout).toHaveBeenCalledWith(20_000);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe('recurring payment plan request safeguards', () => {
+  it('bounds Paystack recurring-plan creation', async () => {
+    process.env.PAYSTACK_SECRET_KEY = 'paystack-test-secret';
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal);
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        amount: 7525000,
+        currency: 'NGN',
+        interval: 'monthly',
+        send_invoices: false,
+        send_sms: false,
+      });
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return jsonResponse({ status: true, data: { plan_code: 'PLN_test' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(createRecurringPaymentPlan({
+      provider: 'paystack',
+      name: 'Managed Growth',
+      amount: 75250,
+      currency: 'NGN',
+      interval: 'monthly',
+    })).resolves.toBe('PLN_test');
+
+    expect(timeout).toHaveBeenCalledWith(20_000);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('bounds Flutterwave recurring-plan creation', async () => {
+    process.env.FLW_SECRET_KEY = 'flutterwave-test-secret';
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal);
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        amount: 75250,
+        currency: 'NGN',
+        interval: 'monthly',
+      });
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return jsonResponse({ status: 'success', data: { id: 987 } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(createRecurringPaymentPlan({
+      provider: 'flutterwave',
+      name: 'Managed Growth',
+      amount: 75250,
+      currency: 'NGN',
+      interval: 'monthly',
+    })).resolves.toBe('987');
 
     expect(timeout).toHaveBeenCalledWith(20_000);
     expect(fetchMock).toHaveBeenCalledOnce();
