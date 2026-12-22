@@ -54,6 +54,7 @@ export async function GET() {
         currency: product.currency,
         productType: product.product_type,
         setupKind: typeof product.metadata?.setupKind === 'string' ? product.metadata.setupKind : null,
+        serviceKind: typeof product.metadata?.service_kind === 'string' ? product.metadata.service_kind : null,
         accountLimit: typeof product.metadata?.accountLimit === 'number' ? product.metadata.accountLimit : null,
         group: String(product.metadata?.service_group ?? 'other'),
         servicePeriod: typeof product.metadata?.service_period === 'string' ? product.metadata.service_period : null,
