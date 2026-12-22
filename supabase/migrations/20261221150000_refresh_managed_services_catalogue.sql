@@ -51,7 +51,7 @@ INSERT INTO public.billing_products
 VALUES
   ('Website & Business Audit','website-business-audit',
    'Review of your public website and business presence, with practical findings and prioritized recommendations. If you do not have a live website yet, the report focuses on business and market readiness instead.',
-   'other','one_time','NGN',25000,NULL,true,
+   'other','one_time','NGN',25000,NULL,false,
    '{"catalogue_group":"individual","service_group":"visibility","fulfilment":"manual","service_kind":"website_business_audit"}'::jsonb),
   ('Google Analytics 4 Setup','google-analytics-4-setup',
    'One-time GA4 property and web stream setup, tracking installation where platform access allows, and basic data-collection verification.',
@@ -67,11 +67,11 @@ VALUES
    '{"catalogue_group":"individual","service_group":"visibility","fulfilment":"manual","service_kind":"business_profile_setup"}'::jsonb),
   ('Monthly Website Backup','website-backup-monthly',
    'One month of website backup service with one scheduled backup during the service period. Storage and restoration limits are confirmed during setup.',
-   'other','one_time','NGN',5000,NULL,true,
+   'other','one_time','NGN',5000,NULL,false,
    '{"catalogue_group":"individual","service_group":"protection","fulfilment":"manual","service_kind":"backup_monthly","service_period":"one_month"}'::jsonb),
   ('Weekly Website Backup','website-backup-weekly',
    'One month of website backup service with one scheduled backup each week. Storage and restoration limits are confirmed during setup.',
-   'other','one_time','NGN',10000,NULL,true,
+   'other','one_time','NGN',10000,NULL,false,
    '{"catalogue_group":"individual","service_group":"protection","fulfilment":"manual","service_kind":"backup_weekly","service_period":"one_month"}'::jsonb),
   ('Website Availability Monitoring','website-availability-monitoring',
    'One month of website availability monitoring and issue notifications. Monitoring setup and notification coverage are confirmed during onboarding.',
@@ -91,7 +91,11 @@ ON CONFLICT (slug) DO UPDATE SET
   interval=EXCLUDED.interval,
   metadata=public.billing_products.metadata || EXCLUDED.metadata,
   active=CASE
-    WHEN EXCLUDED.slug='domain-id-protection' THEN false
+    WHEN EXCLUDED.slug IN (
+      'website-business-audit','google-analytics-4-setup','google-search-console-setup',
+      'google-business-profile-setup','website-backup-monthly','website-backup-weekly',
+      'website-availability-monitoring','domain-id-protection'
+    ) THEN false
     ELSE true
   END,
   updated_at=now();
