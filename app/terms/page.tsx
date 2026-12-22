@@ -51,6 +51,7 @@ export default function TermsPage() {
           heading: 'Backups, availability and third-party services',
           body: [
             'Backup frequency, storage, retention and restoration arrangements depend on the purchased service, platform and hosting provider. The applicable arrangements will be confirmed during onboarding. Backups reduce risk but do not guarantee that every item of data can be recovered.',
+            'Website availability monitoring may be delivered through UptimeRobot. To send monitoring alerts, HostSuite may create an email alert contact using the account email address you supplied. You may need to verify that address with the monitoring provider before email alerts are delivered.',
             'Monitoring and response services do not guarantee uninterrupted availability or a particular resolution time. Third-party platforms, registrars, hosting providers, payment processors and cloud providers operate under their own terms and availability commitments.',
             'Any support acknowledgement target is not a promise that the underlying issue will be resolved within that period. Applicable support hours and service levels will be stated in the Managed Service Policy or an agreed service schedule.'
           ],
