@@ -238,7 +238,7 @@ SET metadata = metadata || jsonb_build_object(
     WHEN 'starter_ops' THEN jsonb_build_array(
       '1 managed website',
       'Up to 5 corporate email accounts, including setup',
-      'Weekly website backup service',
+      'Weekly website backup service, subject to hosting access and storage limits',
       'Migration from compatible hosting environments',
       'SSL certificate management where supported',
       'Basic website health checks',
@@ -248,7 +248,7 @@ SET metadata = metadata || jsonb_build_object(
     WHEN 'managed_growth' THEN jsonb_build_array(
       '1 managed website',
       'Up to 15 corporate email accounts where hosting supports them',
-      'Daily website backup service',
+      'Daily website backup service, subject to hosting access and storage limits',
       'Migration support with eligible credit offset',
       'SSL certificate management where supported',
       'Website availability monitoring',
