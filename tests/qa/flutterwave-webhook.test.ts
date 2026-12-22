@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -74,22 +75,26 @@ function makeAdmin(orderStatus = 'pending') {
   return { client, state };
 }
 
-function webhookRequest(status: string) {
+function webhookRequest(status: string, signatureHeader: 'verif-hash' | 'flutterwave-signature' = 'verif-hash') {
+  const body = JSON.stringify({
+    id: 'event-123',
+    type: 'charge.completed',
+    data: {
+      id: 456,
+      tx_ref: 'HS-FLUTTERWAVE-order-123',
+      status,
+    },
+  });
+  const signature = signatureHeader === 'verif-hash'
+    ? 'test-secret-hash'
+    : crypto.createHmac('sha256', 'test-secret-hash').update(body).digest('base64');
   return new Request('https://hostsuite.test/api/billing/flutterwave/webhook', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'flutterwave-signature': 'test-secret-hash',
+      [signatureHeader]: signature,
     },
-    body: JSON.stringify({
-      id: 'event-123',
-      type: 'charge.completed',
-      data: {
-        id: 456,
-        tx_ref: 'HS-FLUTTERWAVE-order-123',
-        status,
-      },
-    }),
+    body,
   });
 }
 
@@ -171,6 +176,17 @@ describe('Flutterwave webhook payment-state handling', () => {
     expect(admin.state.rpcCalls).not.toContainEqual(expect.objectContaining({
       name: 'settle_verified_billing_order',
     }));
+  });
+
+  it('accepts the HMAC-SHA256 flutterwave-signature format', async () => {
+    const admin = makeAdmin();
+    mocks.createAdminSupabaseClient.mockReturnValue(admin.client);
+    vi.stubGlobal('fetch', vi.fn(async () => verifiedResponse('failed')));
+
+    const response = await POST(webhookRequest('failed', 'flutterwave-signature'));
+
+    expect(response.status).toBe(200);
+    expect(admin.state.orderUpdates).toContainEqual({ status: 'failed' });
   });
 
   it('rejects an invalid webhook signature before touching billing records', async () => {
