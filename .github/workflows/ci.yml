@@ -42,7 +42,9 @@ jobs:
           cache: npm
 
       - name: Refresh dependency lockfile for patched versions
-        run: npm install --package-lock-only --ignore-scripts
+        run: |
+          rm package-lock.json
+          npm install --package-lock-only --ignore-scripts
 
       - name: Install locked dependencies
         id: install
