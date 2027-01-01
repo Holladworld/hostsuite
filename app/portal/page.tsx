@@ -48,6 +48,8 @@ function PortalLoginInner() {
     const errorParam = searchParams.get('error');
     if (errorParam === 'unauthorized') {
       toast.error(customerMessages.accessDenied);
+    } else if (errorParam === 'auth_callback') {
+      toast.error('Your email link could not be verified. Please request a fresh link and try again.');
     }
   }, [searchParams]);
 
@@ -89,6 +91,7 @@ function PortalLoginInner() {
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=/portal/dashboard`,
             data: {
               first_name: firstName.trim(),
               last_name: lastName.trim(),
@@ -223,7 +226,7 @@ function PortalLoginInner() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="portal-password">Password</Label>
+                <div className="flex items-center justify-between"><Label htmlFor="portal-password">Password</Label>{mode === 'signin' && <Link href="/portal/forgot-password" className="text-xs font-medium text-primary hover:underline">Forgot password?</Link>}</div>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input id="portal-password" type="password" placeholder="At least 8 characters" className="pl-9" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} minLength={8} required />
