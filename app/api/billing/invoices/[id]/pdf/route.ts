@@ -51,7 +51,7 @@ function buildPdf(lines: string[]): Uint8Array {
       ...pageLines.map((line, lineIndex) => `(${safeText(line)}) Tj${lineIndex < pageLines.length - 1 ? ' T*' : ''}`),
       'ET',
     ].join('\n');
-    objects[contentObject] = `<< /Length ${Buffer.byteLength(commands, 'ascii')} >>\nstream\n${commands}\nendstream`;
+    const stream = commands + '\\n';\n    objects[contentObject] = `<< /Length ${Buffer.byteLength(stream, 'ascii')} >>\\nstream\\n${stream}endstream`;
     objects[pageObject] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentObject} 0 R >>`;
   });
   objects[2] = `<< /Type /Pages /Kids [${pageRefs.map((ref) => `${ref} 0 R`).join(' ')}] /Count ${pageRefs.length} >>`;
@@ -118,7 +118,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       'PAYMENT',
       `Status: ${order.status}`,
       `Provider: ${order.provider || 'Not recorded'}`,
-      `Transaction reference: ${order.provider_reference || 'Not recorded'}`,
+      ...wrap(`Transaction reference: ${order.provider_reference || 'Not recorded'}`),
       `Paid date: ${date(order.paid_at)}`,
     ];
     if (subscription) lines.push(
