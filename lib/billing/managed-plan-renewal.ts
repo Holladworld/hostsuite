@@ -62,6 +62,20 @@ export async function recordManagedPlanRenewal(input: {
     && subscription.renewal_terms_version.trim().length > 0;
 
   const paidAt = input.paidAt ?? new Date().toISOString();
+  const paidAtDate = new Date(paidAt);
+  const priorPeriodEnd = subscription.current_period_end ? new Date(subscription.current_period_end) : null;
+  const periodStart = priorPeriodEnd && Number.isFinite(priorPeriodEnd.getTime()) && priorPeriodEnd > paidAtDate
+    ? priorPeriodEnd
+    : paidAtDate;
+  const providerPeriodEnd = input.nextBillingAt ? new Date(input.nextBillingAt) : null;
+  const periodEnd = providerPeriodEnd && Number.isFinite(providerPeriodEnd.getTime()) && providerPeriodEnd > periodStart
+    ? providerPeriodEnd
+    : addPeriod(periodStart, subscription.interval as 'monthly' | 'quarterly' | 'yearly');
+  const subscriptionPeriod = {
+    start: periodStart.toISOString(),
+    end: periodEnd.toISOString(),
+    next_renewal_at: periodEnd.toISOString(),
+  };
   const idempotencyKey = `managed-renewal:${input.provider}:${input.reference}`;
   const { data: existingOrder, error: orderError } = await admin.from('billing_orders')
     .select('id')
@@ -78,7 +92,7 @@ export async function recordManagedPlanRenewal(input: {
       subtotal: baseAmount,
       total: input.amount,
       payment_fee_total: checkoutFeeAmount,
-      pricing_snapshot: { subtotal: baseAmount, checkout_fee: { rate_pct: checkoutFeePct, amount: checkoutFeeAmount }, total: input.amount },
+      pricing_snapshot: { subtotal: baseAmount, checkout_fee: { rate_pct: checkoutFeePct, amount: checkoutFeeAmount }, total: input.amount, subscription_period: subscriptionPeriod },
       provider: input.provider,
       provider_reference: input.reference,
       idempotency_key: idempotencyKey,
@@ -90,6 +104,7 @@ export async function recordManagedPlanRenewal(input: {
         checkout_fee_amount: checkoutFeeAmount,
         checkout_fee_pct: checkoutFeePct,
         base_amount: baseAmount,
+        subscription_period: subscriptionPeriod,
         ...(renewalAuthorized ? {} : { needs_manual_reconciliation: true, reconciliation_reason: 'A recurring charge arrived after automatic renewal was disabled or without a complete renewal-consent record.' }),
       },
     }).select('id').single();
@@ -117,7 +132,7 @@ export async function recordManagedPlanRenewal(input: {
       quantity: 1,
       unit_price: baseAmount,
       total: baseAmount,
-      metadata: { source: 'managed_plan_renewal', subscription_id: subscription.id },
+      metadata: { source: 'managed_plan_renewal', subscription_id: subscription.id, subscription_period: subscriptionPeriod },
     });
     if (error) throw error;
   }
@@ -132,7 +147,7 @@ export async function recordManagedPlanRenewal(input: {
       subtotal: baseAmount,
       total: input.amount,
       payment_fee_total: checkoutFeeAmount,
-      pricing_snapshot: { subtotal: baseAmount, checkout_fee: { rate_pct: checkoutFeePct, amount: checkoutFeeAmount }, total: input.amount },
+      pricing_snapshot: { subtotal: baseAmount, checkout_fee: { rate_pct: checkoutFeePct, amount: checkoutFeeAmount }, total: input.amount, subscription_period: subscriptionPeriod },
       paid_at: paidAt,
     });
     if (error) throw error;
@@ -140,9 +155,6 @@ export async function recordManagedPlanRenewal(input: {
 
   if (!renewalAuthorized) return true;
 
-  const periodEnd = input.nextBillingAt
-    ? new Date(input.nextBillingAt)
-    : addPeriod(new Date(paidAt), subscription.interval as 'monthly' | 'quarterly' | 'yearly');
   const { error: updateError } = await admin.from('billing_subscriptions').update({
     status: 'active',
     amount: input.amount,
@@ -151,6 +163,7 @@ export async function recordManagedPlanRenewal(input: {
     current_period_end: periodEnd.toISOString(),
     next_billing_at: periodEnd.toISOString(),
     last_payment_at: paidAt,
+    last_order_id: orderId,
     failed_payment_count: 0,
     last_payment_error: null,
   }).eq('id', subscription.id);
