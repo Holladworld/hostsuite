@@ -65,9 +65,11 @@ export async function getCustomerInvoice(invoiceId: string, user: CustomerUser) 
   const renewalPeriod = metadata.subscription_period && typeof metadata.subscription_period === 'object'
     ? metadata.subscription_period as Record<string, unknown> : {};
   const periodStart = typeof renewalPeriod.start === 'string' ? renewalPeriod.start
-    : typeof subscription?.current_period_start === 'string' ? subscription.current_period_start\n    : typeof order.paid_at === 'string' ? order.paid_at : null;
+    : typeof subscription?.current_period_start === 'string' ? subscription.current_period_start
+    : typeof order.paid_at === 'string' ? order.paid_at : null;
   const periodEnd = typeof renewalPeriod.end === 'string' ? renewalPeriod.end
-    : typeof subscription?.current_period_end === 'string' ? subscription.current_period_end\n    : typeof subscription?.next_billing_at === 'string' ? subscription.next_billing_at : null;
+    : typeof subscription?.current_period_end === 'string' ? subscription.current_period_end
+    : typeof subscription?.next_billing_at === 'string' ? subscription.next_billing_at : null;
 
   return {
     invoice,
