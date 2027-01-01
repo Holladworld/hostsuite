@@ -127,7 +127,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       `Service: ${subscription.serviceName || 'Subscription'}`,
       `Billing interval: ${subscription.interval || 'Not recorded'}`,
       `Period: ${date(subscription.periodStart)} to ${date(subscription.periodEnd)}`,
-      `Next renewal: ${date(subscription.nextRenewalAt)}`,
+      `${subscription.autoRenew ? "Next renewal" : "Paid-through date"}: ${date(subscription.nextRenewalAt)}`,
     );
     lines.push('', 'HostSuite by Vobels Limited', 'Thank you for your business.');
     const pdf = buildPdf(lines);
