@@ -132,7 +132,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     lines.push('', 'HostSuite by Vobels Limited', 'Thank you for your business.');
     const pdf = buildPdf(lines);
     const filename = `HostSuite-${String(invoice.invoice_number).replace(/[^a-zA-Z0-9_-]/g, '-')}.pdf`;
-    return new Response(pdf, {
+    return new Response(pdf as unknown as BodyInit, {
       headers: {
         'Content-Type': 'application/pdf',
         'Content-Disposition': `attachment; filename="${filename}"`,
