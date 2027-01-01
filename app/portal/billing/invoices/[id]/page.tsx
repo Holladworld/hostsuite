@@ -25,14 +25,15 @@ const statusTone = (status: string) => status === 'paid' ? 'border-emerald-500/2
 export default function InvoiceDetailPage() {
   const params = useParams<{ id: string }>();
   const invoiceId = params.id;
-  const { user, session } = useAuth();
+  const { user, session, loading: authLoading } = useAuth();
   const [data, setData] = useState<InvoiceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!user || !session?.access_token || !invoiceId) return;
+    if (authLoading) return;
+    if (!user || !session?.access_token || !invoiceId) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
     void fetch(`/api/billing/invoices/${encodeURIComponent(invoiceId)}`, {
@@ -46,7 +47,7 @@ export default function InvoiceDetailPage() {
       if (!cancelled) setError(loadError instanceof Error ? loadError.message : 'Invoice could not be loaded.');
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [user, session?.access_token, invoiceId]);
+  }, [user, session?.access_token, invoiceId, authLoading]);
 
   async function downloadPdf() {
     if (!session?.access_token) return;
@@ -66,7 +67,7 @@ export default function InvoiceDetailPage() {
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (downloadError) {
       setError(downloadError instanceof Error ? downloadError.message : 'We could not download this invoice.');
     } finally { setDownloading(false); }
@@ -89,7 +90,7 @@ export default function InvoiceDetailPage() {
       <Card className="mt-6"><CardHeader><CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5 text-primary" /> Invoice details</CardTitle></CardHeader><CardContent className="space-y-7">
         <div className="grid gap-6 sm:grid-cols-2">
           <section><h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Customer</h2><p className="mt-2 font-medium">{customer.name || 'Customer'}</p><p className="mt-1 text-sm text-muted-foreground">{customer.email}</p>{customer.phone && <p className="mt-1 text-sm text-muted-foreground">{customer.phone}</p>}</section>
-          <section><h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Business details</h2><p className="mt-2 font-medium">{business.name || 'Individual customer'}</p>{business.registrationNumber && <p className="mt-1 text-sm text-muted-foreground">Registration no. {business.registrationNumber}</p>}{businessAddress && <p className="mt-1 text-sm text-muted-foreground">{businessAddress}</p>}{!business.name && <Link href="/portal/profile" className="mt-2 inline-block text-xs text-primary underline underline-offset-4">Add business details to your profile</Link>}</section>
+          <section><h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Business details</h2><p className="mt-2 font-medium">{business.name || 'Individual customer'}</p>{business.registrationNumber && <p className="mt-1 text-sm text-muted-foreground">Registration no. {business.registrationNumber}</p>}{businessAddress && <p className="mt-1 text-sm text-muted-foreground">{businessAddress}</p>}{!business.name && <p className="mt-2 text-xs text-muted-foreground">No business details have been added to this account.</p>}</section>
         </div>
         <section><h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Purchased products & services</h2><div className="mt-3 overflow-x-auto rounded-xl border"><table className="w-full min-w-[560px] text-sm"><thead className="bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-4 py-3 font-medium">Description</th><th className="px-4 py-3 text-right font-medium">Quantity</th><th className="px-4 py-3 text-right font-medium">Unit price</th><th className="px-4 py-3 text-right font-medium">Line total</th></tr></thead><tbody>{items.map((item) => <tr key={item.id} className="border-t"><td className="px-4 py-3 font-medium">{item.product_name}</td><td className="px-4 py-3 text-right tabular-nums">{Number(item.quantity).toLocaleString()}</td><td className="px-4 py-3 text-right tabular-nums">{money(invoice.currency, Number(item.unit_price))}</td><td className="px-4 py-3 text-right tabular-nums">{money(invoice.currency, Number(item.total))}</td></tr>)}</tbody></table></div></section>
         <div className="grid gap-6 sm:grid-cols-2">
