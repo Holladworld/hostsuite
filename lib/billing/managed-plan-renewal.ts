@@ -159,7 +159,7 @@ export async function recordManagedPlanRenewal(input: {
     status: 'active',
     amount: input.amount,
     currency: input.currency,
-    current_period_start: paidAt,
+    current_period_start: periodStart.toISOString(),
     current_period_end: periodEnd.toISOString(),
     next_billing_at: periodEnd.toISOString(),
     last_payment_at: paidAt,
