@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, AlertTriangle, Loader2, LogOut, LifeBuoy, Plus, Settings2 } from 'lucide-react';
+import { ArrowRight, AlertTriangle, Loader2, LogOut, LifeBuoy, Plus, Settings2, UserRound, ShoppingCart, ReceiptText, ShieldCheck, ChevronDown, CircleUserRound } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { supabase, useAuth } from '@/lib/supabase-client';
 
 type Instance = { id: string; service_type: string; service_name: string; status: string; configuration: Record<string, unknown> | null; fulfilment_stage: string | null; expires_at: string | null; renewal_due_at: string | null; auto_renew: boolean };
@@ -35,8 +37,33 @@ export function PortalDashboardV3() {
   const [instances, setInstances] = useState<Instance[]>([]);
   const [assets, setAssets] = useState<ManagedAsset[]>([]);
   const [dataError, setDataError] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    const updateCartCount = () => {
+      try {
+        const value = JSON.parse(sessionStorage.getItem('hostsuite:commerce-cart') || '[]');
+        setCartCount(Array.isArray(value) ? value.length : 0);
+      } catch { setCartCount(0); }
+    };
+    updateCartCount();
+    window.addEventListener('hostsuite:cart-updated', updateCartCount);
+    window.addEventListener('storage', updateCartCount);
+    return () => {
+      window.removeEventListener('hostsuite:cart-updated', updateCartCount);
+      window.removeEventListener('storage', updateCartCount);
+    };
+  }, []);
+
+  useEffect(() => {
+    const path = typeof user?.user_metadata?.avatar_path === 'string' ? user.user_metadata.avatar_path : '';
+    if (!path) { setAvatarUrl(null); return; }
+    let cancelled = false;
+    void supabase.storage.from('hostsuite-avatars').createSignedUrl(path, 60 * 60)
+      .then(({ data, error }) => { if (!cancelled) setAvatarUrl(error ? null : data?.signedUrl ?? null); });
+    return () => { cancelled = true; };
+  }, [user?.id, user?.user_metadata?.avatar_path]);
     if (!user) return;
     void (async () => {
       const [{ data, error }, assetResponse] = await Promise.all([
@@ -63,13 +90,44 @@ export function PortalDashboardV3() {
   const attentionCount = dataError ? null : instances.filter((item) => ['paid', 'provisioning', 'provisioning_failed'].includes(item.status)).length + assets.filter((item) => ['attention_needed', 'disconnected'].includes(item.status)).length;
   const today = new Date();
   const upcomingRenewalCount = allServices.filter((item) => { if (!item.renewalDate) return false; const date = new Date(item.renewalDate); const days = (date.getTime()-today.getTime())/86400000; return Number.isFinite(days) && days <= 30; }).length;
+  const profileInitials = (String(user.user_metadata?.first_name ?? user.user_metadata?.full_name ?? user.email ?? 'U').trim().charAt(0) + String(user.user_metadata?.last_name ?? '').trim().charAt(0)).toUpperCase() || 'U';
 
   return <div className="min-h-screen bg-background">
     <header className="border-b bg-background/95 backdrop-blur">
-      <div className="mx-auto flex min-h-16 flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
-        <div className="lg:hidden"><Link href="/portal/dashboard" className="font-display text-lg font-bold">HostSuite</Link></div>
-        <div className="hidden lg:block"><span className="text-sm text-muted-foreground">Client workspace</span></div>
-        <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3"><span className="hidden max-w-52 truncate text-sm text-muted-foreground sm:block">{user.email}</span><Button size="sm" variant="outline" onClick={async () => { await signOut(); router.push('/portal'); }}><LogOut className="mr-2 h-4 w-4" /> Sign out</Button></div>
+      <div className="mx-auto flex min-h-14 items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-2 lg:hidden">
+          <Link href="/portal/dashboard" aria-label="HostSuite dashboard" className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">H</span>
+            <span className="font-display text-sm font-bold tracking-tight">HostSuite</span>
+          </Link>
+        </div>
+        <div className="hidden lg:block"><span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Client workspace</span></div>
+        <div className="ml-auto flex items-center gap-2">
+          <span className="hidden max-w-52 truncate text-xs text-muted-foreground sm:block">{user.email}</span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="h-10 gap-2 rounded-full px-1.5 pr-2.5" aria-label="Open account menu">
+                <Avatar className="h-8 w-8 border">
+                  <AvatarImage src={avatarUrl ?? undefined} alt="Your profile photo" />
+                  <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">{profileInitials}</AvatarFallback>
+                </Avatar>
+                <span className="hidden text-sm font-medium sm:inline">My account</span>
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuLabel className="max-w-full truncate text-xs font-normal text-muted-foreground">{user.email}</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild><Link href="/portal/profile"><UserRound className="mr-2 h-4 w-4" />Profile & personal details</Link></DropdownMenuItem>
+              <DropdownMenuItem asChild><Link href="/portal/profile#verification"><ShieldCheck className="mr-2 h-4 w-4" />Identity verification</Link></DropdownMenuItem>
+              <DropdownMenuItem asChild><Link href="/checkout"><ShoppingCart className="mr-2 h-4 w-4" />Cart{cartCount > 0 ? <span className="ml-auto rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{cartCount > 99 ? '99+' : cartCount}</span> : null}</Link></DropdownMenuItem>
+              <DropdownMenuItem asChild><Link href="/portal/billing#invoices"><ReceiptText className="mr-2 h-4 w-4" />Invoices & receipts</Link></DropdownMenuItem>
+              <DropdownMenuItem asChild><Link href="/portal/billing"><CircleUserRound className="mr-2 h-4 w-4" />Payments & subscriptions</Link></DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={async () => { await signOut(); router.push('/portal'); }} className="text-destructive focus:text-destructive"><LogOut className="mr-2 h-4 w-4" />Sign out</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
     </header>
 
