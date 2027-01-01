@@ -49,11 +49,21 @@ export function AuthModal({ open, onOpenChange }: AuthModalProps) {
         onOpenChange(false);
         router.push('/portal');
       } else {
-        const { error } = await supabase.auth.signUp({ email, password });
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=/portal/dashboard` },
+        });
         if (error) throw error;
-        toast.success('Account created. Welcome to HostSuite.');
         onOpenChange(false);
-        router.push('/portal');
+        if (!data.session) {
+          toast.success('Account created. Check your email to confirm your HostSuite account before signing in.');
+          setMode('signin');
+          setPassword('');
+          return;
+        }
+        toast.success('Account created. Welcome to HostSuite.');
+        router.push('/portal/dashboard');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed.';

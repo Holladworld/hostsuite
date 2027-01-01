@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import nodemailer from 'nodemailer';
+import { createMailTransport, getMailFrom } from '@/lib/mailer';
 import { createAdminSupabaseClient } from '@/lib/supabase-admin';
 
 export const runtime = 'nodejs';
@@ -122,19 +122,6 @@ function buildEmailHtml(lead: LeadPayload): string {
   </div>`;
 }
 
-function makeTransport() {
-  const host = process.env.SMTP_HOST;
-  const port = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 465;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  if (!host || !user || !pass) return null;
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
-  });
-}
 
 export async function POST(req: Request) {
   try {
@@ -236,13 +223,14 @@ export async function POST(req: Request) {
     }
 
     // --- Email dispatch (best-effort) ---
-    const transport = makeTransport();
+    const transport = createMailTransport();
+    const from = getMailFrom();
     let emailSent = false;
-    if (transport) {
-      const recipient = process.env.LEAD_RECIPIENT_EMAIL || process.env.SMTP_USER;
+    if (transport && from) {
+      const recipient = process.env.LEAD_RECIPIENT_EMAIL || 'hello@vobels.com.ng';
       try {
         await transport.sendMail({
-          from: `"HostSuite Leads" <${process.env.SMTP_USER}>`,
+          from,
           to: recipient,
           subject: `New HostSuite Lead — ${lead.company_name || lead.email || 'Unknown'}`,
           html: buildEmailHtml(lead),
@@ -250,7 +238,10 @@ export async function POST(req: Request) {
         });
         emailSent = true;
       } catch (mailErr) {
-        console.error('[leads] email dispatch failed:', (mailErr as Error).message);
+        const code = mailErr && typeof mailErr === 'object' && 'code' in mailErr ? String(mailErr.code) : 'SMTP_ERROR';
+        console.error('[leads] email dispatch failed:', code);
+      } finally {
+        transport.close();
       }
     } else {
       console.warn('[leads] SMTP not configured — skipping email dispatch.');
